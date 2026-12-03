@@ -1,5 +1,17 @@
 import type { Address, Account } from "@solana/kit";
-import { createLogger, every, fetchJson, getEnv, loadKeypairSigner, nowSecs, snapshotFrom, startHealthFromEnv } from "@solpred/common";
+import {
+  createLogger,
+  every,
+  fetchJson,
+  getEnv,
+  loadKeypairSigner,
+  nowSecs,
+  setGauge,
+  snapshotFrom,
+  startHealthFromEnv,
+  workFail,
+  workOk,
+} from "@solpred/common";
 import {
   buildPartiallySigned,
   createRpc,
@@ -33,6 +45,18 @@ async function main() {
   const positions = new Map<string, Account<Position>>();
   const inFlight = new Set<string>();
   const nextCutTry = new Map<string, number>();
+  const failingSince = new Map<string, number>();
+  const stuckAfterSecs = Number(process.env.LIQUIDATOR_STUCK_SECS ?? 120);
+
+  function attempted(kind: string, position: string, error?: unknown) {
+    if (error === undefined) {
+      workOk(kind);
+      failingSince.delete(position);
+      return;
+    }
+    workFail(kind, error);
+    if (!failingSince.has(position)) failingSince.set(position, Date.now());
+  }
   const confirmer = new LiquidationConfirmer(env.liquidationConfirmTicks);
   const maxAge = Math.min(env.quoteTtlSecs, protocol.configData.maxPriceAgeSecs - 5);
 
@@ -42,6 +66,14 @@ async function main() {
     for (const p of all) positions.set(p.address, p);
     confirmer.retain(new Set(positions.keys()));
     for (const a of nextCutTry.keys()) if (!positions.has(a)) nextCutTry.delete(a);
+    for (const a of failingSince.keys()) if (!positions.has(a)) failingSince.delete(a);
+    const oldest = Math.min(...failingSince.values());
+    setGauge(
+      "oldest stuck position (s)",
+      failingSince.size ? Math.round((Date.now() - oldest) / 1000) : 0,
+      stuckAfterSecs,
+      failingSince.size ? `${failingSince.size} position${failingSince.size === 1 ? "" : "s"} with failed attempts` : null,
+    );
   }, log, "refreshPositions");
 
   every(60_000, async () => {
@@ -127,6 +159,7 @@ async function main() {
       const { transaction, lastValidBlockHeight } = await buildPartiallySigned(rpc, operator, ixs);
       const sig = await sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
       nextCutTry.set(pos.address, nowSecs() + 60);
+      attempted("cut to 1x", pos.address);
       log.info("cut to 1x (reduce-only)", {
         position: pos.address,
         owner: pos.data.owner,
@@ -139,6 +172,7 @@ async function main() {
     } catch (e) {
       const err = toTransactionError(e);
       nextCutTry.set(pos.address, nowSecs() + 10);
+      attempted("cut to 1x", pos.address, err.message);
       log.warn("cut to 1x failed", { position: pos.address, err: err.message, code: err.programErrorCode });
     }
   }
@@ -173,6 +207,7 @@ async function main() {
       const { transaction, lastValidBlockHeight } = await buildPartiallySigned(rpc, operator, ixs);
       const sig = await sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
       positions.delete(pos.address);
+      attempted("liquidations", pos.address);
       log.info("liquidated", {
         position: pos.address,
         signature: sig,
@@ -181,6 +216,7 @@ async function main() {
       });
     } catch (e) {
       const err = toTransactionError(e);
+      attempted("liquidations", pos.address, err.message);
       log.warn("liquidation failed", { position: pos.address, err: err.message, code: err.programErrorCode });
     }
   }

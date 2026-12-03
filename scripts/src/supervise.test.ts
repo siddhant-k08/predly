@@ -11,6 +11,7 @@ import {
   restartDelayMs,
   routeFor,
   webhookBody,
+  workProblems,
 } from "./supervise-plan";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -125,6 +126,38 @@ test("a process that stops answering its health check is restarted, with an aler
   try {
     await until(() => (sup.status().children[0] as { restarts: number }).restarts >= 1);
     assert.ok(sup.sentAlerts.some((a) => a.startsWith("ALERT svc failed 2 health checks")), sup.sentAlerts.join("\n"));
+  } finally {
+    await sup.stop();
+  }
+});
+
+test("work problems are read from a health body only when it says work is not ok", () => {
+  assert.deepEqual(workProblems({ ok: true, work: { ok: false, problems: ["settlements failed 3 times in a row", 7] } }), [
+    "settlements failed 3 times in a row",
+  ]);
+  assert.deepEqual(workProblems({ ok: true, work: { ok: true, problems: [] } }), []);
+  assert.deepEqual(workProblems({ ok: true }), []);
+  assert.deepEqual(workProblems(null), []);
+});
+
+test("failing work raises an alert without a restart, and its recovery is announced once", async () => {
+  const script = `let n = 0; require("http").createServer((q, s) => { n += 1; const bad = n <= 3; s.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, work: { ok: !bad, problems: bad ? ["settlement overdue (s) is 95, over the limit of 0"] : [] } })); }).listen(Number(process.env.P), "127.0.0.1");`;
+  const { server, port } = await listen(() => {});
+  server.close();
+  const sup = new Supervisor(
+    options({
+      children: [{ name: "relayer", command: [process.execPath, "-e", script], env: { P: String(port) }, health: `http://127.0.0.1:${port}/health` }],
+      healthIntervalMs: 40,
+    }),
+  );
+  sup.start();
+  try {
+    await until(() => sup.sentAlerts.some((a) => a.startsWith("RECOVERED relayer is doing its work again")));
+    const alerts = sup.sentAlerts.filter((a) => a.startsWith("ALERT relayer is failing at its work"));
+    assert.equal(alerts.length, 1, sup.sentAlerts.join("\n"));
+    assert.match(alerts[0] ?? "", /settlement overdue \(s\) is 95/);
+    assert.equal((sup.status().children[0] as { restarts: number }).restarts, 0);
+    assert.deepEqual((sup.status().children[0] as { work: string[] }).work, []);
   } finally {
     await sup.stop();
   }

@@ -1,5 +1,19 @@
 import type { Account, Address, Instruction } from "@solana/kit";
-import { createLogger, createSourceRegistry, every, fetchJson, getEnv, loadKeypairSigner, nowSecs, snapshotFrom, startHealthFromEnv, type MarkEntry } from "@solpred/common";
+import {
+  createLogger,
+  createSourceRegistry,
+  every,
+  fetchJson,
+  getEnv,
+  loadKeypairSigner,
+  nowSecs,
+  setGauge,
+  snapshotFrom,
+  startHealthFromEnv,
+  workFail,
+  workOk,
+  type MarkEntry,
+} from "@solpred/common";
 import {
   buildPartiallySigned,
   closeMarketIx,
@@ -39,9 +53,11 @@ async function main() {
       const { transaction, lastValidBlockHeight } = await buildPartiallySigned(rpc, operator, ixs);
       const signature = await sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
       log.info(label, { ...fields, signature });
+      workOk("relayer transactions");
       return true;
     } catch (e) {
       const err = toTransactionError(e);
+      workFail("relayer transactions", `${label}: ${err.message}`);
       log.warn(`${label} failed`, { ...fields, err: err.message, code: err.programErrorCode, logs: err.logs?.slice(-6) });
       return false;
     }
@@ -137,19 +153,32 @@ async function main() {
   every(Number(process.env.RELAYER_INTERVAL_MS ?? 15_000), async () => {
     const markets = await fetchAllMarkets(rpc, env.programId);
     for (const m of markets) {
+      if (!needsSync(m.data.status)) continue;
       try {
-        if (needsSync(m.data.status)) await syncMarket(m);
+        await syncMarket(m);
+        workOk("market sync");
       } catch (e) {
+        workFail("market sync", `${m.data.sourceId}: ${(e as Error).message}`);
         log.warn("sync failed", { market: m.address, sourceId: m.data.sourceId, err: e as Error });
       }
     }
+    let worstLate = 0;
+    let lateMarkets = 0;
     for (const m of await fetchAllMarkets(rpc, env.programId)) {
       const late = secondsPastSettlingWindow(m.data, nowSecs());
       if (late !== null) {
+        lateMarkets++;
+        worstLate = Math.max(worstLate, late);
         log.error("settling window missed", { market: m.address, sourceId: m.data.sourceId, openPositions: m.data.openPositions, secondsLate: late });
       }
       if (needsSettlement(m.data)) await settleMarket(m);
     }
+    setGauge(
+      "settlement overdue (s)",
+      worstLate,
+      0,
+      lateMarkets ? `${lateMarkets} market${lateMarkets === 1 ? "" : "s"} past the settling deadline` : null,
+    );
   }, log, "tick");
 
   startHealthFromEnv();

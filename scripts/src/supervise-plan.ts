@@ -34,6 +34,12 @@ export function healthAction(
   return { failures: failures + 1, restart: failures + 1 >= threshold };
 }
 
+export function workProblems(body: unknown): string[] {
+  const work = (body as { work?: { ok?: unknown; problems?: unknown } } | null)?.work;
+  if (!work || work.ok !== false || !Array.isArray(work.problems)) return [];
+  return work.problems.filter((p): p is string => typeof p === "string");
+}
+
 export class AlertGate {
   private readonly lastSent = new Map<string, number>();
 

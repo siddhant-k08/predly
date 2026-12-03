@@ -16,7 +16,11 @@ browser ──► Vercel (Next.js app)
   fails its health check, serves them on one port, and reports at `/status` (503 while any
   service is unhealthy). It alerts when a service keeps failing or a watched wallet falls below
   `LOW_BALANCE_SOL`: log lines starting `ALERT`, and a post to `ALERT_WEBHOOK_URL` (Discord or
-  Slack) when set.
+  Slack) when set. It also alerts, without restarting anything, when a running service keeps
+  failing at its work: three failed transactions in a row (`HEALTH_WORK_FAILURES`), a market past
+  its settling deadline, a position still stuck two minutes after a failed liquidation
+  (`LIQUIDATOR_STUCK_SECS`), or a transaction the indexer has not been able to read for five
+  minutes (`INDEXER_QUEUE_ALERT_SECS`). Each service's `/health` lists these under `work`.
 - **Caddy** gets a Let's Encrypt certificate for `<ip-with-dashes>.sslip.io`, so no domain is
   needed. Set `SITE_ADDRESS` to use your own domain instead.
 - **Docker** restarts both containers if they exit and keeps logs bounded. Service state (indexer

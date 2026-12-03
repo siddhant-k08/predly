@@ -7,6 +7,7 @@ import {
   AlertGate,
   forwardedFor,
   healthAction,
+  workProblems,
   nextQuickExits,
   parseWallets,
   restartDelayMs,
@@ -68,6 +69,7 @@ type ChildState = {
   quickExits: number;
   failures: number;
   healthy: boolean | null;
+  work: string[];
   lastExit: { code: number | null; signal: string | null; at: number } | null;
   restartTimer: NodeJS.Timeout | null;
 };
@@ -89,6 +91,7 @@ export class Supervisor {
       quickExits: 0,
       failures: 0,
       healthy: null,
+      work: [],
       lastExit: null,
       restartTimer: null,
     }));
@@ -176,14 +179,18 @@ export class Supervisor {
       this.children.map(async (c) => {
         if (!c.proc) return;
         let ok = true;
+        let work: string[] | null = null;
         if (c.spec.health) {
           try {
-            ok = (await fetch(c.spec.health, { signal: AbortSignal.timeout(5_000) })).ok;
+            const res = await fetch(c.spec.health, { signal: AbortSignal.timeout(5_000) });
+            ok = res.ok;
+            work = workProblems(await res.json().catch(() => null));
           } catch {
             ok = false;
           }
         }
         if (!c.proc) return;
+        if (work !== null) await this.checkWork(c, work);
         const runningMs = Date.now() - c.startedAt;
         const verdict = healthAction(c.failures, ok, runningMs, this.o.healthGraceMs, this.o.healthFailures);
         c.failures = verdict.failures;
@@ -203,6 +210,16 @@ export class Supervisor {
         }
       }),
     );
+  }
+
+  private async checkWork(c: ChildState, problems: string[]): Promise<void> {
+    c.work = problems;
+    const key = `work:${c.spec.name}`;
+    if (problems.length > 0) {
+      await this.alert(key, `${c.spec.name} is failing at its work: ${problems.join("; ")}`);
+    } else if (this.alerts.clear(key)) {
+      await this.notify(`RECOVERED ${c.spec.name} is doing its work again`);
+    }
   }
 
   async checkWallets(): Promise<void> {
@@ -252,6 +269,7 @@ export class Supervisor {
       running: c.proc !== null,
       pid: c.proc?.pid ?? null,
       healthy: c.healthy,
+      work: c.work,
       upSecs: c.proc ? Math.round((Date.now() - c.startedAt) / 1000) : 0,
       restarts: c.restarts,
       lastExit: c.lastExit,
@@ -265,7 +283,7 @@ export class Supervisor {
         error: b?.error ?? null,
       };
     });
-    const ok = this.children.every((c) => c.proc !== null && c.healthy !== false);
+    const ok = this.children.every((c) => c.proc !== null && c.healthy !== false && c.work.length === 0);
     return { ok, children, wallets, alerts: this.alerts.active(), time: Math.floor(Date.now() / 1000) };
   }
 
