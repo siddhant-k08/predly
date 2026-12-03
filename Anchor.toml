@@ -1,0 +1,23 @@
+skip_local_validator = true
+
+[toolchain]
+anchor_version = "1.2.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+vault = "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni"
+
+[programs.localnet]
+vault = "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test -p vault"
+
+[hooks]

@@ -1,0 +1,36 @@
+{
+  "name": "solpred",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.8.1",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:program": "~/.avm/bin/anchor-1.2.2 build --arch v0",
+    "test:program": "cargo test -p vault",
+    "codegen": "pnpm --filter @solpred/sdk codegen",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "price": "pnpm --filter @solpred/price start",
+    "liquidator": "pnpm --filter @solpred/liquidator start",
+    "relayer": "pnpm --filter @solpred/relayer start",
+    "indexer": "pnpm --filter @solpred/indexer start",
+    "app": "pnpm --filter @solpred/app dev",
+    "dev:local": "bash scripts/dev-local.sh",
+    "deploy:devnet": "bash scripts/deploy-devnet.sh",
+    "deploy:aws": "bash deploy/aws/deploy.sh",
+    "e2e": "pnpm --filter @solpred/scripts e2e",
+    "e2e:simulated": "pnpm --filter @solpred/scripts e2e:simulated"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
