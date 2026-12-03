@@ -29,7 +29,7 @@ function Row({ label, value, tone }: { label: string; value: string; tone?: "yes
   );
 }
 
-export function TradePanel({ market }: { market: MarketDto }) {
+export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; initialOutcome?: 0 | 1 }) {
   const id = useId();
   const { wallet, selectBurner } = useWallet();
   const { data: cfg } = useServiceConfig();
@@ -39,7 +39,7 @@ export function TradePanel({ market }: { market: MarketDto }) {
   const qc = useQueryClient();
   const now = useNow();
 
-  const [outcome, setOutcome] = useState<0 | 1>(0);
+  const [outcome, setOutcome] = useState<0 | 1>(initialOutcome);
   const [amount, setAmount] = useState("100");
   const [levPick, setLevPick] = useState(DEFAULT_LEVERAGE);
   const [busy, setBusy] = useState(false);

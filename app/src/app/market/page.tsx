@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, LineChart } from "lucide-react";
-import { MarketTable, unavailableReason } from "@/components/market-card";
+import { MarketCardGrid, MarketTable, unavailableReason } from "@/components/market-card";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { liquidationRule } from "@/lib/liquidation";
 import { useMarkets, useNow, useServiceConfig } from "@/lib/hooks";
@@ -46,7 +46,23 @@ function HowItWorks({ params, depthUsd, maxSpread }: { params?: ConfigParamsDto;
   );
 }
 
-function Group({ id, title, note, markets, now, params }: { id: string; title: string; note?: string; markets: MarketDto[]; now: number; params?: ConfigParamsDto }) {
+function Group({
+  id,
+  title,
+  note,
+  markets,
+  now,
+  params,
+  cards = false,
+}: {
+  id: string;
+  title: string;
+  note?: string;
+  markets: MarketDto[];
+  now: number;
+  params?: ConfigParamsDto;
+  cards?: boolean;
+}) {
   if (markets.length === 0) return null;
   return (
     <section aria-labelledby={id} className="space-y-2.5">
@@ -56,7 +72,11 @@ function Group({ id, title, note, markets, now, params }: { id: string; title: s
         </h2>
         {note && <p className="text-xs text-subtle">{note}</p>}
       </div>
-      <MarketTable markets={markets} now={now} params={params} caption={title} />
+      {cards ? (
+        <MarketCardGrid markets={markets} now={now} params={params} />
+      ) : (
+        <MarketTable markets={markets} now={now} params={params} caption={title} />
+      )}
     </section>
   );
 }
@@ -113,7 +133,7 @@ export default function MarketsPage() {
         </p>
       )}
 
-      <Group id="group-open" title="Tradable now" markets={open} now={now} params={cfg?.params} />
+      <Group id="group-open" title="Tradable now" markets={open} now={now} params={cfg?.params} cards />
       <Group
         id="group-waiting"
         title="Not tradable right now"

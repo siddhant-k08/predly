@@ -1,11 +1,12 @@
 "use client";
 
 import { maxLeverageBpsAt, SOURCE_NAMES } from "@solpred/sdk";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { cents, cn, countdown, usd } from "@/lib/format";
 import { isResolved, phaseLabel } from "@/lib/phase";
 import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
-import { Badge, Dot } from "./ui";
+import { Badge, Dot, focusRing } from "./ui";
 
 export function maxLeverageNow(m: MarketDto, params: ConfigParamsDto | undefined, now: number): number | null {
   if (!params) return null;
@@ -23,7 +24,8 @@ export function unavailableReason(m: MarketDto, now: number): string | null {
   if (depth) return `Thin ${SOURCE_NAMES[m.source] ?? "source"} book: $${depth[1]} of bids, needs $${depth[2]}`;
   const spread = /spread ([\d.]+)c > ([\d.]+)c/.exec(r);
   if (spread) return `Spread ${Math.round(Number(spread[1]))}¢, max ${Math.round(Number(spread[2]))}¢`;
-  return r ? r.charAt(0).toUpperCase() + r.slice(1) : "Waiting for a price";
+  const text = r.replace(/(\d+(?:\.\d+)?)c\b/g, "$1¢");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Waiting for a price";
 }
 
 export function StatusBadge({ m, params }: { m: MarketDto; params?: ConfigParamsDto }) {
@@ -131,6 +133,85 @@ export function MarketTable({ markets, now, params, caption }: { markets: Market
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function SideButton({ m, side }: { m: MarketDto; side: "yes" | "no" }) {
+  const mark = side === "yes" ? m.yes : m.no;
+  const label = side === "yes" ? "YES" : "NO";
+  const price = mark?.mark ?? null;
+  const body = (
+    <>
+      <span className="text-xs font-semibold">{label}</span>
+      <span className="font-mono text-sm tabular-nums">{price ? cents(price) : "—"}</span>
+    </>
+  );
+  const base = "relative z-10 flex h-11 items-center justify-between rounded-md border px-3 transition-colors duration-150 ease-out-quart";
+  if (!mark?.openable) {
+    return (
+      <div className={cn(base, "border-border text-subtle")} title={mark?.reason ? `Not tradable: ${mark.reason}` : "Not tradable right now"}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/market/${m.address}?side=${side}`}
+      aria-label={`Trade ${label} on ${m.title} at ${cents(price)}`}
+      className={cn(
+        base,
+        focusRing,
+        side === "yes" ? "border-yes/30 text-yes hover:border-yes/70 hover:bg-yes-soft" : "border-no/30 text-no hover:border-no/70 hover:bg-no-soft",
+      )}
+    >
+      {body}
+    </Link>
+  );
+}
+
+export function MarketCard({ m, now, params }: { m: MarketDto; now: number; params?: ConfigParamsDto }) {
+  const lev = maxLeverageNow(m, params, now);
+  return (
+    <article className="group relative flex flex-col gap-4 border border-border bg-card p-4 transition-colors duration-150 ease-out-quart hover:border-border-strong">
+      <div className="flex items-center justify-between gap-3 font-mono text-xs tabular-nums">
+        <span className="text-muted-foreground">
+          <span className="eyebrow mr-1.5 font-sans">Ends in</span>
+          {endsIn(m, now)}
+        </span>
+        {lev && <span className="rounded-sm border border-border px-1.5 py-0.5 text-foreground">Up to {lev}x</span>}
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 className="text-sm font-medium leading-5 line-clamp-2">
+          <Link
+            href={`/market/${m.address}`}
+            className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+          >
+            {m.title}
+          </Link>
+        </h3>
+        <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <SideButton m={m} side="yes" />
+        <SideButton m={m} side="no" />
+      </div>
+      <div className="flex items-center justify-between gap-3 text-xs text-subtle">
+        <span>
+          {SOURCE_NAMES[m.source] ?? "Source"} · Open interest <span className="font-mono tabular-nums text-muted-foreground">{usd(m.openInterest, 0)}</span>
+        </span>
+        <ArrowUpRight className="h-3.5 w-3.5 transition-colors duration-150 ease-out-quart group-hover:text-foreground" aria-hidden />
+      </div>
+    </article>
+  );
+}
+
+export function MarketCardGrid({ markets, now, params }: { markets: MarketDto[]; now: number; params?: ConfigParamsDto }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {markets.map((m) => (
+        <MarketCard key={m.address} m={m} now={now} params={params} />
+      ))}
     </div>
   );
 }

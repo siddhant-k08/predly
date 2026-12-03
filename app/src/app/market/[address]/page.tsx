@@ -3,7 +3,7 @@
 import { SOURCE_NAMES } from "@solpred/sdk";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { StatusBadge } from "@/components/market-card";
 import { PriceChart } from "@/components/price-chart";
 import { TradePanel } from "@/components/trade-panel";
@@ -55,6 +55,7 @@ function Timing({ m, now }: { m: MarketDto; now: number }) {
 
 export default function MarketPage() {
   const { address } = useParams<{ address: string }>();
+  const side = useSearchParams().get("side") === "no" ? 1 : 0;
   const { data: m, isLoading, error, refetch } = useMarket(address);
   const { data: history } = usePriceHistory(address);
   const { data: trades, isLoading: tradesLoading } = useTrades(address);
@@ -139,7 +140,7 @@ export default function MarketPage() {
 
         <Card className="h-fit lg:sticky lg:top-20 lg:col-start-2 lg:row-span-3 lg:row-start-1">
           <CardHeader title="Trade" subtitle="Against the LP pool, at the live mark" />
-          <TradePanel market={m} />
+          <TradePanel market={m} initialOutcome={side} />
         </Card>
 
         <Card className="min-w-0 lg:col-start-1">
