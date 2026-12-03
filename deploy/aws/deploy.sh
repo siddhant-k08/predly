@@ -48,6 +48,7 @@ WATCH="${WATCH_WALLETS:-operator=$(solana-keygen pubkey keys/operator.json),spon
 if [ -z "${WATCH_WALLETS:-}" ] && [ -f "${ADMIN_KEYPAIR:-$HOME/.config/solana/id.json}" ]; then
   WATCH="$WATCH,deployer=$(solana-keygen pubkey "${ADMIN_KEYPAIR:-$HOME/.config/solana/id.json}")"
 fi
+PAUSE="${DATA_RIGHTS_PAUSED:-$(remote "sed -n 's/^DATA_RIGHTS_PAUSED=//p' $REMOTE/.env 2>/dev/null" || true)}"
 {
   echo "CLUSTER=devnet"
   echo "SITE_ADDRESS=$SITE"
@@ -56,7 +57,7 @@ fi
   [ -n "${RPC_URL:-}" ] && echo "RPC_URL=$RPC_URL"
   [ -n "${PROGRAM_ID:-}" ] && echo "PROGRAM_ID=$PROGRAM_ID"
   [ -n "${ALERT_WEBHOOK_URL:-}" ] && echo "ALERT_WEBHOOK_URL=$ALERT_WEBHOOK_URL"
-  [ -n "${DATA_RIGHTS_PAUSED:-}" ] && echo "DATA_RIGHTS_PAUSED=$DATA_RIGHTS_PAUSED"
+  [ -n "$PAUSE" ] && echo "DATA_RIGHTS_PAUSED=$PAUSE"
   true
 } | remote "umask 077 && cat > $REMOTE/.env"
 

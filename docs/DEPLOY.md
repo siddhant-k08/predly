@@ -75,7 +75,7 @@ builds the image and starts it. It prints the backend URL when `/status` is heal
 | `ALERT_WEBHOOK_URL` | none | Discord or Slack webhook for alerts |
 | `LOW_BALANCE_SOL` | `1` | Wallet alert floor |
 | `WATCH_WALLETS` | operator, sponsor, deployer | `label=address,...` |
-| `DATA_RIGHTS_PAUSED` | `Kalshi` | Sources whose data is paused: no prices and no new positions, while open positions and history stay visible. `none` lifts the pause |
+| `DATA_RIGHTS_PAUSED` | the instance's current value, else `Kalshi` | Sources whose data is paused: no prices and no new positions, while open positions and history stay visible. `none` lifts the pause |
 
 Re-run the same command to ship new code; data and keys on the instance are kept.
 
