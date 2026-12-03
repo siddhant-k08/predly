@@ -101,3 +101,34 @@ test("hackathon-v1 liquidation events (no new fields) still count as all margin 
   const stats = (await app.inject({ url: "/api/stats" })).json() as Record<string, unknown>;
   assert.deepEqual([stats.liquidations, stats.traderPnl], [1, "-99600000"]);
 });
+
+test("a busy trader's old position keeps the side and amount it was opened with", async () => {
+  const db = await openDb(`sqlite:${path.join(dir, `busy${seq++}.db`)}`, "/");
+  const put = (signature: string, slot: number, name: string, position: string, data: Record<string, unknown>) =>
+    db.run(
+      "insert into events(signature, seq, slot, block_time, name, position, owner, market, data) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [signature, 0, slot, 1_700_000_000 + slot, name, position, OWNER, MARKET, JSON.stringify(data)],
+    );
+  const OLD = "Old1111111111111111111111111111111111111111";
+  const BUSY = "Busy111111111111111111111111111111111111111";
+  await put("open-old", 1, "PositionOpened", OLD, {
+    outcome: 1, shares: "100000000", entryPrice: "500000", notional: "50000000", marginIn: "50000000",
+    openFee: "50000", leverageBps: 10_000, poolLpAssets: "1", poolReserved: "1",
+  });
+  await put("open-busy", 2, "PositionOpened", BUSY, {
+    outcome: 0, shares: "1", entryPrice: "500000", notional: "1", marginIn: "1", openFee: "0", leverageBps: 10_000, poolLpAssets: "1", poolReserved: "1",
+  });
+  for (let i = 0; i < 2_100; i++) await put(`margin-${i}`, 3 + i, "MarginAdded", BUSY, { amount: "1" });
+  await put("close-old", 5_000, "PositionClosed", OLD, {
+    exitPrice: "400000", pnl: "10000000", toTrader: "59000000", profitFee: "1000000", holdingFee: "0", poolLpAssets: "1", poolReserved: "0",
+  });
+
+  const app = await createApi(db);
+  const rows = (await app.inject({ url: `/api/positions/history?owner=${OWNER}` })).json() as Record<string, unknown>[];
+  const old = rows.find((r) => r.position === OLD);
+  assert.equal(old?.status, "closed");
+  assert.equal(old?.outcome, 1, "still NO, read from its opening event");
+  assert.equal(old?.marginIn, "50000000");
+  const busy = rows.find((r) => r.position === BUSY);
+  assert.equal(busy?.marginAdded, "2100");
+});
