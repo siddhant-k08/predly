@@ -45,3 +45,6 @@ mod side_caps;
 
 #[path = "suite/lp_price.rs"]
 mod lp_price;
+
+#[path = "suite/stress.rs"]
+mod stress;
