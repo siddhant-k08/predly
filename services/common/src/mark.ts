@@ -1,0 +1,67 @@
+import { PRICE_SCALE } from "@solpred/sdk";
+
+export type Level = { price: number; size: number };
+
+export type MarkConfig = {
+  notionalUsd: number;
+  maxSpread: number;
+  minOpenPrice: number;
+  maxOpenPrice: number;
+  maxMarkDiscount: number;
+};
+
+export type OutcomeMark = {
+  mark: bigint | null;
+  rawMark: bigint | null;
+  bestBid: number | null;
+  bestAsk: number | null;
+  spread: number | null;
+  bidDepthUsd: number;
+  tradable: boolean;
+  openable: boolean;
+  reason?: string;
+};
+
+export function sortBidsDesc(levels: Level[]): Level[] {
+  return levels.filter((l) => l.size > 0 && l.price > 0 && l.price < 1).sort((a, b) => b.price - a.price);
+}
+
+export function computeOutcomeMark(bids: Level[], oppositeBids: Level[], cfg: MarkConfig): OutcomeMark {
+  const book = sortBidsDesc(bids);
+  const other = sortBidsDesc(oppositeBids);
+  const bestBid = book[0]?.price ?? null;
+  const bestAsk = other[0] ? 1 - other[0].price : null;
+  const spread = bestBid !== null && bestAsk !== null ? Math.max(0, bestAsk - bestBid) : null;
+  const bidDepthUsd = book.reduce((s, l) => s + l.price * l.size, 0);
+
+  let proceeds = 0;
+  let contracts = 0;
+  for (const l of book) {
+    const remaining = cfg.notionalUsd - proceeds;
+    if (remaining <= 1e-9) break;
+    const take = Math.min(l.size, remaining / l.price);
+    proceeds += take * l.price;
+    contracts += take;
+  }
+  const filled = proceeds >= cfg.notionalUsd - 1e-6 && contracts > 0;
+  if (!filled) {
+    return {
+      mark: null, rawMark: null, bestBid, bestAsk, spread, bidDepthUsd, tradable: false, openable: false,
+      reason: `book holds $${bidDepthUsd.toFixed(0)} of bids, needs $${cfg.notionalUsd}`,
+    };
+  }
+  const markNum = Math.floor((proceeds / contracts) * Number(PRICE_SCALE) + 1e-6);
+  const mark = BigInt(Math.max(0, Math.min(Number(PRICE_SCALE), markNum)));
+  const p = Number(mark) / Number(PRICE_SCALE);
+  let reason: string | undefined;
+  if (spread === null) reason = "no asks";
+  else if (spread > cfg.maxSpread + 1e-9) reason = `spread ${(spread * 100).toFixed(1)}c > ${(cfg.maxSpread * 100).toFixed(1)}c`;
+  else if (p < cfg.minOpenPrice || p > cfg.maxOpenPrice) reason = `price ${p.toFixed(3)} outside ${cfg.minOpenPrice}-${cfg.maxOpenPrice}`;
+  else if (bestBid !== null && bestBid - p > cfg.maxMarkDiscount + 1e-9)
+    reason = `thin book: selling $${cfg.notionalUsd} averages ${((bestBid - p) * 100).toFixed(1)}c below the best bid (max ${(cfg.maxMarkDiscount * 100).toFixed(1)}c)`;
+  return { mark, rawMark: mark, bestBid, bestAsk, spread, bidDepthUsd, tradable: true, openable: !reason, reason };
+}
+
+export function computeMarks(yesBids: Level[], noBids: Level[], cfg: MarkConfig): [OutcomeMark, OutcomeMark] {
+  return [computeOutcomeMark(yesBids, noBids, cfg), computeOutcomeMark(noBids, yesBids, cfg)];
+}
