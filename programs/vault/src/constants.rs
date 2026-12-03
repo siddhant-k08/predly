@@ -53,6 +53,7 @@ pub const MIN_PRICE_AGE_SECS: u16 = 5;
 pub const MAX_PRICE_AGE_SECS: u16 = 300;
 pub const MAX_LIQ_FLOOR: u32 = 200_000;
 pub const MAX_LIQ_FLOOR_ENTRY_BPS: u16 = 5_000;
+pub const MAX_MIN_HOLD_SECS: u32 = 3_600;
 pub const MARGIN_STEPS: usize = 3;
 pub const MIN_SETTLE_WINDOW_SECS: u32 = 60;
 pub const MAX_SETTLE_WINDOW_SECS: u32 = 7 * 86_400;

@@ -11,6 +11,8 @@ export type OutcomeMarkDto = {
   tradable: boolean;
   openable: boolean;
   reason: string | null;
+  maxOpenNotional?: number | null;
+  bids?: [number, number][];
 } | null;
 
 export type MarketStatusName = "Active" | "ReduceOnly" | "Closed" | "Settling" | "Settled" | "Voided";
@@ -67,6 +69,8 @@ export type ConfigParamsDto = {
   liqPartial: boolean;
   minMargin: string;
   faucetDailyLimit: string;
+  sideCapBps?: number;
+  minHoldSecs?: number;
   paused: boolean;
 };
 
@@ -83,6 +87,7 @@ export type ServiceConfig = {
   priceSigner?: string;
   markNotionalUsd: number;
   maxSpread: number;
+  maxMarkDiscount?: number;
   quoteTtlSecs: number;
   slippageBps: number;
   sources?: string[];

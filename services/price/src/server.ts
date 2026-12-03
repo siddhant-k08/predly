@@ -1,6 +1,6 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
-import { executionPrice, type Env, type Logger, type OutcomeMark } from "@solpred/common";
+import { executionPrice, maxOpenNotionalUsd, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
 import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
@@ -33,12 +33,15 @@ function int(v: unknown, name: string): number {
   return n;
 }
 
-function markJson(m: OutcomeMark | undefined, staleReason?: string) {
+const BOOK_LEVELS = 50;
+
+function markJson(m: OutcomeMark | undefined, staleReason?: string, sizing?: SizingConfig) {
   if (!m) return null;
+  const openPrice = executionPrice("open", m);
   return {
     mark: m.mark,
     rawMark: m.rawMark,
-    openPrice: executionPrice("open", m),
+    openPrice,
     closePrice: executionPrice("close", m),
     bestBid: m.bestBid,
     bestAsk: m.bestAsk,
@@ -47,10 +50,12 @@ function markJson(m: OutcomeMark | undefined, staleReason?: string) {
     tradable: m.tradable && !staleReason,
     openable: m.openable && !staleReason,
     reason: staleReason ?? m.reason ?? null,
+    maxOpenNotional: sizing && m.openable && !staleReason ? maxOpenNotionalUsd(m, openPrice, sizing) : null,
+    bids: (m.bids ?? []).slice(0, BOOK_LEVELS).map((l) => [Math.round(l.price * 10_000) / 10_000, Math.round(l.size)]),
   };
 }
 
-export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000) {
+export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000, sizing?: SizingConfig) {
   const o = v.onchain;
   const fresh = priceFreshness(v.marks?.priceTs, maxAgeSecs, nowSecs);
   const stale = o.status === MarketStatus.Active && fresh.stale;
@@ -80,8 +85,8 @@ export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now
     priceTs: v.marks?.priceTs ?? null,
     priceAgeSecs: fresh.ageSecs,
     stale,
-    yes: markJson(v.marks?.yes, staleReason),
-    no: markJson(v.marks?.no, staleReason),
+    yes: markJson(v.marks?.yes, staleReason, sizing),
+    no: markJson(v.marks?.no, staleReason, sizing),
     error: v.error ?? null,
   };
 }
@@ -133,6 +138,7 @@ export async function createServer(deps: {
     priceSigner: deps.priceSigner,
     markNotionalUsd: env.markNotionalUsd,
     maxSpread: env.maxSpread,
+    maxMarkDiscount: env.maxMarkDiscount,
     quoteTtlSecs: env.quoteTtlSecs,
     slippageBps: env.slippageBps,
     sources: tracker.sourceNames(),
@@ -140,12 +146,13 @@ export async function createServer(deps: {
   };
   });
 
-  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs)));
+  const sizing: SizingConfig = { notionalUsd: env.markNotionalUsd, maxMarkDiscount: env.maxMarkDiscount };
+  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing)));
 
   app.get<{ Params: { address: string } }>("/markets/:address", async (req) => {
     const v = tracker.get(addr(req.params.address, "address"));
     if (!v) throw new HttpError(404, "Unknown market");
-    return marketJson(v, env.quoteTtlSecs);
+    return marketJson(v, env.quoteTtlSecs, undefined, sizing);
   });
 
   app.get("/marks", async () => {
@@ -190,7 +197,7 @@ export async function createServer(deps: {
       connection: "keep-alive",
       "access-control-allow-origin": "*",
     });
-    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs), bigintJson)}\n\n`);
+    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing), bigintJson)}\n\n`);
     tracker.on("tick", send);
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
     req.raw.on("close", () => {

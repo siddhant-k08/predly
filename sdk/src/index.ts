@@ -9,6 +9,7 @@ export * from "./generated/types";
 export * from "./accounts";
 export * from "./addresses";
 export * from "./constants";
+export * from "./depth";
 export * from "./events";
 export * from "./format";
 export * from "./freshness";

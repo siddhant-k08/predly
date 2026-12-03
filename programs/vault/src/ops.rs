@@ -70,6 +70,7 @@ pub fn release_position(pool: &mut Pool, market: &mut Market, position: &Positio
         .reserved
         .checked_sub(position.max_payout)
         .ok_or(error!(VaultError::MathOverflow))?;
+    market.release_side_reserved(position.outcome, position.max_payout);
     market.open_interest = market
         .open_interest
         .checked_sub(position.notional)
@@ -98,6 +99,7 @@ pub fn shrink_position(pool: &mut Pool, market: &mut Market, position: &Position
         .ok_or(error!(VaultError::MathOverflow))?;
     pool.reserved = pool.reserved.checked_sub(released).ok_or(error!(VaultError::MathOverflow))?;
     market.reserved = market.reserved.checked_sub(released).ok_or(error!(VaultError::MathOverflow))?;
+    market.release_side_reserved(position.outcome, released);
     market.open_interest = market
         .open_interest
         .checked_sub(oi_released)

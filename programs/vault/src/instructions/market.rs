@@ -73,6 +73,7 @@ pub fn handle_create_market(
     market.resolved_ts = 0;
     market.settle_deadline = 0;
     market.reserved = 0;
+    market.side_reserved = [0, 0];
     market.open_interest = 0;
     market.open_positions = 0;
     market.at_risk_positions = 0;

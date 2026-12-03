@@ -78,6 +78,7 @@ export type Market = {
   closingFrozenAt: bigint;
   bump: number;
   sourceId: string;
+  sideReserved: Array<bigint>;
 };
 
 export type MarketArgs = {
@@ -100,6 +101,7 @@ export type MarketArgs = {
   closingFrozenAt: number | bigint;
   bump: number;
   sourceId: string;
+  sideReserved: Array<number | bigint>;
 };
 
 export function getMarketEncoder(): Encoder<MarketArgs> {
@@ -125,6 +127,7 @@ export function getMarketEncoder(): Encoder<MarketArgs> {
       ["closingFrozenAt", getI64Encoder()],
       ["bump", getU8Encoder()],
       ["sourceId", addEncoderSizePrefix(getUtf8Encoder(), getU32Encoder())],
+      ["sideReserved", getArrayEncoder(getU64Encoder(), { size: 2 })],
     ]),
     (value) => ({ ...value, discriminator: MARKET_DISCRIMINATOR }),
   );
@@ -152,6 +155,7 @@ export function getMarketDecoder(): Decoder<Market> {
     ["closingFrozenAt", getI64Decoder()],
     ["bump", getU8Decoder()],
     ["sourceId", addDecoderSizePrefix(getUtf8Decoder(), getU32Decoder())],
+    ["sideReserved", getArrayDecoder(getU64Decoder(), { size: 2 })],
   ]);
 }
 

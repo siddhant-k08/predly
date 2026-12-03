@@ -39,3 +39,6 @@ mod signed_prices;
 
 #[path = "suite/closing.rs"]
 mod closing;
+
+#[path = "suite/side_caps.rs"]
+mod side_caps;

@@ -96,4 +96,8 @@ pub enum VaultError {
     NotAtRisk,
     #[msg("Process this position at the closing snapshot before settling it")]
     NeedsClosingProcessing,
+    #[msg("This side of the market has reached its payout cap")]
+    SideCapExceeded,
+    #[msg("This position must be held for the minimum time before it can be closed")]
+    HoldTimeNotMet,
 }

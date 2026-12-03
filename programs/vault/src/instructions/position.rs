@@ -137,6 +137,11 @@ pub fn handle_open_position(
         .checked_add(o.max_payout)
         .ok_or(error!(VaultError::MathOverflow))?;
     require!(market_reserved <= market_cap, VaultError::MarketCapExceeded);
+    let side_reserved = market.side_reserved_after(outcome, o.max_payout)?;
+    if config.side_cap_bps > 0 {
+        let side_cap = math::mul_div_floor(pool.lp_assets, config.side_cap_bps as u64, BPS)?;
+        require!(side_reserved <= side_cap, VaultError::SideCapExceeded);
+    }
 
     let required = math::entry_margin_bps(
         config.entry_margin_bps,
@@ -203,6 +208,7 @@ pub fn handle_open_position(
 
     let market = &mut ctx.accounts.market;
     market.reserved = market_reserved;
+    market.set_side_reserved(outcome, side_reserved)?;
     market.open_interest = market
         .open_interest
         .checked_add(o.notional)
@@ -431,6 +437,13 @@ pub fn handle_close_position(
     };
     verify_quote(&ctx.accounts.instructions, &config.price_signer, &quote)?;
     require!(ctx.accounts.position.shares <= max_shares, VaultError::QuoteSizeExceeded);
+    let held_until = ctx
+        .accounts
+        .position
+        .opened_ts
+        .checked_add(config.min_hold_secs as i64)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    require!(now >= held_until, VaultError::HoldTimeNotMet);
 
     let position = &ctx.accounts.position;
     let accrued = math::holding_fee(

@@ -106,6 +106,8 @@ async function main() {
             insurancePenaltyBps: 5_000,
             minMargin: USD,
             faucetDailyLimit: 1_000n * USD,
+            sideCapBps: 0,
+            minHoldSecs: 0,
           },
         },
         { programAddress: env.programId },

@@ -8,6 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 import { runServerTx } from "@/lib/api";
 import { cents, cn, dateTime, formatLeverage, pct, signedUsd, usd } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
+import { priceForSize } from "@/lib/sizing";
 import { useServiceConfig } from "@/lib/hooks";
 import type { ConfigParamsDto, MarketDto } from "@/lib/types";
 import { PENDING_TOAST, txErrorToast, useToast } from "./toast";
@@ -74,7 +75,8 @@ export function PositionCard({
   const side = d.outcome === 0 ? market?.yes : market?.no;
   const mark = side?.mark ? BigInt(side.mark) : null;
   const health = mark !== null ? vaultMath.positionHealth(d, mark, BigInt(Math.floor(now)), params) : null;
-  const closePrice = side?.closePrice ? BigInt(side.closePrice) : mark;
+  const closeBase = side?.closePrice ? BigInt(side.closePrice) : mark;
+  const closePrice = priceForSize("close", side ?? undefined, closeBase, d.shares, cfg?.markNotionalUsd, cfg?.maxMarkDiscount)?.price ?? closeBase;
   const closeHealth = closePrice !== null ? vaultMath.positionHealth(d, closePrice, BigInt(Math.floor(now)), params) : null;
   const paidInFull = vaultMath.fullyPaid(d.margin, d.openFee, d.holdingFeePaid, d.shares, d.entryPrice);
   const liq = paidInFull
@@ -85,6 +87,7 @@ export function PositionCard({
         vaultMath.liqFloorOf(params, d.entryPrice),
       );
   const open = isTrading(market);
+  const holdLeft = Math.ceil(Number(d.openedTs) + (params.minHoldSecs ?? 0) - now);
   const deposited = d.margin + d.openFee + d.holdingFeePaid;
 
   async function act(kind: "close" | "margin") {
@@ -188,9 +191,9 @@ export function PositionCard({
             className="sm:ml-auto"
             onClick={() => void act("close")}
             loading={busy === "close"}
-            disabled={busy !== null || !side?.tradable || freshness.stale}
+            disabled={busy !== null || !side?.tradable || freshness.stale || holdLeft > 0}
           >
-            {closeHealth ? `Close for ${usd(closeHealth.closeValue)}` : "Close"}
+            {holdLeft > 0 ? `Can close in ${holdLeft}s` : closeHealth ? `Close for ${usd(closeHealth.closeValue)}` : "Close"}
           </Button>
         </div>
       ) : (

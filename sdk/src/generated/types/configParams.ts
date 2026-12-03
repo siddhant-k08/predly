@@ -55,6 +55,8 @@ export type ConfigParams = {
   insurancePenaltyBps: number;
   minMargin: bigint;
   faucetDailyLimit: bigint;
+  sideCapBps: number;
+  minHoldSecs: number;
 };
 
 export type ConfigParamsArgs = {
@@ -85,6 +87,8 @@ export type ConfigParamsArgs = {
   insurancePenaltyBps: number;
   minMargin: number | bigint;
   faucetDailyLimit: number | bigint;
+  sideCapBps: number;
+  minHoldSecs: number;
 };
 
 export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
@@ -116,6 +120,8 @@ export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
     ["insurancePenaltyBps", getU16Encoder()],
     ["minMargin", getU64Encoder()],
     ["faucetDailyLimit", getU64Encoder()],
+    ["sideCapBps", getU16Encoder()],
+    ["minHoldSecs", getU32Encoder()],
   ]);
 }
 
@@ -148,6 +154,8 @@ export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
     ["insurancePenaltyBps", getU16Decoder()],
     ["minMargin", getU64Decoder()],
     ["faucetDailyLimit", getU64Decoder()],
+    ["sideCapBps", getU16Decoder()],
+    ["minHoldSecs", getU32Decoder()],
   ]);
 }
 

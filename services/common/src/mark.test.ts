@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { averageSellPrice, sharesForProceeds, sortedBids } from "@solpred/sdk";
 import { computeMarks, computeOutcomeMark } from "./mark";
 import { mapKalshiStatus } from "./sources/kalshi";
 import { kalshiSlug } from "./sources/kalshi";
@@ -91,4 +92,14 @@ test("test-fixture source produces a tradable book", async () => {
   assert.equal(yes.mark, 415_000n);
   assert.equal(no.mark, 575_000n);
   assert.equal(yes.openable, true);
+});
+
+test("the $500 mark is the SDK's reference sale price, and the sorted bids ride along for size pricing", () => {
+  const yes = [{ price: 0.5, size: 400 }, { price: 0.49, size: 600 }, { price: 0.47, size: 1_000 }, { price: 0.4, size: 2_000 }];
+  const no = [{ price: 0.49, size: 5_000 }];
+  const cfg = { notionalUsd: 500, maxSpread: 0.04, minOpenPrice: 0.02, maxOpenPrice: 0.98, maxMarkDiscount: 0.03 };
+  const [m] = computeMarks(yes, no, cfg);
+  const ref = sharesForProceeds(sortedBids(yes), 500)!;
+  assert.equal(m.mark, BigInt(Math.floor(averageSellPrice(sortedBids(yes), ref, 0) * 1e6 + 1e-6)));
+  assert.deepEqual(m.bids?.map((l) => l.price), [0.5, 0.49, 0.47, 0.4]);
 });

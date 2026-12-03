@@ -34,6 +34,8 @@ pub struct ConfigParams {
     pub insurance_penalty_bps: u16,
     pub min_margin: u64,
     pub faucet_daily_limit: u64,
+    pub side_cap_bps: u16,
+    pub min_hold_secs: u32,
 }
 
 impl ConfigParams {
@@ -71,7 +73,9 @@ impl ConfigParams {
                 || (self.liq_target_bps > self.maint_margin_bps
                     && (self.liq_target_bps as u64) <= BPS
                     && (self.liq_penalty_bps as u64) < BPS))
-            && self.min_margin > 0;
+            && self.min_margin > 0
+            && self.side_cap_bps <= self.market_cap_bps
+            && self.min_hold_secs <= MAX_MIN_HOLD_SECS;
         require!(valid, VaultError::InvalidConfig);
         Ok(())
     }
@@ -104,6 +108,8 @@ impl ConfigParams {
         config.insurance_penalty_bps = self.insurance_penalty_bps;
         config.min_margin = self.min_margin;
         config.faucet_daily_limit = self.faucet_daily_limit;
+        config.side_cap_bps = self.side_cap_bps;
+        config.min_hold_secs = self.min_hold_secs;
     }
 }
 

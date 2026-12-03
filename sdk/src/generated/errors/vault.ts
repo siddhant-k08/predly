@@ -54,6 +54,8 @@ export const VAULT_ERROR__CLOSING_NOT_FROZEN = 0x179b;
 export const VAULT_ERROR__CLOSING_WINDOW_OPEN = 0x179c;
 export const VAULT_ERROR__NOT_AT_RISK = 0x179d;
 export const VAULT_ERROR__NEEDS_CLOSING_PROCESSING = 0x179e;
+export const VAULT_ERROR__SIDE_CAP_EXCEEDED = 0x179f;
+export const VAULT_ERROR__HOLD_TIME_NOT_MET = 0x17a0;
 
 export type VaultError =
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
@@ -63,6 +65,7 @@ export type VaultError =
   | typeof VAULT_ERROR__CLOSING_WINDOW_OPEN
   | typeof VAULT_ERROR__CUT_NOT_LIQUIDATE
   | typeof VAULT_ERROR__FAUCET_LIMIT_EXCEEDED
+  | typeof VAULT_ERROR__HOLD_TIME_NOT_MET
   | typeof VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY
   | typeof VAULT_ERROR__INVALID_AMOUNT
   | typeof VAULT_ERROR__INVALID_CONFIG
@@ -96,6 +99,7 @@ export type VaultError =
   | typeof VAULT_ERROR__QUOTE_SIZE_EXCEEDED
   | typeof VAULT_ERROR__QUOTE_WRONG_SIGNER
   | typeof VAULT_ERROR__REDUCE_ONLY_NOT_EARLIER
+  | typeof VAULT_ERROR__SIDE_CAP_EXCEEDED
   | typeof VAULT_ERROR__SNAPSHOT_FINAL
   | typeof VAULT_ERROR__SNAPSHOT_HAS_RESULT
   | typeof VAULT_ERROR__SNAPSHOT_OUT_OF_ORDER
@@ -114,6 +118,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__CLOSING_WINDOW_OPEN]: `Only the operator may process positions until the closing window ends`,
     [VAULT_ERROR__CUT_NOT_LIQUIDATE]: `In reduce-only, a position with equity left is cut to 1x, not liquidated`,
     [VAULT_ERROR__FAUCET_LIMIT_EXCEEDED]: `Daily faucet limit exceeded`,
+    [VAULT_ERROR__HOLD_TIME_NOT_MET]: `This position must be held for the minimum time before it can be closed`,
     [VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY]: `Pool does not have enough free liquidity`,
     [VAULT_ERROR__INVALID_AMOUNT]: `Amount must be greater than zero`,
     [VAULT_ERROR__INVALID_CONFIG]: `Invalid configuration value`,
@@ -147,6 +152,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__QUOTE_SIZE_EXCEEDED]: `The trade is larger than the quoted size`,
     [VAULT_ERROR__QUOTE_WRONG_SIGNER]: `The price quote is not signed by the price signer`,
     [VAULT_ERROR__REDUCE_ONLY_NOT_EARLIER]: `Reduce-only can only move earlier`,
+    [VAULT_ERROR__SIDE_CAP_EXCEEDED]: `This side of the market has reached its payout cap`,
     [VAULT_ERROR__SNAPSHOT_FINAL]: `The snapshot already holds the market's result, which cannot change`,
     [VAULT_ERROR__SNAPSHOT_HAS_RESULT]: `The latest snapshot holds a result: it cannot be the closing snapshot`,
     [VAULT_ERROR__SNAPSHOT_OUT_OF_ORDER]: `A price snapshot cannot be older than the one it replaces`,

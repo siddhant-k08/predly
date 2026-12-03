@@ -8,6 +8,7 @@ import { useId, useMemo, useState } from "react";
 import { runServerTx } from "@/lib/api";
 import { cents, cn, countdown, dateTime, parseUsd, pct, usd } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
+import { priceForSize } from "@/lib/sizing";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { liquidationRule } from "@/lib/liquidation";
 import type { MarketDto, OpenQuote } from "@/lib/types";
@@ -96,23 +97,35 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         ? `Max ${maxLev}x here now${marginCapReason ? `: ${marginCapReason}` : ""}.`
         : null;
 
-  const preview = useMemo(() => {
+  const sized = useMemo(() => {
     if (!params || price === null || marginIn === null || marginIn === 0n) return null;
     try {
+      const shares = vaultMath.openAmounts(marginIn, BigInt(Math.round(leverage * 10_000)), price, BigInt(params.openFeeBps)).shares;
+      return priceForSize("open", side ?? undefined, price, shares, cfg?.markNotionalUsd, cfg?.maxMarkDiscount);
+    } catch {
+      return null;
+    }
+  }, [params, price, marginIn, leverage, side, cfg]);
+  const entryPrice = sized?.price ?? price;
+  const maxOpen = side?.openable && side.maxOpenNotional != null ? BigInt(side.maxOpenNotional) * USD : null;
+
+  const preview = useMemo(() => {
+    if (!params || entryPrice === null || marginIn === null || marginIn === 0n) return null;
+    try {
       const lev = BigInt(Math.round(leverage * 10_000));
-      const o = vaultMath.openAmounts(marginIn, lev, price, BigInt(params.openFeeBps));
-      const liq = vaultMath.fullyPaid(o.margin, o.openFee, 0n, o.shares, price)
+      const o = vaultMath.openAmounts(marginIn, lev, entryPrice, BigInt(params.openFeeBps));
+      const liq = vaultMath.fullyPaid(o.margin, o.openFee, 0n, o.shares, entryPrice)
         ? 0n
-        : vaultMath.liquidationPrice(o.margin, o.shares, price, BigInt(params.maintMarginBps), 0n, floor);
-      const win = vaultMath.closeAmounts(o.margin, o.shares, price, PRICE_SCALE, 0n, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
+        : vaultMath.liquidationPrice(o.margin, o.shares, entryPrice, BigInt(params.maintMarginBps), 0n, vaultMath.liqFloorOf(params, entryPrice));
+      const win = vaultMath.closeAmounts(o.margin, o.shares, entryPrice, PRICE_SCALE, 0n, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
       const holdPerDay = (o.notional * BigInt(params.holdingFeeBpsPerDay)) / BPS;
       const entryMarginBps =
-        lpAssets !== null ? entryRequirement(params, market, lpAssets, now, marginIn, lev, price).totalBps : BigInt(params.entryMarginBps);
+        lpAssets !== null ? entryRequirement(params, market, lpAssets, now, marginIn, lev, entryPrice).totalBps : BigInt(params.entryMarginBps);
       return { ...o, liq, winPayout: win.toTrader, winProfit: win.toTrader - marginIn, holdPerDay, entryMarginBps };
     } catch {
       return null;
     }
-  }, [params, price, marginIn, leverage, floor, lpAssets, market, now]);
+  }, [params, entryPrice, marginIn, leverage, lpAssets, market, now]);
 
   const minMargin = params ? BigInt(params.minMargin) : USD;
   const freshness = marketFreshness(market, cfg?.quoteTtlSecs, now);
@@ -127,6 +140,9 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
     if (!side?.openable) return side?.reason ? `Not tradable right now: ${side.reason}.` : "Waiting for a price.";
     if (marginIn === null) return "Enter an amount like 25 or 25.50.";
     if (marginIn < minMargin) return `Minimum margin is ${usd(minMargin)}.`;
+    if (sized?.tooLarge) {
+      return `Too large for the source book right now${maxOpen !== null ? `: up to ${usd(maxOpen, 0)} of position size can open` : ""}. Lower the margin or leverage.`;
+    }
     if (wallet && balance !== undefined && marginIn > balance) return "Not enough test USDC.";
     return null;
   })();
@@ -246,8 +262,9 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       </div>
 
       <dl className="divide-y divide-border border-y border-border text-sm">
-        <Row label="Entry price" value={cents(price)} />
+        <Row label="Entry price" value={sized && sized.impact > 0n ? `${cents(entryPrice)} · +${cents(sized.impact)} for size` : cents(entryPrice)} />
         <Row label="Position size" value={preview ? `${usd(preview.notional)} · ${(Number(preview.shares) / 1e6).toFixed(1)} sh` : "—"} />
+        <Row label="Largest size now" value={maxOpen !== null ? usd(maxOpen, 0) : "—"} />
         <Row label="Open fee" value={preview ? usd(preview.openFee) : "—"} />
         <Row
           label="Entry margin"
@@ -257,7 +274,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         <Row
           label="Liquidation"
           value={
-            !preview ? "—" : preview.liq === 0n ? "None, paid in full" : `${cents(preview.liq)} · ${price ? pct((Number(price) - Number(preview.liq)) / Number(price)) : "—"} away`
+            !preview ? "—" : preview.liq === 0n ? "None, paid in full" : `${cents(preview.liq)} · ${entryPrice ? pct((Number(entryPrice) - Number(preview.liq)) / Number(entryPrice)) : "—"} away`
           }
           tone="warning"
         />

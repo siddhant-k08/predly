@@ -19,7 +19,7 @@ import {
   type KeyPairSigner,
   type SignatureBytes,
 } from "@solana/kit";
-import { executionPrice, type Env, type Logger } from "@solpred/common";
+import { executionPrice, maxOpenNotionalUsd, type Env, type Logger, type OutcomeMark } from "@solpred/common";
 import { checkWalletChanges } from "./wallet-changes";
 import {
   addMarginIx,
@@ -44,6 +44,8 @@ import {
   QUOTE_CLOSE,
   QUOTE_OPEN,
   signQuote,
+  sizedPrice,
+  sizeQuote,
   PRICE_SCALE,
   priceFreshness,
   sendAndConfirm,
@@ -57,7 +59,7 @@ import {
   type SolanaRpc,
 } from "@solpred/sdk";
 import { EXPIRED_MESSAGE, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
-import type { MarketTracker } from "./tracker";
+import type { MarketTracker, MarketView } from "./tracker";
 
 export class HttpError extends Error {
   constructor(
@@ -245,8 +247,9 @@ export class CoSigner {
     const nowSecs = Math.floor(Date.now() / 1000);
     if (BigInt(nowSecs) >= view.onchain.reduceOnlyTs)
       throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");
-    const price = mark.openable ? executionPrice("open", mark) : null;
-    if (price === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const base = mark.openable ? executionPrice("open", mark) : null;
+    if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const price = this.sizedOpenPrice(view, mark, base, vaultMath.openAmounts(marginIn, BigInt(leverageBps), base, BigInt(cfg.openFeeBps)).shares);
 
     const o = vaultMath.openAmounts(marginIn, BigInt(leverageBps), price, BigInt(cfg.openFeeBps));
     const maint = BigInt(cfg.maintMarginBps);
@@ -270,6 +273,14 @@ export class CoSigner {
     const reserved = onchainMarket.exists ? onchainMarket.data.reserved : 0n;
     if (reserved + o.maxPayout > cap)
       throw new HttpError(409, `Market exposure cap reached (max ${(Number(cap - reserved) / 1e6).toFixed(2)} USDC payout left)`);
+    if (cfg.sideCapBps > 0) {
+      const sideCap = (pool.lpAssets * BigInt(cfg.sideCapBps)) / 10_000n;
+      const sideReserved = onchainMarket.exists ? (onchainMarket.data.sideReserved[outcome] ?? 0n) : 0n;
+      if (sideReserved + o.maxPayout > sideCap) {
+        const left = sideCap > sideReserved ? sideCap - sideReserved : 0n;
+        throw new HttpError(409, `${outcome === 0 ? "YES" : "NO"} exposure cap reached on this market (max ${(Number(left) / 1e6).toFixed(2)} USDC payout left on this side)`);
+      }
+    }
     const at = { closeTs: onchainMarket.exists ? onchainMarket.data.closeTs : view.onchain.closeTs, reserved };
     const need = entryRequirement(cfg, at, pool.lpAssets, nowSecs, marginIn, BigInt(leverageBps), price);
     if (!need.ok) {
@@ -339,10 +350,14 @@ export class CoSigner {
     });
     if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
     const { mark, priceTs } = this.liveMark(pos.data.market, pos.data.outcome, "close");
-    const price = mark.tradable ? executionPrice("close", mark) : null;
-    if (price === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const base = mark.tradable ? executionPrice("close", mark) : null;
+    if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const q = mark.bids ? sizeQuote(mark.bids, this.env.markNotionalUsd, Number(pos.data.shares) / 1e6, this.env.maxMarkDiscount) : null;
+    const price = q ? sizedPrice("close", base, q.impact) : base;
     const cfg = this.protocol.configData;
     const now = BigInt(Math.floor(Date.now() / 1000));
+    const heldUntil = pos.data.openedTs + BigInt(cfg.minHoldSecs);
+    if (now < heldUntil) throw new HttpError(409, `Positions are held at least ${cfg.minHoldSecs}s after opening; this one can close in ${heldUntil - now}s.`);
     const fee = vaultMath.holdingFee(pos.data.notional, BigInt(cfg.holdingFeeBpsPerDay), pos.data.lastFeeTs, now);
     const c = vaultMath.closeAmounts(
       pos.data.margin, pos.data.shares, pos.data.entryPrice, price, fee,
@@ -536,6 +551,21 @@ export class CoSigner {
     const was = this.submissions.get(txId)?.status;
     const s = this.submissions.settle(txId, status, error);
     if (was === "pending" && s?.status === "confirmed" && s.meta) this.recordSubmitted(s.meta, s.signature);
+  }
+
+  private sizedOpenPrice(view: MarketView, mark: OutcomeMark, base: bigint, shares: bigint): bigint {
+    const sizing = { notionalUsd: this.env.markNotionalUsd, maxMarkDiscount: this.env.maxMarkDiscount };
+    const q = mark.bids ? sizeQuote(mark.bids, sizing.notionalUsd, Number(shares) / 1e6, sizing.maxMarkDiscount) : null;
+    if (!q) throw new HttpError(409, "Not tradable: no book to price this size");
+    if (!q.withinDepth || !q.withinLimit) {
+      const max = maxOpenNotionalUsd(mark, base, sizing);
+      const source = SOURCE_NAMES[view.onchain.source] ?? "source";
+      throw new HttpError(409, `Too large for the ${source} book right now: up to $${max ?? 0} can open at once.`, { maxNotionalUsd: max });
+    }
+    const price = sizedPrice("open", base, q.impact);
+    if (Number(price) / 1e6 > this.env.maxOpenPrice)
+      throw new HttpError(409, `At this size the price would be ${(Number(price) / 1e4).toFixed(1)}c, above the ${Math.round(this.env.maxOpenPrice * 100)}c limit.`);
+    return price;
   }
 
   private async resolve(txId: string) {

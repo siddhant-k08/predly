@@ -92,6 +92,8 @@ export type Config = {
   paused: boolean;
   bump: number;
   mintAuthorityBump: number;
+  sideCapBps: number;
+  minHoldSecs: number;
 };
 
 export type ConfigArgs = {
@@ -128,6 +130,8 @@ export type ConfigArgs = {
   paused: boolean;
   bump: number;
   mintAuthorityBump: number;
+  sideCapBps: number;
+  minHoldSecs: number;
 };
 
 export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
@@ -167,6 +171,8 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
       ["paused", getBooleanEncoder()],
       ["bump", getU8Encoder()],
       ["mintAuthorityBump", getU8Encoder()],
+      ["sideCapBps", getU16Encoder()],
+      ["minHoldSecs", getU32Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
   );
@@ -208,6 +214,8 @@ export function getConfigDecoder(): FixedSizeDecoder<Config> {
     ["paused", getBooleanDecoder()],
     ["bump", getU8Decoder()],
     ["mintAuthorityBump", getU8Decoder()],
+    ["sideCapBps", getU16Decoder()],
+    ["minHoldSecs", getU32Decoder()],
   ]);
 }
 
@@ -285,5 +293,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 262;
+  return 268;
 }

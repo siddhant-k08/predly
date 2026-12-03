@@ -3438,6 +3438,16 @@
       "code": 6046,
       "name": "NeedsClosingProcessing",
       "msg": "Process this position at the closing snapshot before settling it"
+    },
+    {
+      "code": 6047,
+      "name": "SideCapExceeded",
+      "msg": "This side of the market has reached its payout cap"
+    },
+    {
+      "code": 6048,
+      "name": "HoldTimeNotMet",
+      "msg": "This position must be held for the minimum time before it can be closed"
     }
   ],
   "types": [
@@ -3691,6 +3701,14 @@
           {
             "name": "mint_authority_bump",
             "type": "u8"
+          },
+          {
+            "name": "side_cap_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_hold_secs",
+            "type": "u32"
           }
         ]
       }
@@ -3816,6 +3834,14 @@
           {
             "name": "faucet_daily_limit",
             "type": "u64"
+          },
+          {
+            "name": "side_cap_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_hold_secs",
+            "type": "u32"
           }
         ]
       }
@@ -4130,6 +4156,15 @@
           {
             "name": "source_id",
             "type": "string"
+          },
+          {
+            "name": "side_reserved",
+            "type": {
+              "array": [
+                "u64",
+                2
+              ]
+            }
           }
         ]
       }

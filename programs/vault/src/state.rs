@@ -38,6 +38,8 @@ pub struct Config {
     pub paused: bool,
     pub bump: u8,
     pub mint_authority_bump: u8,
+    pub side_cap_bps: u16,
+    pub min_hold_secs: u32,
 }
 
 #[account]
@@ -160,9 +162,33 @@ pub struct Market {
     pub bump: u8,
     #[max_len(MAX_SOURCE_ID_LEN)]
     pub source_id: String,
+    pub side_reserved: [u64; 2],
 }
 
 impl Market {
+    pub fn side_reserved_after(&self, outcome: u8, amount: u64) -> Result<u64> {
+        self.side_reserved
+            .get(outcome as usize)
+            .ok_or(error!(crate::error::VaultError::InvalidOutcome))?
+            .checked_add(amount)
+            .ok_or(error!(crate::error::VaultError::MathOverflow))
+    }
+
+    pub fn set_side_reserved(&mut self, outcome: u8, value: u64) -> Result<()> {
+        let slot = self
+            .side_reserved
+            .get_mut(outcome as usize)
+            .ok_or(error!(crate::error::VaultError::InvalidOutcome))?;
+        *slot = value;
+        Ok(())
+    }
+
+    pub fn release_side_reserved(&mut self, outcome: u8, amount: u64) {
+        if let Some(slot) = self.side_reserved.get_mut(outcome as usize) {
+            *slot = slot.saturating_sub(amount);
+        }
+    }
+
     pub fn phase(&self, now: i64) -> MarketStatus {
         match self.status {
             MarketStatus::Active if now >= self.reduce_only_ts => MarketStatus::ReduceOnly,

@@ -1,4 +1,4 @@
-import { PRICE_SCALE } from "@solpred/sdk";
+import { maxSharesWithin, PRICE_SCALE, sizedPrice, sizeQuote } from "@solpred/sdk";
 
 export type Level = { price: number; size: number };
 
@@ -20,6 +20,7 @@ export type OutcomeMark = {
   tradable: boolean;
   openable: boolean;
   reason?: string;
+  bids?: Level[];
 };
 
 export function sortBidsDesc(levels: Level[]): Level[] {
@@ -46,7 +47,7 @@ export function computeOutcomeMark(bids: Level[], oppositeBids: Level[], cfg: Ma
   const filled = proceeds >= cfg.notionalUsd - 1e-6 && contracts > 0;
   if (!filled) {
     return {
-      mark: null, rawMark: null, bestBid, bestAsk, spread, bidDepthUsd, tradable: false, openable: false,
+      mark: null, rawMark: null, bestBid, bestAsk, spread, bidDepthUsd, tradable: false, openable: false, bids: book,
       reason: `book holds $${bidDepthUsd.toFixed(0)} of bids, needs $${cfg.notionalUsd}`,
     };
   }
@@ -59,9 +60,19 @@ export function computeOutcomeMark(bids: Level[], oppositeBids: Level[], cfg: Ma
   else if (p < cfg.minOpenPrice || p > cfg.maxOpenPrice) reason = `price ${p.toFixed(3)} outside ${cfg.minOpenPrice}-${cfg.maxOpenPrice}`;
   else if (bestBid !== null && bestBid - p > cfg.maxMarkDiscount + 1e-9)
     reason = `thin book: selling $${cfg.notionalUsd} averages ${((bestBid - p) * 100).toFixed(1)}c below the best bid (max ${(cfg.maxMarkDiscount * 100).toFixed(1)}c)`;
-  return { mark, rawMark: mark, bestBid, bestAsk, spread, bidDepthUsd, tradable: true, openable: !reason, reason };
+  return { mark, rawMark: mark, bestBid, bestAsk, spread, bidDepthUsd, tradable: true, openable: !reason, reason, bids: book };
 }
 
 export function computeMarks(yesBids: Level[], noBids: Level[], cfg: MarkConfig): [OutcomeMark, OutcomeMark] {
   return [computeOutcomeMark(yesBids, noBids, cfg), computeOutcomeMark(noBids, yesBids, cfg)];
+}
+
+export type SizingConfig = { notionalUsd: number; maxMarkDiscount: number };
+
+export function maxOpenNotionalUsd(m: OutcomeMark, openPrice: bigint | null, cfg: SizingConfig): number | null {
+  if (!m.bids || openPrice === null) return null;
+  const shares = maxSharesWithin(m.bids, cfg.maxMarkDiscount);
+  const q = sizeQuote(m.bids, cfg.notionalUsd, shares, cfg.maxMarkDiscount);
+  if (!q) return null;
+  return Math.floor((shares * Number(sizedPrice("open", openPrice, q.impact))) / Number(PRICE_SCALE));
 }
