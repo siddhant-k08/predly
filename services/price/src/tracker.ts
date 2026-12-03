@@ -60,8 +60,8 @@ export class MarketTracker extends EventEmitter {
   async start() {
     await this.refreshMarkets();
     await this.pollPrices();
-    this.stops.push(every(15_000, () => this.refreshMarkets(), this.log, "refreshMarkets"));
-    this.stops.push(every(this.env.pollIntervalMs, () => this.pollPrices(), this.log, "pollPrices"));
+    this.stops.push(every(15_000, () => this.refreshMarkets(), this.log, "refreshMarkets", 15_000));
+    this.stops.push(every(this.env.pollIntervalMs, () => this.pollPrices(), this.log, "pollPrices", this.env.pollIntervalMs));
   }
 
   stop() {
@@ -135,7 +135,7 @@ export class MarketTracker extends EventEmitter {
       maxOpenPrice: this.env.maxOpenPrice,
       maxMarkDiscount: this.env.maxMarkDiscount,
     };
-    const open = this.list().filter((v) => v.onchain.status === MarketStatus.Active && !sourcePaused(this.rights, v.onchain.source));
+    const open = [...this.markets.values()].filter((v) => v.onchain.status === MarketStatus.Active && !sourcePaused(this.rights, v.onchain.source));
     await mapLimit(open, 4, async (view) => {
       const adapter = this.sources.get(view.onchain.source);
       if (!adapter) {
