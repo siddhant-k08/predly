@@ -7,7 +7,7 @@ KEYPAIR="${ADMIN_KEYPAIR:-$HOME/.config/solana/id.json}"
 ANCHOR="${ANCHOR:-$HOME/.avm/bin/anchor-1.2.2}"
 OPERATOR_SOL="${OPERATOR_SOL:-2}"
 
-"$ANCHOR" build --arch v0
+"$ANCHOR" build --arch v3
 
 SO_BYTES="$(wc -c < target/deploy/vault.so | tr -d ' ')"
 RENT="$(solana rent $((SO_BYTES + 45)) --url "$URL" | awk '/Rent-exempt minimum/ {print $3}')"
@@ -18,7 +18,7 @@ if awk "BEGIN{exit !($BAL < $NEED)}"; then
   echo "need at least $NEED SOL: fund it at https://faucet.solana.com and re-run"; exit 1
 fi
 
-solana program deploy target/deploy/vault.so \
+solana program deploy target/deploy/vault.so --skip-feature-verify \
   --program-id target/deploy/vault-keypair.json \
   --upgrade-authority "$KEYPAIR" --keypair "$KEYPAIR" --url "$URL"
 

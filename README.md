@@ -36,7 +36,7 @@ Prereqs: Rust 1.89+, Solana CLI 3.x (`solana-test-validator`), Anchor CLI **1.2.
 
 ```bash
 pnpm install
-pnpm build:program      # anchor 1.2.2 build --arch v0 (SBPF v0 for devnet compatibility)
+pnpm build:program      # anchor 1.2.2 build --arch v3 (devnet only accepts new SBPF v3 deployments)
 pnpm codegen            # regenerate the SDK client from target/idl/vault.json (only after program changes)
 pnpm dev:local          # validator + bootstrap + live Kalshi markets (auto-synced) + all services + app
 ```

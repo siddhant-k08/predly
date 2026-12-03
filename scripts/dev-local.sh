@@ -15,7 +15,7 @@ NEXT_PUBLIC_INDEXER_URL=http://127.0.0.1:8788
 NEXT_PUBLIC_SOLANA_CHAIN=solana:localnet
 NEXT_PUBLIC_EXPLORER_CLUSTER=localnet
 EOF
-[ -f target/deploy/vault.so ] || "$ANCHOR" build --arch v0
+[ -f target/deploy/vault.so ] || "$ANCHOR" build --arch v3
 pnpm --silent --filter @solpred/scripts keys
 
 PIDS=()

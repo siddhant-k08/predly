@@ -7,7 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "build:program": "~/.avm/bin/anchor-1.2.2 build --arch v0",
+    "build:program": "~/.avm/bin/anchor-1.2.2 build --arch v3",
     "test:program": "cargo test -p vault",
     "codegen": "pnpm --filter @solpred/sdk codegen",
     "typecheck": "pnpm -r --if-present typecheck",
