@@ -113,8 +113,10 @@ config account has two more fields at its end, so the new program cannot read th
 it is resized: every instruction fails between the upgrade and the resize, which `pnpm upgrade:devnet`
 runs back to back.
 
-1. Fund the deployer: the upgrade buffer holds the program's rent (about 4.3 SOL for the 618 KB
-   program) until the upgrade lands, and is refunded then.
+1. Fund the deployer: the upgrade buffer holds the program's rent (1.65 SOL for the 642 KB build on
+   3 Dec 2026) until the upgrade lands, and is refunded then; growing the program account by 33 KB
+   costs about 0.09 SOL that stays with the program. The script asks for that plus 0.7 SOL, so the
+   deployer never drops under 0.5 SOL during the upgrade.
 2. Put a Solana CLI 4.x first on `PATH` (v3 programs need it), then run `pnpm upgrade:devnet`
    (`ANCHOR=true` skips the rebuild, so the tested binary is the one deployed).
 3. Redeploy the backend from a clean export. The price service switches from the old LP instructions
