@@ -32,3 +32,12 @@ jobs:
           NEXT_PUBLIC_INDEXER_URL: https://34-202-188-183.sslip.io
           NEXT_PUBLIC_SOLANA_CHAIN: solana:devnet
           NEXT_PUBLIC_EXPLORER_CLUSTER: devnet
+      - run: pnpm --filter @solpred/app test:browser
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-report
+          path: |
+            app/playwright-report
+            app/test-results
+          retention-days: 14

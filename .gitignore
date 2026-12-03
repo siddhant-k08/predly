@@ -30,3 +30,5 @@ app/AGENTS.md
 .vercel
 
 /deploy/aws/
+/app/test-results/
+/app/playwright-report/
