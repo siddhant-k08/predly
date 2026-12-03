@@ -41,7 +41,9 @@ function toEv(r: EventRow): Ev {
 const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 
-export async function createApi(db: Db) {
+export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: () => number } = {}) {
+  const queueAlertSecs = opts.queueAlertSecs ?? Number(process.env.INDEXER_QUEUE_ALERT_SECS ?? 300);
+  const now = opts.now ?? Date.now;
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
 
@@ -53,7 +55,21 @@ export async function createApi(db: Db) {
   app.get("/health", async () => {
     const [c] = await db.all<{ n: number | string }>("select count(*) as n from events");
     const [cur] = await db.all<{ last_slot: number | string | null }>("select last_slot from cursor where id = 1");
-    return { ok: true, db: db.kind, events: Number(c?.n ?? 0), lastSlot: cur?.last_slot ? Number(cur.last_slot) : null };
+    const [q] = await db.all<{ n: number | string; oldest: number | string | null }>("select count(*) as n, min(first_seen) as oldest from missed");
+    const queued = Number(q?.n ?? 0);
+    const oldestSecs = q?.oldest === null || q?.oldest === undefined ? null : Math.max(0, Math.round((now() - Number(q.oldest)) / 1000));
+    const problems =
+      oldestSecs !== null && oldestSecs > queueAlertSecs
+        ? [`${queued} transaction${queued === 1 ? "" : "s"} not indexed yet, the oldest queued ${oldestSecs}s ago`]
+        : [];
+    return {
+      ok: true,
+      db: db.kind,
+      events: Number(c?.n ?? 0),
+      lastSlot: cur?.last_slot ? Number(cur.last_slot) : null,
+      queued: { count: queued, oldestSecs },
+      work: { ok: problems.length === 0, problems },
+    };
   });
 
   app.get<{ Querystring: { owner?: string; market?: string; position?: string; name?: string; limit?: string } }>(

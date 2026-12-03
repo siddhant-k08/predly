@@ -34,6 +34,15 @@ create table if not exists cursor (
   last_signature text,
   last_slot bigint
 );
+create table if not exists missed (
+  signature text primary key,
+  slot bigint not null,
+  block_time bigint,
+  attempts integer not null,
+  first_seen bigint not null,
+  next_try bigint not null,
+  last_error text
+);
 `;
 
 class SqliteDb implements Db {

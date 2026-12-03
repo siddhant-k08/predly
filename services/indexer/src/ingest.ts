@@ -23,6 +23,17 @@ function keys(ev: VaultEventRecord): { position: string | null; owner: string | 
   return { position: s("position"), owner: s("owner") ?? s("user"), market: s("market") };
 }
 
+export const RETRY_BASE_MS = 5_000;
+export const RETRY_MAX_MS = 10 * 60_000;
+
+export function nextRetryDelayMs(attempts: number): number {
+  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1));
+}
+
+type Fetched = { events: number } | { error: string };
+
+type MissedRow = { signature: string; slot: number | string; block_time: number | string | null; attempts: number | string };
+
 export class Ingestor {
   private running = false;
 
@@ -31,6 +42,8 @@ export class Ingestor {
     private readonly db: Db,
     private readonly programId: Address,
     private readonly log: Logger,
+    private readonly fetchAttempts = 5,
+    private readonly fetchDelayMs = 400,
   ) {}
 
   private async cursor(): Promise<string | null> {
@@ -45,7 +58,7 @@ export class Ingestor {
     );
   }
 
-  async syncOnce(): Promise<number> {
+  async syncOnce(now = Date.now()): Promise<number> {
     if (this.running) return 0;
     this.running = true;
     try {
@@ -67,31 +80,79 @@ export class Ingestor {
       }
       fresh.reverse();
       let events = 0;
+      let queued = 0;
       for (const s of fresh) {
-        if (!s.err) events += await this.indexTransaction(s.signature, s.slot, s.blockTime);
+        if (!s.err) {
+          const got = await this.indexTransaction(s.signature, s.slot, s.blockTime, this.fetchAttempts);
+          if ("error" in got) {
+            queued++;
+            await this.queue(s.signature, s.slot, s.blockTime, got.error, now);
+          } else {
+            events += got.events;
+          }
+        }
         await this.setCursor(s.signature, s.slot);
       }
-      if (fresh.length) this.log.info("indexed", { transactions: fresh.length, events });
+      if (fresh.length) this.log.info("indexed", { transactions: fresh.length, events, queued });
+      await this.retryQueued(now);
       return fresh.length;
     } finally {
       this.running = false;
     }
   }
 
-  private async indexTransaction(signature: Signature, slot: bigint, blockTime: bigint | null): Promise<number> {
+  private async queue(signature: Signature, slot: bigint, blockTime: bigint | null, error: string, now: number) {
+    this.log.warn("transaction not readable yet, queued for retry", { signature, err: error });
+    await this.db.run(
+      "insert into missed(signature, slot, block_time, attempts, first_seen, next_try, last_error) values (?, ?, ?, ?, ?, ?, ?) on conflict (signature) do nothing",
+      [signature, Number(slot), blockTime === null ? null : Number(blockTime), 1, now, now + nextRetryDelayMs(1), error],
+    );
+  }
+
+  async retryQueued(now = Date.now()): Promise<number> {
+    const due = await this.db.all<MissedRow>(
+      "select signature, slot, block_time, attempts from missed where next_try <= ? order by slot asc limit 25",
+      [now],
+    );
+    let recovered = 0;
+    for (const m of due) {
+      const got = await this.indexTransaction(m.signature as Signature, BigInt(m.slot), m.block_time === null ? null : BigInt(m.block_time), 1);
+      if ("error" in got) {
+        const attempts = Number(m.attempts) + 1;
+        await this.db.run("update missed set attempts = ?, next_try = ?, last_error = ? where signature = ?", [
+          attempts,
+          now + nextRetryDelayMs(attempts),
+          got.error,
+          m.signature,
+        ]);
+      } else {
+        await this.db.run("delete from missed where signature = ?", [m.signature]);
+        recovered++;
+        this.log.info("indexed a queued transaction", { signature: m.signature, events: got.events, attempts: Number(m.attempts) + 1 });
+      }
+    }
+    return recovered;
+  }
+
+  private async indexTransaction(signature: Signature, slot: bigint, blockTime: bigint | null, attempts: number): Promise<Fetched> {
     let tx = null;
-    for (let attempt = 0; attempt < 5 && !tx; attempt++) {
+    let error = "not returned by the RPC";
+    for (let attempt = 0; attempt < attempts && !tx; attempt++) {
       tx = await this.rpc
         .getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0, encoding: "json" })
         .send()
-        .catch(() => null);
-      if (!tx) await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        .catch((e: unknown) => {
+          error = e instanceof Error ? e.message : String(e);
+          return null;
+        });
+      if (!tx && attempt + 1 < attempts) await new Promise((r) => setTimeout(r, this.fetchDelayMs * (attempt + 1)));
     }
-    if (!tx) {
-      this.log.warn("transaction not found", { signature });
-      return 0;
+    if (!tx) return { error };
+    const logs = tx.meta?.logMessages ?? [];
+    if (logs.some((l) => l.startsWith("Log truncated"))) {
+      this.log.error("program logs were truncated, events in this transaction may be missing", { signature });
     }
-    const events = parseVaultEvents(tx.meta?.logMessages ?? [], this.programId);
+    const events = parseVaultEvents(logs, this.programId);
     let seq = 0;
     for (const ev of events) {
       const k = keys(ev);
@@ -110,6 +171,6 @@ export class Ingestor {
         ],
       );
     }
-    return events.length;
+    return { events: events.length };
   }
 }
