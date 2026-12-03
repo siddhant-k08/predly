@@ -1,67 +1,136 @@
 "use client";
 
 import { maxLeverageBpsAt, SOURCE_NAMES } from "@solpred/sdk";
-import { Clock } from "lucide-react";
 import Link from "next/link";
-import { cents, countdown, usd } from "@/lib/format";
+import { cents, cn, countdown, usd } from "@/lib/format";
 import { isResolved, phaseLabel } from "@/lib/phase";
-import type { ConfigParamsDto, MarketDto } from "@/lib/types";
-import { Badge, Card } from "./ui";
+import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
+import { Badge, Dot } from "./ui";
 
-export function StatusBadge({ m, params }: { m: MarketDto; params?: ConfigParamsDto }) {
-  if (isResolved(m)) {
-    return <Badge tone={m.winningOutcome === 0 ? "yes" : "no"}>{phaseLabel(m.status)} {m.winningOutcome === 0 ? "YES" : "NO"}</Badge>;
-  }
-  if (m.status === "Voided" || m.status === "Closed") return <Badge tone="warning">{phaseLabel(m.status)}</Badge>;
-  if (m.status === "ReduceOnly" || Number(m.reduceOnlyTs) <= Date.now() / 1000) return <Badge tone="warning">Reduce-only</Badge>;
-  if (m.stale) return <Badge tone="warning">Prices delayed</Badge>;
-  const tradable = m.yes?.openable || m.no?.openable;
-  const lev = params ? Math.floor(maxLeverageBpsAt(params, m.closeTs, Date.now() / 1000) / 5_000) / 2 : null;
-  return tradable ? <Badge tone="primary">{lev ? `Up to ${lev}x` : "Tradable"}</Badge> : <Badge>Not tradable now</Badge>;
+export function maxLeverageNow(m: MarketDto, params: ConfigParamsDto | undefined, now: number): number | null {
+  if (!params) return null;
+  return Math.floor(maxLeverageBpsAt(params, m.closeTs, now) / 5_000) / 2;
 }
 
-function PriceBox({ side, price, label }: { side: "yes" | "no"; price: string | null | undefined; label: string }) {
+export function unavailableReason(m: MarketDto, now: number): string | null {
+  if (isResolved(m)) return `Resolved ${m.winningOutcome === 0 ? "YES" : "NO"}`;
+  if (m.status !== "Active") return phaseLabel(m.status);
+  if (Number(m.reduceOnlyTs) <= now) return "Reduce-only";
+  if (m.stale) return "Price delayed";
+  if (m.yes?.openable || m.no?.openable) return null;
+  const r = m.yes?.reason ?? m.no?.reason ?? "";
+  const depth = /\$([\d,]+) of bids, needs \$([\d,]+)/.exec(r);
+  if (depth) return `Thin ${SOURCE_NAMES[m.source] ?? "source"} book: $${depth[1]} of bids, needs $${depth[2]}`;
+  const spread = /spread ([\d.]+)c > ([\d.]+)c/.exec(r);
+  if (spread) return `Spread ${Math.round(Number(spread[1]))}¢, max ${Math.round(Number(spread[2]))}¢`;
+  return r ? r.charAt(0).toUpperCase() + r.slice(1) : "Waiting for a price";
+}
+
+export function StatusBadge({ m, params }: { m: MarketDto; params?: ConfigParamsDto }) {
+  const now = Date.now() / 1000;
+  if (isResolved(m)) {
+    return (
+      <Badge tone={m.winningOutcome === 0 ? "yes" : "no"}>
+        {phaseLabel(m.status)} {m.winningOutcome === 0 ? "YES" : "NO"}
+      </Badge>
+    );
+  }
+  if (m.status === "Voided" || m.status === "Closed") return <Badge tone="warning">{phaseLabel(m.status)}</Badge>;
+  if (m.status === "ReduceOnly" || Number(m.reduceOnlyTs) <= now) return <Badge tone="warning">Reduce-only</Badge>;
+  if (m.stale) return <Badge tone="warning">Price delayed</Badge>;
+  if (m.yes?.openable || m.no?.openable) {
+    const lev = maxLeverageNow(m, params, now);
+    return (
+      <Badge tone="primary">
+        <Dot tone="yes" />
+        Live{lev ? ` · up to ${lev}x` : ""}
+      </Badge>
+    );
+  }
   return (
-    <div className={side === "yes" ? "rounded-md bg-yes-soft px-3 py-2" : "rounded-md bg-no-soft px-3 py-2"}>
-      <p className={side === "yes" ? "text-xs font-medium text-yes" : "text-xs font-medium text-no"}>{label}</p>
-      <p className="mt-0.5 font-mono text-xl tabular-nums">{cents(price ?? null)}</p>
-    </div>
+    <Badge>
+      <Dot />
+      Not tradable now
+    </Badge>
   );
 }
 
-export function MarketCard({ m, now, params }: { m: MarketDto; now: number; params?: ConfigParamsDto }) {
+function endsIn(m: MarketDto, now: number): string {
+  if (m.status === "Active" && Number(m.reduceOnlyTs) > now) return countdown(m.reduceOnlyTs, now);
+  if (m.status === "Active" || m.status === "ReduceOnly") return countdown(m.closeTs, now);
+  return phaseLabel(m.status);
+}
+
+function PriceCell({ side, mark }: { side: "yes" | "no"; mark: OutcomeMarkDto | null | undefined }) {
+  const price = mark?.mark ?? null;
+  const live = !!mark?.openable;
   return (
-    <Link
-      href={`/market/${m.address}`}
-      className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    >
-      <Card className="flex h-full flex-col gap-4 p-4 transition-colors duration-150 group-hover:border-primary/50">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">{SOURCE_NAMES[m.source] ?? "Source"} · {m.sourceId}</p>
-            <h3 className="mt-1 text-base font-medium leading-snug">{m.title}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">YES = {m.yesLabel}</p>
-          </div>
-          <StatusBadge m={m} params={params} />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <PriceBox side="yes" price={m.yes?.mark} label="YES" />
-          <PriceBox side="no" price={m.no?.mark} label="NO" />
-        </div>
-        <div className="mt-auto flex items-center justify-between text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5" aria-hidden />
-            <span className="tabular-nums">
-              {m.status === "Active"
-                ? countdown(m.reduceOnlyTs, now)
-                : m.status === "ReduceOnly"
-                  ? `Reduce-only · closes in ${countdown(m.closeTs, now)}`
-                  : phaseLabel(m.status)}
-            </span>
-          </span>
-          <span className="tabular-nums">Open interest {usd(m.openInterest, 0)}</span>
-        </div>
-      </Card>
-    </Link>
+    <td className="px-3 py-3 text-right align-top">
+      <span
+        className={cn(
+          "font-mono text-sm tabular-nums",
+          !price && "text-subtle",
+          price && live && (side === "yes" ? "text-yes" : "text-no"),
+          price && !live && "text-muted-foreground",
+        )}
+      >
+        {price ? cents(price) : "—"}
+      </span>
+    </td>
+  );
+}
+
+function MarketRow({ m, now, params }: { m: MarketDto; now: number; params?: ConfigParamsDto }) {
+  const reason = unavailableReason(m, now);
+  const lev = reason ? null : maxLeverageNow(m, params, now);
+  return (
+    <tr className="relative border-b border-border transition-colors duration-150 ease-out-quart last:border-0 hover:bg-accent/50">
+      <td className="px-4 py-3 align-top">
+        <Link
+          href={`/market/${m.address}`}
+          className={cn(
+            "font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",
+            reason ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
+          {m.title}
+        </Link>
+        <p className="mt-0.5 text-xs text-subtle">
+          <span className="text-muted-foreground">YES if {m.yesLabel}</span>
+          {reason && <span className={cn(reason === "Reduce-only" || reason === "Price delayed" ? "text-warning" : undefined)}> · {reason}</span>}
+          <span className="sm:hidden"> · {endsIn(m, now)}</span>
+        </p>
+      </td>
+      <PriceCell side="yes" mark={m.yes} />
+      <PriceCell side="no" mark={m.no} />
+      <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums md:table-cell">{lev ? `${lev}x` : <span className="text-subtle">—</span>}</td>
+      <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums text-muted-foreground sm:table-cell">{endsIn(m, now)}</td>
+      <td className="hidden px-4 py-3 text-right align-top font-mono tabular-nums text-muted-foreground lg:table-cell">{usd(m.openInterest, 0)}</td>
+    </tr>
+  );
+}
+
+export function MarketTable({ markets, now, params, caption }: { markets: MarketDto[]; now: number; params?: ConfigParamsDto; caption: string }) {
+  return (
+    <div className="overflow-hidden border border-border bg-card">
+      <table className="w-full table-fixed text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className="eyebrow px-4 py-2.5 text-left">Market</th>
+            <th scope="col" className="eyebrow w-20 px-3 py-2.5 text-right sm:w-24">Yes</th>
+            <th scope="col" className="eyebrow w-20 px-3 py-2.5 text-right sm:w-24">No</th>
+            <th scope="col" className="eyebrow hidden w-24 px-3 py-2.5 text-right md:table-cell">Max lev.</th>
+            <th scope="col" className="eyebrow hidden w-28 px-3 py-2.5 text-right sm:table-cell">Ends in</th>
+            <th scope="col" className="eyebrow hidden w-36 px-4 py-2.5 text-right lg:table-cell">Open interest</th>
+          </tr>
+        </thead>
+        <tbody>
+          {markets.map((m) => (
+            <MarketRow key={m.address} m={m} now={now} params={params} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
