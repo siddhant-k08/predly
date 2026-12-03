@@ -1,0 +1,187 @@
+"use client";
+
+import type { Account } from "@solana/kit";
+import { parseUsd, vaultMath, type Position } from "@solpred/sdk";
+import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useId, useState } from "react";
+import { runServerTx } from "@/lib/api";
+import { cents, cn, dateTime, formatLeverage, pct, signedUsd, usd } from "@/lib/format";
+import { marketFreshness } from "@/lib/freshness";
+import { useServiceConfig } from "@/lib/hooks";
+import type { ConfigParamsDto, MarketDto } from "@/lib/types";
+import { useToast } from "./toast";
+import { Badge, Button, Card, Input, Label } from "./ui";
+import type { AppWallet } from "./wallet";
+import { isResolved, isTrading } from "@/lib/phase";
+
+export function HealthBar({ ratioBps, maintBps }: { ratioBps: bigint | null; maintBps: number }) {
+  if (ratioBps === null) {
+    return <div className="h-2 rounded-full bg-muted" aria-label="Health unavailable: no live price" role="img" />;
+  }
+  const ratio = Number(ratioBps) / 10_000;
+  const maint = maintBps / 10_000;
+  const fill = Math.max(0, Math.min(1, (ratio - maint) / (0.5 - maint)));
+  const tone = ratio <= maint + 0.03 ? "bg-no" : ratio <= maint + 0.1 ? "bg-warning" : "bg-yes";
+  return (
+    <div
+      role="meter"
+      aria-label="Margin health"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuetext={`Margin ratio ${pct(ratio)}, liquidation at ${pct(maint, 0)}`}
+      className="h-2 overflow-hidden rounded-full bg-muted"
+    >
+      <div className={cn("h-full rounded-full transition-[width] duration-300", tone)} style={{ width: `${Math.max(4, fill * 100)}%` }} />
+    </div>
+  );
+}
+
+export function PositionCard({
+  pos,
+  market,
+  params,
+  wallet,
+  now,
+}: {
+  pos: Account<Position>;
+  market: MarketDto | undefined;
+  params: ConfigParamsDto;
+  wallet: AppWallet;
+  now: number;
+}) {
+  const id = useId();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState<"close" | "margin" | null>(null);
+  const [topUp, setTopUp] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { data: cfg } = useServiceConfig();
+  const freshness = marketFreshness(market, cfg?.quoteTtlSecs, now);
+
+  const d = pos.data;
+  const side = d.outcome === 0 ? market?.yes : market?.no;
+  const mark = side?.mark ? BigInt(side.mark) : null;
+  const health = mark !== null ? vaultMath.positionHealth(d, mark, BigInt(Math.floor(now)), params) : null;
+  const closePrice = side?.closePrice ? BigInt(side.closePrice) : mark;
+  const closeHealth = closePrice !== null ? vaultMath.positionHealth(d, closePrice, BigInt(Math.floor(now)), params) : null;
+  const paidInFull = vaultMath.fullyPaid(d.margin, d.openFee, d.holdingFeePaid, d.shares, d.entryPrice);
+  const liq = paidInFull
+    ? 0n
+    : vaultMath.liquidationPrice(
+        d.margin, d.shares, d.entryPrice, BigInt(params.maintMarginBps),
+        vaultMath.holdingFee(d.notional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now))),
+        vaultMath.liqFloorOf(params, d.entryPrice),
+      );
+  const open = isTrading(market);
+  const deposited = d.margin + d.openFee + d.holdingFeePaid;
+
+  async function act(kind: "close" | "margin") {
+    setBusy(kind);
+    setError(null);
+    try {
+      if (kind === "close") {
+        const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
+          wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address },
+        );
+        toast({ kind: "success", title: `Closed at ${cents(built.price)}`, body: `Received ${usd(built.preview.toTrader)} (${signedUsd(built.preview.pnl)} P&L).`, signature });
+      } else {
+        const amount = parseUsd(topUp);
+        const { signature } = await runServerTx(wallet.sign, "/tx/add-margin", { owner: wallet.address, position: pos.address, amount: amount.toString() });
+        toast({ kind: "success", title: `Added ${usd(amount)} margin`, signature });
+        setTopUp("");
+      }
+      void qc.invalidateQueries({ queryKey: ["positions"] });
+      void qc.invalidateQueries({ queryKey: ["balance"] });
+      void qc.invalidateQueries({ queryKey: ["positionHistory"] });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Transaction failed";
+      setError(msg);
+      toast({ kind: "error", title: kind === "close" ? "Couldn't close" : "Couldn't add margin", body: msg });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card className="space-y-4 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Badge tone={d.outcome === 0 ? "yes" : "no"}>{d.outcome === 0 ? "YES" : "NO"}</Badge>
+            <span className="text-xs text-muted-foreground">{formatLeverage(d.leverageBps)}</span>
+          </div>
+          <Link href={`/market/${d.market}`} className="mt-1 block truncate text-base font-medium hover:underline">
+            {market?.title ?? d.market}
+          </Link>
+          {market && <p className="text-xs text-muted-foreground">YES = {market.yesLabel}</p>}
+        </div>
+        <div className="text-right">
+          <p className={cn("font-mono text-lg tabular-nums", health && health.pnl > 0n && "text-yes", health && health.pnl < 0n && "text-no")}>
+            {health ? signedUsd(health.pnl) : "—"}
+          </p>
+          <p className="text-xs text-muted-foreground">unrealized P&L</p>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        <div><dt className="text-xs text-muted-foreground">Entry → mark</dt><dd className="whitespace-nowrap font-mono tabular-nums">{cents(d.entryPrice)} → {cents(mark)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Size</dt><dd className="whitespace-nowrap font-mono tabular-nums">{usd(d.notional, 0)} · {(Number(d.shares) / 1e6).toFixed(1)} sh</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Margin</dt><dd className="font-mono tabular-nums">{usd(d.margin)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Liquidation</dt><dd className="font-mono tabular-nums text-warning">{liq === 0n ? "None" : cents(liq)}</dd></div>
+      </dl>
+
+      <div className="space-y-1.5">
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>Health</span>
+          <span className="tabular-nums">
+            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · ${paidInFull ? "paid in full, never liquidated" : `liquidation at ${cents(liq)}`}` : "no live price"}
+          </span>
+        </div>
+        <HealthBar ratioBps={health?.marginRatioBps ?? null} maintBps={params.maintMarginBps} />
+      </div>
+
+      {open ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <form
+            className="flex flex-1 items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act("margin");
+            }}
+          >
+            <div className="flex-1 space-y-1">
+              <Label htmlFor={`${id}-topup`} className="text-xs">Add margin (USDC)</Label>
+              <Input id={`${id}-topup`} inputMode="decimal" autoComplete="off" placeholder="0.00" value={topUp} onChange={(e) => setTopUp(e.target.value)} />
+            </div>
+            <Button type="submit" variant="secondary" loading={busy === "margin"} disabled={!topUp || busy !== null}>
+              Add
+            </Button>
+          </form>
+          <Button
+            variant="outline"
+            onClick={() => void act("close")}
+            loading={busy === "close"}
+            disabled={busy !== null || !side?.tradable || freshness.stale}
+          >
+            {closeHealth ? `Close for ${usd(closeHealth.closeValue)}` : "Close"}
+          </Button>
+        </div>
+      ) : (
+        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {market?.status === "Closed"
+            ? "The source stopped trading. This position settles automatically at $1 or $0 when the result is in."
+            : isResolved(market) || market?.status === "Voided"
+              ? "Market resolved. Settlement is on its way."
+              : "Market unavailable."}
+        </p>
+      )}
+      {open && freshness.stale && (
+        <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-xs">{freshness.message("close")}</p>
+      )}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <p className="text-xs text-muted-foreground">Deposited {usd(deposited)} including fees · opened {dateTime(d.openedTs)}</p>
+    </Card>
+  );
+}
