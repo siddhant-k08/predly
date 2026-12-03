@@ -11,7 +11,7 @@ import { Button, Dot } from "./ui";
 import { useWallet, walletIssue } from "./wallet";
 
 const NAV = [
-  { href: "/", label: "Markets" },
+  { href: "/market", label: "Markets" },
   { href: "/portfolio", label: "Portfolio" },
   { href: "/earn", label: "Earn" },
   { href: "/faucet", label: "Faucet" },
@@ -200,7 +200,7 @@ export function Header() {
   const links = (
     <>
       {NAV.map((n) => {
-        const active = n.href === "/" ? pathname === "/" || pathname.startsWith("/market") : pathname.startsWith(n.href);
+        const active = pathname === n.href || pathname.startsWith(`${n.href}/`);
         return (
           <Link
             key={n.href}

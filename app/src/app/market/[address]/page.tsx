@@ -29,7 +29,7 @@ const td = "px-4 py-2.5";
 function BackLink() {
   return (
     <Link
-      href="/"
+      href="/market"
       className={cn("inline-flex h-8 items-center gap-1.5 rounded-sm text-xs text-muted-foreground transition-colors duration-150 ease-out-quart hover:text-foreground", focusRing)}
     >
       <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> All markets

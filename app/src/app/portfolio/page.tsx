@@ -4,7 +4,7 @@ import { vaultMath } from "@solpred/sdk";
 import { Flame } from "lucide-react";
 import Link from "next/link";
 import { PositionCard } from "@/components/positions";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, focusRing, PageHeader, Skeleton, Stat, StatStrip } from "@/components/ui";
+import { Badge, Button, buttonClass, Card, CardHeader, EmptyState, ErrorState, focusRing, PageHeader, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { explorerTx } from "@/lib/api";
 import { cents, cn, dateTime, signedUsd, usd } from "@/lib/format";
@@ -103,10 +103,7 @@ export default function PortfolioPage() {
               title="No open positions"
               body="Pick a market and open a leveraged position. It shows up here with a live health bar."
               action={
-                <Link
-                  href="/"
-                  className={cn("inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors duration-150 ease-out-quart hover:bg-primary/85", focusRing)}
-                >
+                <Link href="/market" className={buttonClass()}>
                   Browse markets
                 </Link>
               }

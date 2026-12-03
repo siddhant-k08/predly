@@ -72,7 +72,7 @@ export default function FaucetPage() {
                 {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
                 <p className="text-xs text-muted-foreground">
                   Next:{" "}
-                  <Link href="/" className={cn("link rounded-sm", focusRing)}>
+                  <Link href="/market" className={cn("link rounded-sm", focusRing)}>
                     pick a market
                   </Link>{" "}
                   or{" "}
