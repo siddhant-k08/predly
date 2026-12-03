@@ -1,13 +1,13 @@
 "use client";
 
 import { useConnect, useWallets, type UiWallet } from "@wallet-standard/react";
-import { Check, ChevronDown, Copy, Flame, KeyRound, LogOut, TrendingUp, Wallet as WalletIcon } from "lucide-react";
+import { Check, ChevronDown, Copy, Flame, KeyRound, LogOut, Wallet as WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn, shortAddress, usd } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
-import { Button } from "./ui";
+import { Button, Dot } from "./ui";
 import { useWallet, walletIssue } from "./wallet";
 
 const NAV = [
@@ -38,7 +38,7 @@ function WalletOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void
             setError(e instanceof Error ? e.message : "Connection rejected");
           }
         }}
-        className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="flex min-h-10 w-full items-center gap-3 rounded-sm px-3 py-2 text-left text-sm transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={wallet.icon} alt="" className="h-5 w-5 rounded" />
@@ -81,7 +81,7 @@ function WalletMenu() {
   return (
     <div ref={ref} className="relative">
       <Button
-        variant={wallet ? "outline" : "primary"}
+        variant={wallet ? "secondary" : "primary"}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -90,7 +90,7 @@ function WalletMenu() {
           <>
             {wallet.kind === "burner" ? <Flame className="h-4 w-4" aria-hidden /> : <WalletIcon className="h-4 w-4" aria-hidden />}
             <span className="font-mono tabular-nums">{shortAddress(wallet.address)}</span>
-            <span className="hidden text-muted-foreground sm:inline">{balance === undefined ? "…" : usd(balance)}</span>
+            <span className="hidden font-mono tabular-nums text-muted-foreground sm:inline">{balance === undefined ? "…" : usd(balance)}</span>
           </>
         ) : (
           "Connect"
@@ -99,12 +99,12 @@ function WalletMenu() {
       </Button>
 
       {open && (
-        <div role="menu" className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-border bg-card p-2 shadow-md">
+        <div role="menu" className="absolute right-0 z-40 mt-2 w-80 rounded-md border border-border-strong bg-card p-1.5 shadow-2xl shadow-black/40">
           {wallet ? (
             <ul className="space-y-1">
               <li className="px-3 py-2">
-                <p className="text-xs text-muted-foreground">{wallet.label}</p>
-                <p className="break-all font-mono text-xs tabular-nums">{wallet.address}</p>
+                <p className="eyebrow">{wallet.label}</p>
+                <p className="mt-1 break-all font-mono text-xs tabular-nums">{wallet.address}</p>
               </li>
               <li>
                 <button
@@ -115,7 +115,7 @@ function WalletMenu() {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   }}
-                  className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-sm transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
                   {copied ? "Copied" : "Copy address"}
@@ -130,7 +130,7 @@ function WalletMenu() {
                       const secret = exportBurner();
                       if (secret) await navigator.clipboard.writeText(secret);
                     }}
-                    className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-sm transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <KeyRound className="h-4 w-4" aria-hidden />
                     Copy burner secret (devnet only)
@@ -145,7 +145,7 @@ function WalletMenu() {
                     disconnect();
                     setOpen(false);
                   }}
-                  className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-destructive hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-sm text-destructive transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <LogOut className="h-4 w-4" aria-hidden />
                   Disconnect
@@ -155,7 +155,7 @@ function WalletMenu() {
           ) : (
             <ul className="space-y-1">
               {issue && (
-                <li role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <li role="alert" className="rounded-sm border-l-2 border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
                   {issue}
                 </li>
               )}
@@ -167,9 +167,9 @@ function WalletMenu() {
                     await selectBurner();
                     setOpen(false);
                   }}
-                  className="flex min-h-10 w-full items-start gap-3 rounded-md px-3 py-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-h-10 w-full items-start gap-3 rounded-sm px-3 py-2 text-left transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Flame className="mt-0.5 h-4 w-4 text-warning" aria-hidden />
+                  <Flame className="mt-0.5 h-4 w-4 text-muted-foreground" aria-hidden />
                   <span>
                     <span className="block text-sm font-medium">Use burner wallet</span>
                     <span className="block text-xs text-muted-foreground">
@@ -178,7 +178,7 @@ function WalletMenu() {
                   </span>
                 </button>
               </li>
-              {wallets.length > 0 && <li className="px-3 pt-2 text-xs text-muted-foreground">Browser wallets</li>}
+              {wallets.length > 0 && <li className="eyebrow px-3 pb-1 pt-3">Browser wallets</li>}
               {wallets.map((w) => (
                 <WalletOption key={w.name} wallet={w} onDone={() => setOpen(false)} />
               ))}
@@ -207,8 +207,9 @@ export function Header() {
             href={n.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex h-10 shrink-0 items-center rounded-md px-3 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground",
+              "relative flex h-10 shrink-0 items-center px-3 text-sm transition-colors duration-150 ease-out-quart focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:h-14",
+              "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-foreground after:transition-opacity after:duration-150",
+              active ? "font-medium text-foreground after:opacity-100" : "text-muted-foreground after:opacity-0 hover:text-foreground",
             )}
           >
             {n.label}
@@ -218,26 +219,24 @@ export function Header() {
     </>
   );
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 md:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground" aria-hidden>
-            <TrendingUp className="h-4 w-4" />
-          </span>
-          <span className="hidden sm:inline">Leverage Markets</span>
+    <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-6">
+        <Link href="/" className="flex shrink-0 items-baseline gap-1.5 rounded-sm text-sm font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          Leverage<span className="font-normal text-muted-foreground">Markets</span>
         </Link>
-        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden flex-1 items-center md:flex">
           {links}
         </nav>
         <div className="flex-1 md:hidden" />
         {cfg && (
-          <span className="hidden rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning lg:inline">
+          <span className="hidden items-center gap-2 font-mono text-xs text-muted-foreground lg:inline-flex">
+            <Dot tone="yes" />
             {cfg.cluster} · test funds
           </span>
         )}
         <WalletMenu />
       </div>
-      <nav aria-label="Main" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 md:hidden">
+      <nav aria-label="Main" className="mx-auto flex max-w-6xl overflow-x-auto border-t border-border px-1 md:hidden">
         {links}
       </nav>
       {issue && (

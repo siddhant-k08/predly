@@ -18,7 +18,7 @@ export function Sparkline({
   const pad = { l: 56, r: 12, t: 10, b: 22 };
   if (points.length < 2) {
     return (
-      <div className="grid place-items-center rounded-md bg-muted/50 px-4 text-center text-xs text-muted-foreground" style={{ height }}>
+      <div className="grid place-items-center border border-dashed border-border px-4 text-center text-xs text-muted-foreground" style={{ height }}>
         Not enough history yet.
       </div>
     );

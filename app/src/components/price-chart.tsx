@@ -40,7 +40,7 @@ export function PriceChart({ points, height = 240 }: { points: PricePoint[]; hei
 
   if (!model) {
     return (
-      <div className="grid place-items-center rounded-md bg-muted/50 text-center text-xs text-muted-foreground" style={{ height }}>
+      <div className="grid place-items-center border border-dashed border-border text-center text-xs text-muted-foreground" style={{ height }}>
         <p className="max-w-xs px-4">Price history builds up while the price service runs. Check back in a minute.</p>
       </div>
     );
@@ -96,7 +96,7 @@ export function PriceChart({ points, height = 240 }: { points: PricePoint[]; hei
           </g>
         )}
       </svg>
-      <div className="pointer-events-none absolute right-2 top-2 rounded-md border border-border bg-card/95 px-2 py-1 text-xs shadow-sm">
+      <div className="pointer-events-none absolute right-2 top-2 rounded-sm border border-border-strong bg-background/90 px-2 py-1 text-xs">
         <p className="text-muted-foreground">{active ? dateTime(active.t / 1000) : "Now"}</p>
         <p className="font-mono tabular-nums">
           <span className="text-yes">YES {cents((active ?? last).yes)}</span>

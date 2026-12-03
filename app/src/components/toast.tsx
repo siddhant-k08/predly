@@ -35,8 +35,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             role={t.kind === "error" ? "alert" : "status"}
             className={cn(
-              "pointer-events-auto flex items-start gap-3 rounded-lg border bg-card p-3 shadow-md",
-              t.kind === "error" ? "border-destructive/40" : "border-border",
+              "pointer-events-auto flex items-start gap-3 rounded-md border border-l-2 border-border-strong bg-card p-3 shadow-2xl shadow-black/40",
+              t.kind === "error" ? "border-l-destructive" : "border-l-yes",
             )}
           >
             {t.kind === "success" ? (
@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   href={explorerTx(t.signature)}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                  className="link mt-1 inline-flex items-center gap-1 text-xs"
                 >
                   View transaction <ExternalLink className="h-3 w-3" aria-hidden />
                 </a>
