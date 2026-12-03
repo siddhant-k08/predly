@@ -31,6 +31,7 @@ import {
   fetchMaybeMarket,
   fetchPool,
   fetchPosition,
+  legacyLpInstruction,
   lpDepositIx,
   lpWithdrawIx,
   isTradingPhase,
@@ -420,6 +421,7 @@ export class CoSigner {
       throw new HttpError(404, "Position not found (already closed?)");
     });
     if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
+    if (this.protocol.configLegacy) throw new HttpError(409, "Partial closes arrive with the next program upgrade; close the whole position for now.");
     if (input.shares <= 0n || input.shares >= pos.data.shares)
       throw new HttpError(400, "Close between one share and the whole position; use Close to close all of it");
     const { mark, priceTs } = this.liveMark(pos.data.market, pos.data.outcome, "close");
@@ -551,8 +553,43 @@ export class CoSigner {
     return { ix, quote };
   }
 
+  async lpQuoteSummary() {
+    if (this.protocol.configLegacy) {
+      const pool = await loadPool(this.rpc, this.protocol.programAddress);
+      const book = vaultMath.lpQuotePrice(pool.lpAssets, pool.lpSupply);
+      return { depositPrice: book, withdrawPrice: book, bookPrice: book, unrealized: 0n, openPositions: Number(pool.openPositions), unpriced: 0, free: pool.free, scale: vaultMath.LP_PRICE_SCALE, legacy: true };
+    }
+    const [deposit, withdraw] = await Promise.all([this.poolValue("deposit"), this.poolValue("withdraw")]);
+    return {
+      depositPrice: deposit.sharePrice,
+      withdrawPrice: withdraw.sharePrice,
+      bookPrice: vaultMath.lpQuotePrice(deposit.lpAssets, deposit.lpSupply),
+      unrealized: deposit.adjustment,
+      openPositions: deposit.openPositions,
+      unpriced: deposit.unpriced,
+      free: deposit.free,
+      scale: vaultMath.LP_PRICE_SCALE,
+      legacy: false,
+    };
+  }
+
+  private moved(what: string, now: bigint, min: bigint): HttpError {
+    return new HttpError(409, `The pool's share price moved: this ${what} now gives ${fmtUnits(now)}, under your minimum of ${fmtUnits(min)}. Review the new amount and try again.`);
+  }
+
   async buildLpDeposit(input: { owner: Address; amount: bigint; minShares?: bigint }) {
     if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
+    if (this.protocol.configLegacy) {
+      const pool = await loadPool(this.rpc, this.protocol.programAddress);
+      const shares = vaultMath.lpSharesForDeposit(input.amount, pool.lpAssets, pool.lpSupply);
+      if (shares <= 0n) throw new HttpError(400, "Amount is too small");
+      if (input.minShares !== undefined && shares < input.minShares) throw this.moved("deposit", shares, input.minShares);
+      const instruction = legacyLpInstruction(
+        await lpDepositIx(this.protocol, { payer: this.noop(this.sponsor.address), owner: this.noop(input.owner), amount: input.amount }),
+      );
+      const built = await this.build("lp_deposit", input.owner, [instruction], {});
+      return { ...built, preview: { sharePrice: vaultMath.lpQuotePrice(pool.lpAssets, pool.lpSupply), shares, minShares: input.minShares ?? shares, unpriced: 0, openPositions: Number(pool.openPositions) } };
+    }
     const v = await this.poolValue("deposit");
     const shares = vaultMath.lpSharesAtPrice(input.amount, v.sharePrice);
     if (shares <= 0n) throw new HttpError(400, "Amount is too small");
@@ -572,6 +609,16 @@ export class CoSigner {
 
   async buildLpWithdraw(input: { owner: Address; shares: bigint; minUsdc?: bigint }) {
     if (input.shares <= 0n) throw new HttpError(400, "Shares must be positive");
+    if (this.protocol.configLegacy) {
+      const pool = await loadPool(this.rpc, this.protocol.programAddress);
+      const amount = vaultMath.lpAssetsForShares(input.shares, pool.lpAssets, pool.lpSupply);
+      if (amount <= 0n) throw new HttpError(400, "Amount is too small");
+      if (amount > pool.free) throw new HttpError(409, `The pool has ${fmtUnits(pool.free)} USDC free right now; the rest backs open positions' payouts.`);
+      if (input.minUsdc !== undefined && amount < input.minUsdc) throw this.moved("withdrawal", amount, input.minUsdc);
+      const instruction = legacyLpInstruction(await lpWithdrawIx(this.protocol, { owner: this.noop(input.owner), shares: input.shares }));
+      const built = await this.build("lp_withdraw", input.owner, [instruction], {});
+      return { ...built, preview: { sharePrice: vaultMath.lpQuotePrice(pool.lpAssets, pool.lpSupply), amount, minUsdc: input.minUsdc ?? amount, unpriced: 0, openPositions: Number(pool.openPositions) } };
+    }
     const v = await this.poolValue("withdraw");
     const amount = vaultMath.lpUsdcAtPrice(input.shares, v.sharePrice);
     if (amount <= 0n) throw new HttpError(400, "Amount is too small");

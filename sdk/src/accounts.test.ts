@@ -20,3 +20,23 @@ test("a config written before the side cap and minimum hold existed reads them a
   const c = decodeConfigData(old);
   assert.deepEqual([c.maxLeverageBps, c.marketCapBps, c.sideCapBps, c.minHoldSecs], [40_000, 500, 0, 0]);
 });
+
+test("an LP instruction converts to the layout the program before P1-11 expects", async () => {
+  const { lpDepositIx, lpWithdrawIx, legacyLpInstruction } = await import("./instructions");
+  const signer = (a: string) => ({ address: a as never, signTransactions: async () => [] }) as never;
+  const protocol = {
+    programAddress: "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni", config: "11111111111111111111111111111112", pool: "11111111111111111111111111111113",
+    vault: "11111111111111111111111111111114", lpMint: "11111111111111111111111111111115", usdcMint: "11111111111111111111111111111116",
+  } as never;
+  const owner = signer("11111111111111111111111111111117");
+  const deposit = await lpDepositIx(protocol, { payer: owner, owner, amount: 5_000_000n, minShares: 7n, quote: { sharePrice: 9n, priceTs: 1n, expiry: 2n } });
+  const old = legacyLpInstruction(deposit);
+  assert.equal(old.data?.length, 16);
+  assert.deepEqual([...old.data!.slice(0, 8)], [27, 77, 210, 69, 12, 43, 148, 16]);
+  assert.equal(new DataView(old.data!.buffer, old.data!.byteOffset + 8, 8).getBigUint64(0, true), 5_000_000n);
+  assert.equal(old.accounts?.length, (deposit.accounts?.length ?? 0) - 1);
+  const withdraw = legacyLpInstruction(await lpWithdrawIx(protocol, { owner, shares: 3n }));
+  assert.deepEqual([...withdraw.data!.slice(0, 8)], [205, 206, 130, 170, 173, 51, 11, 169]);
+  assert.equal(withdraw.accounts?.length, 9);
+  assert.throws(() => legacyLpInstruction(old));
+});

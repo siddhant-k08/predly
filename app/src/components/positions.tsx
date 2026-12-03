@@ -90,9 +90,10 @@ export function PositionCard({
         vaultMath.holdingFee(d.notional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now))),
         vaultMath.liqFloorOf(params, d.entryPrice),
       );
-  const closeShares = part === 100 ? d.shares : (d.shares * BigInt(part)) / 100n;
+  const canReduce = cfg?.features?.reduce !== false;
+  const closeShares = part === 100 || !canReduce ? d.shares : (d.shares * BigInt(part)) / 100n;
   const partial = (() => {
-    if (part === 100 || closeBase === null) return null;
+    if (part === 100 || !canReduce || closeBase === null) return null;
     try {
       const price = priceForSize("close", side ?? undefined, closeBase, closeShares, cfg?.markNotionalUsd, cfg?.maxMarkDiscount)?.price ?? closeBase;
       const [sliceMargin, sliceNotional] = vaultMath.reduceSlice(d.margin, d.shares, d.entryPrice, d.notional, closeShares);
@@ -112,7 +113,7 @@ export function PositionCard({
     setBusy(kind);
     setError(null);
     try {
-      if (kind === "close" && part < 100) {
+      if (kind === "close" && part < 100 && canReduce) {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
           wallet.sign, "/tx/reduce", { owner: wallet.address, position: pos.address, shares: closeShares.toString() }, { onPending: () => toast(PENDING_TOAST) },
         );
@@ -211,7 +212,7 @@ export function PositionCard({
             </Button>
           </form>
           <div className="flex items-end gap-2 sm:ml-auto">
-            <div role="radiogroup" aria-label="How much to close" className="flex rounded-md border border-border p-0.5">
+            {canReduce && <div role="radiogroup" aria-label="How much to close" className="flex rounded-md border border-border p-0.5">
               {PARTS.map((v) => (
                 <button
                   key={v}
@@ -228,7 +229,7 @@ export function PositionCard({
                   {v === 100 ? "All" : `${v}%`}
                 </button>
               ))}
-            </div>
+            </div>}
             <Button
               variant="primary"
               onClick={() => void act("close")}

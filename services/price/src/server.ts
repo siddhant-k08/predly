@@ -152,6 +152,7 @@ export async function createServer(deps: {
     quoteTtlSecs: env.quoteTtlSecs,
     slippageBps: env.slippageBps,
     sources: tracker.sourceNames(),
+    features: { reduce: !protocol.configLegacy, lpQuote: !protocol.configLegacy },
     params: protocol.configData,
   };
   });
@@ -257,19 +258,7 @@ export async function createServer(deps: {
     if (await cosigner.faucetCreatesAccount(owner)) refuse(limits.newWallet());
     return cosigner.buildFaucet({ owner, amount });
   });
-  app.get("/lp/quote", async () => {
-    const [deposit, withdraw] = await Promise.all([cosigner.poolValue("deposit"), cosigner.poolValue("withdraw")]);
-    return {
-      depositPrice: deposit.sharePrice,
-      withdrawPrice: withdraw.sharePrice,
-      bookPrice: vaultMath.lpQuotePrice(deposit.lpAssets, deposit.lpSupply),
-      unrealized: deposit.adjustment,
-      openPositions: deposit.openPositions,
-      unpriced: deposit.unpriced,
-      free: deposit.free,
-      scale: vaultMath.LP_PRICE_SCALE,
-    };
-  });
+  app.get("/lp/quote", async () => cosigner.lpQuoteSummary());
 
   app.post<{ Body: Body }>("/tx/lp-deposit", async (req) =>
     cosigner.buildLpDeposit({

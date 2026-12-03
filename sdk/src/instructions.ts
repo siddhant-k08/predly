@@ -307,6 +307,14 @@ export async function reducePositionIx(
   );
 }
 
+export function legacyLpInstruction(ix: Instruction): Instruction {
+  const accounts = ix.accounts ?? [];
+  const last = accounts[accounts.length - 1];
+  if (!ix.data || last?.address !== "Sysvar1nstructions1111111111111111111111111")
+    throw new Error("not an LP instruction with the instructions sysvar last");
+  return { ...ix, data: ix.data.slice(0, 16), accounts: accounts.slice(0, -1) };
+}
+
 export type LpQuoteArgs = { sharePrice: bigint; priceTs: bigint; expiry: bigint };
 
 export async function lpDepositIx(

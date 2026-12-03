@@ -39,6 +39,7 @@ export type Protocol = ProtocolAddresses & {
   treasury: Address;
   config: Address;
   configData: Config;
+  configLegacy: boolean;
 };
 
 export function decodeConfigData(data: ReadonlyUint8Array): Config {
@@ -64,6 +65,7 @@ export async function loadProtocol(
     admin: configData.admin,
     treasury: configData.treasury,
     configData,
+    configLegacy: account.data.length < getConfigSize(),
   };
 }
 

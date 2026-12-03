@@ -88,6 +88,7 @@ export type ServiceConfig = {
   markNotionalUsd: number;
   maxSpread: number;
   maxMarkDiscount?: number;
+  features?: { reduce: boolean; lpQuote: boolean };
   quoteTtlSecs: number;
   slippageBps: number;
   sources?: string[];
