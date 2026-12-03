@@ -63,7 +63,7 @@ export async function fetchJson<T>(
       if ((e as { fatal?: boolean }).fatal) break;
       const status = (e as { status?: number }).status;
       if (status && status >= 400 && status < 500 && status !== 429) break;
-      await sleep(Math.min(200 * 2 ** attempt, 3_000));
+      if (attempt < retries) await sleep(Math.min(200 * 2 ** attempt, 3_000));
     } finally {
       clearTimeout(timer);
     }
@@ -71,7 +71,7 @@ export async function fetchJson<T>(
   throw lastErr;
 }
 
-export function every(ms: number, fn: () => Promise<void>, log?: Logger, name = "task"): () => void {
+export function every(ms: number, fn: () => Promise<void>, log?: Logger, name = "task", initialDelayMs = 0): () => void {
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   const tick = async () => {
@@ -87,7 +87,8 @@ export function every(ms: number, fn: () => Promise<void>, log?: Logger, name = 
     }
     if (!stopped) timer = setTimeout(tick, Math.max(0, ms - (Date.now() - started)));
   };
-  void tick();
+  if (initialDelayMs > 0) timer = setTimeout(tick, initialDelayMs);
+  else void tick();
   return () => {
     stopped = true;
     if (timer) clearTimeout(timer);
