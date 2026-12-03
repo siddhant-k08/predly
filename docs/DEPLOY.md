@@ -106,6 +106,24 @@ curl https://<backend host>/status
 CLUSTER=devnet PRICE_SERVICE_URL=https://<backend host> INDEXER_URL=https://<backend host> pnpm e2e
 ```
 
+## Rate limits
+
+The price service limits what one network (IP address) can make it pay for, and how many new
+wallets the faucet funds overall. A faucet claim that creates a wallet's token account costs the
+sponsor about 0.002 SOL of rent, so the new-wallet budget is what keeps the sponsor funded.
+
+| Variable | Default | Limits |
+| --- | --- | --- |
+| `FAUCET_PER_IP_HOUR` / `FAUCET_PER_IP_DAY` | 3 / 10 | faucet claims per network |
+| `FAUCET_NEW_WALLETS_PER_HOUR` / `_PER_DAY` | 20 / 60 | claims that create a token account, across all networks |
+| `TX_PER_IP_MINUTE` | 60 | transactions built for one network |
+| `OPENS_PER_IP_HOUR` | 60 | new positions per network (each holds rent until it closes) |
+| `SUBMITS_PER_IP_MINUTE` | 60 | signed transactions submitted for the sponsor to pay |
+| `TRUST_PROXY_HOPS` | 0 | proxies in front of the service; `deploy/aws` sets 2 (Caddy, then the supervisor's gateway) |
+
+A refused request gets HTTP 429 with a `Retry-After` header and a message saying when to try again.
+Each wallet is also limited to 30 transactions a minute and to the program's daily faucet amount.
+
 ## Operate
 
 ```bash

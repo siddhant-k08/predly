@@ -5,6 +5,7 @@ import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, vau
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
 import type { PriceHistory } from "./history";
+import { RateLimits, rateLimitConfig, type Refusal } from "./limits";
 import type { MarketTracker, MarketView } from "./tracker";
 
 function bigintJson(_k: string, v: unknown) {
@@ -98,17 +99,26 @@ export async function createServer(deps: {
   tracker: MarketTracker;
   history: PriceHistory;
   cosigner: CoSigner;
+  limits?: RateLimits;
   operator: Address;
   sponsor: Address;
   priceSigner: Address;
 }) {
   const { env, tracker, history, cosigner } = deps;
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
+  const limits = deps.limits ?? new RateLimits(rateLimitConfig());
+  const hops = limits.cfg.trustProxyHops;
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: hops > 0 ? (_address: string, hop: number) => hop < hops : false });
+  setInterval(() => limits.prune(), 60_000).unref();
+  const refuse = (r: Refusal | null) => {
+    if (r) throw new HttpError(429, r.message, { retryAfterSecs: r.retryAfterSecs });
+  };
   await app.register(cors, { origin: true });
   app.setReplySerializer((payload) => JSON.stringify(payload, bigintJson));
   app.setErrorHandler((err: Error & { statusCode?: number; details?: unknown }, _req, reply: FastifyReply) => {
     const status = err instanceof HttpError ? err.statusCode : (err.statusCode ?? 500);
     if (status >= 500) deps.log.error("request failed", { err });
+    const retry = err instanceof HttpError ? err.details?.retryAfterSecs : undefined;
+    if (typeof retry === "number") void reply.header("retry-after", String(retry));
     void reply.status(status).send({ error: err.message, ...(err instanceof HttpError ? err.details : {}) });
   });
 
@@ -207,6 +217,14 @@ export async function createServer(deps: {
   });
 
   type Body = Record<string, unknown>;
+  app.addHook("preHandler", async (req) => {
+    const path = req.routeOptions.url ?? "";
+    if (req.method !== "POST" || !path.startsWith("/tx/")) return;
+    if (path === "/tx/submit") return refuse(limits.submit(req.ip));
+    if (path === "/tx/faucet") return refuse(limits.faucet(req.ip));
+    refuse(limits.transaction(req.ip, path === "/tx/open" ? "open" : "tx"));
+  });
+
   app.post<{ Body: Body }>("/tx/open", async (req) =>
     cosigner.buildOpen({
       owner: addr(req.body?.owner, "owner"),
@@ -233,9 +251,12 @@ export async function createServer(deps: {
       amount: big(req.body?.amount, "amount"),
     }),
   );
-  app.post<{ Body: Body }>("/tx/faucet", async (req) =>
-    cosigner.buildFaucet({ owner: addr(req.body?.owner, "owner"), amount: big(req.body?.amount, "amount") }),
-  );
+  app.post<{ Body: Body }>("/tx/faucet", async (req) => {
+    const owner = addr(req.body?.owner, "owner");
+    const amount = big(req.body?.amount, "amount");
+    if (await cosigner.faucetCreatesAccount(owner)) refuse(limits.newWallet());
+    return cosigner.buildFaucet({ owner, amount });
+  });
   app.get("/lp/quote", async () => {
     const [deposit, withdraw] = await Promise.all([cosigner.poolValue("deposit"), cosigner.poolValue("withdraw")]);
     return {

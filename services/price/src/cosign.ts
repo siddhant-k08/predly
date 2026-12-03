@@ -6,6 +6,7 @@ import {
   compileTransaction,
   createNoopSigner,
   createTransactionMessage,
+  fetchEncodedAccount,
   getPublicKeyFromAddress,
   getSignatureFromTransaction,
   partiallySignTransaction,
@@ -48,6 +49,7 @@ import {
   QUOTE_REDUCE,
   reducePositionIx,
   fetchPositions,
+  findAta,
   loadPool,
   signQuote,
   sizedPrice,
@@ -479,6 +481,11 @@ export class CoSigner {
       amount: input.amount,
     });
     return this.build("add_margin", input.owner, [instruction], { position: input.position });
+  }
+
+  async faucetCreatesAccount(owner: Address): Promise<boolean> {
+    const account = await fetchEncodedAccount(this.rpc, await findAta(owner, this.protocol.usdcMint));
+    return !account.exists;
   }
 
   async buildFaucet(input: { owner: Address; amount: bigint }) {

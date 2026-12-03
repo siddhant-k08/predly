@@ -3,6 +3,8 @@ services:
     image: solpred-backend
     restart: unless-stopped
     env_file: ../../.env
+    environment:
+      TRUST_PROXY_HOPS: "2"
     volumes:
       - ../../data:/app/data
       - ../../keys:/app/keys:ro
