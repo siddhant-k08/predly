@@ -157,6 +157,10 @@ pub mod vault {
         instructions::position::handle_liquidate(ctx)
     }
 
+    pub fn resize_config(ctx: Context<ResizeConfig>) -> Result<()> {
+        instructions::admin::handle_resize_config(ctx)
+    }
+
     pub fn reduce_position(
         ctx: Context<ReducePosition>,
         close_shares: u64,

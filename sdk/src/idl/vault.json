@@ -2628,6 +2628,50 @@
       ]
     },
     {
+      "name": "resize_config",
+      "discriminator": [
+        198,
+        164,
+        124,
+        15,
+        186,
+        11,
+        212,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "resolve_market",
       "discriminator": [
         155,
@@ -3686,6 +3730,11 @@
       "code": 6051,
       "name": "ReduceLeavesTooLittle",
       "msg": "Closing this much leaves less than the minimum margin; close the whole position instead"
+    },
+    {
+      "code": 6052,
+      "name": "ConfigUpToDate",
+      "msg": "The config account already has the current layout"
     }
   ],
   "types": [

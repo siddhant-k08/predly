@@ -16,6 +16,7 @@ export * from "./openPosition";
 export * from "./processClosing";
 export * from "./pushSnapshot";
 export * from "./reducePosition";
+export * from "./resizeConfig";
 export * from "./resolveMarket";
 export * from "./setConfig";
 export * from "./setPaused";

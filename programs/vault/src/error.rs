@@ -106,4 +106,6 @@ pub enum VaultError {
     LpPriceOutOfBand,
     #[msg("Closing this much leaves less than the minimum margin; close the whole position instead")]
     ReduceLeavesTooLittle,
+    #[msg("The config account already has the current layout")]
+    ConfigUpToDate,
 }

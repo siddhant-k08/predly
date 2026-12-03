@@ -13,6 +13,48 @@ use crate::{
 
 
 #[derive(Accounts)]
+pub struct ResizeConfig<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+
+    /// CHECK: the config PDA in the layout before an upgrade, which `Account<Config>` cannot read; the handler checks its owner, discriminator and stored admin.
+    #[account(mut, seeds = [CONFIG_SEED], bump)]
+    pub config: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn handle_resize_config(ctx: Context<ResizeConfig>) -> Result<()> {
+    let config = ctx.accounts.config.to_account_info();
+    require_keys_eq!(*config.owner, crate::ID, VaultError::Unauthorized);
+    let new_len = 8 + Config::INIT_SPACE;
+    let old_len = {
+        let data = config.try_borrow_data()?;
+        require!(data.len() >= 40 && &data[..8] == Config::DISCRIMINATOR, VaultError::InvalidConfig);
+        let stored: [u8; 32] = data[8..40].try_into().map_err(|_| error!(VaultError::InvalidConfig))?;
+        require_keys_eq!(Pubkey::new_from_array(stored), ctx.accounts.admin.key(), VaultError::Unauthorized);
+        data.len()
+    };
+    require!(old_len < new_len, VaultError::ConfigUpToDate);
+    let rent = Rent::get()?.minimum_balance(new_len);
+    let have = config.lamports();
+    if rent > have {
+        anchor_lang::system_program::transfer(
+            CpiContext::new(
+                anchor_lang::system_program::ID,
+                anchor_lang::system_program::Transfer {
+                    from: ctx.accounts.admin.to_account_info(),
+                    to: config.clone(),
+                },
+            ),
+            rent - have,
+        )?;
+    }
+    config.resize(new_len)?;
+    Ok(())
+}
+
+#[derive(Accounts)]
 pub struct SetConfig<'info> {
     pub admin: Signer<'info>,
 

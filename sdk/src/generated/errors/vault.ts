@@ -59,6 +59,7 @@ export const VAULT_ERROR__HOLD_TIME_NOT_MET = 0x17a0;
 export const VAULT_ERROR__LP_BELOW_MINIMUM = 0x17a1;
 export const VAULT_ERROR__LP_PRICE_OUT_OF_BAND = 0x17a2;
 export const VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE = 0x17a3;
+export const VAULT_ERROR__CONFIG_UP_TO_DATE = 0x17a4;
 
 export type VaultError =
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
@@ -66,6 +67,7 @@ export type VaultError =
   | typeof VAULT_ERROR__CLOSING_ALREADY_FROZEN
   | typeof VAULT_ERROR__CLOSING_NOT_FROZEN
   | typeof VAULT_ERROR__CLOSING_WINDOW_OPEN
+  | typeof VAULT_ERROR__CONFIG_UP_TO_DATE
   | typeof VAULT_ERROR__CUT_NOT_LIQUIDATE
   | typeof VAULT_ERROR__FAUCET_LIMIT_EXCEEDED
   | typeof VAULT_ERROR__HOLD_TIME_NOT_MET
@@ -122,6 +124,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__CLOSING_ALREADY_FROZEN]: `The closing snapshot is already frozen`,
     [VAULT_ERROR__CLOSING_NOT_FROZEN]: `No closing snapshot is frozen for this market`,
     [VAULT_ERROR__CLOSING_WINDOW_OPEN]: `Only the operator may process positions until the closing window ends`,
+    [VAULT_ERROR__CONFIG_UP_TO_DATE]: `The config account already has the current layout`,
     [VAULT_ERROR__CUT_NOT_LIQUIDATE]: `In reduce-only, a position with equity left is cut to 1x, not liquidated`,
     [VAULT_ERROR__FAUCET_LIMIT_EXCEEDED]: `Daily faucet limit exceeded`,
     [VAULT_ERROR__HOLD_TIME_NOT_MET]: `This position must be held for the minimum time before it can be closed`,

@@ -428,6 +428,15 @@ impl Env {
         )
     }
 
+    pub fn ix_resize_config(&self, admin: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::ResizeConfig {}.data(),
+            vault::accounts::ResizeConfig { admin: *admin, config: self.config, system_program: anchor_lang::system_program::ID }
+                .to_account_metas(None),
+        )
+    }
+
     pub fn ix_set_paused(&self, authority: &Pubkey, paused: bool) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,

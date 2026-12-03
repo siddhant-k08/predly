@@ -106,6 +106,23 @@ curl https://<backend host>/status
 CLUSTER=devnet PRICE_SERVICE_URL=https://<backend host> INDEXER_URL=https://<backend host> pnpm e2e
 ```
 
+## Upgrade the program in place
+
+An upgrade keeps the program ID, the pool, every market and every open position. Since P1-21 the
+config account has two more fields at its end, so the new program cannot read the old config until
+it is resized: every instruction fails between the upgrade and the resize, which `pnpm upgrade:devnet`
+runs back to back.
+
+1. Fund the deployer: the upgrade buffer holds the program's rent (about 4.3 SOL for the 618 KB
+   program) until the upgrade lands, and is refunded then.
+2. Put a Solana CLI 4.x first on `PATH` (v3 programs need it), then run `pnpm upgrade:devnet`
+   (`ANCHOR=true` skips the rebuild, so the tested binary is the one deployed).
+3. Redeploy the backend from a clean export. The price service switches from the old LP instructions
+   to signed share-price quotes, and turns on partial closes, as soon as it reads the current config.
+
+Markets created before the upgrade keep working: the new per-side reserve fits in space their source
+id left free (ids up to 48 characters; the longest listed is 31).
+
 ## Uptime checks
 
 `.github/workflows/uptime.yml` runs `scripts/src/uptime.ts` every 15 minutes from GitHub, outside the

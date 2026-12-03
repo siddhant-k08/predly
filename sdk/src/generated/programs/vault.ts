@@ -69,6 +69,7 @@ import {
   getProcessClosingInstructionAsync,
   getPushSnapshotInstructionAsync,
   getReducePositionInstructionAsync,
+  getResizeConfigInstructionAsync,
   getResolveMarketInstructionAsync,
   getSetConfigInstructionAsync,
   getSetPausedInstructionAsync,
@@ -91,6 +92,7 @@ import {
   parseProcessClosingInstruction,
   parsePushSnapshotInstruction,
   parseReducePositionInstruction,
+  parseResizeConfigInstruction,
   parseResolveMarketInstruction,
   parseSetConfigInstruction,
   parseSetPausedInstruction,
@@ -128,6 +130,7 @@ import {
   type ParsedProcessClosingInstruction,
   type ParsedPushSnapshotInstruction,
   type ParsedReducePositionInstruction,
+  type ParsedResizeConfigInstruction,
   type ParsedResolveMarketInstruction,
   type ParsedSetConfigInstruction,
   type ParsedSetPausedInstruction,
@@ -135,6 +138,7 @@ import {
   type ProcessClosingAsyncInput,
   type PushSnapshotAsyncInput,
   type ReducePositionAsyncInput,
+  type ResizeConfigAsyncInput,
   type ResolveMarketAsyncInput,
   type SetConfigAsyncInput,
   type SetPausedAsyncInput,
@@ -549,6 +553,7 @@ export enum VaultInstruction {
   ProcessClosing,
   PushSnapshot,
   ReducePosition,
+  ResizeConfig,
   ResolveMarket,
   SetConfig,
   SetPaused,
@@ -761,6 +766,17 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([198, 164, 124, 15, 186, 11, 212, 150]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.ResizeConfig;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([155, 23, 80, 173, 46, 74, 23, 239]),
       ),
       0,
@@ -864,6 +880,9 @@ export type ParsedVaultInstruction<
   | ({
       instructionType: VaultInstruction.ReducePosition;
     } & ParsedReducePositionInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.ResizeConfig;
+    } & ParsedResizeConfigInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.ResolveMarket;
     } & ParsedResolveMarketInstruction<TProgram>)
@@ -1006,6 +1025,13 @@ export function parseVaultInstruction<TProgram extends string>(
       return {
         instructionType: VaultInstruction.ReducePosition,
         ...parseReducePositionInstruction(instruction),
+      };
+    }
+    case VaultInstruction.ResizeConfig: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.ResizeConfig,
+        ...parseResizeConfigInstruction(instruction),
       };
     }
     case VaultInstruction.ResolveMarket: {
@@ -1158,6 +1184,11 @@ export type VaultPluginInstructions = {
     input: ReducePositionAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getReducePositionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  resizeConfig: (
+    input: ResizeConfigAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getResizeConfigInstructionAsync> &
     SelfPlanAndSendFunctions;
   resolveMarket: (
     input: ResolveMarketAsyncInput,
@@ -1369,6 +1400,14 @@ export function vaultProgram(
             addSelfPlanAndSendFunctions(
               client,
               getReducePositionInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          resizeConfig: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getResizeConfigInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

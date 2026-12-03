@@ -51,3 +51,6 @@ mod stress;
 
 #[path = "suite/reduce.rs"]
 mod reduce;
+
+#[path = "suite/upgrade.rs"]
+mod upgrade;

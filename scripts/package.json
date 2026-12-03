@@ -8,6 +8,7 @@
     "bootstrap": "tsx src/bootstrap.ts",
     "list-markets": "tsx src/list-markets.ts",
     "tradability": "tsx src/tradability-cli.ts",
+    "upgrade-config": "tsx src/upgrade-config.ts",
     "status": "tsx src/status.ts",
     "e2e": "tsx src/e2e.ts",
     "typecheck": "tsc -p tsconfig.json",

@@ -7,6 +7,7 @@ import {
   getCloseMarketInstructionAsync,
   getClosePositionInstructionAsync,
   getReducePositionInstructionAsync,
+  getResizeConfigInstructionAsync,
   getCollectProtocolFeesInstructionAsync,
   getCreateMarketInstructionAsync,
   getFaucetInstructionAsync,
@@ -305,6 +306,10 @@ export async function reducePositionIx(
     },
     cfg(p),
   );
+}
+
+export async function resizeConfigIx(p: Protocol, a: { admin: TransactionSigner }): Promise<Instruction> {
+  return getResizeConfigInstructionAsync({ admin: a.admin, config: p.config }, cfg(p));
 }
 
 export function legacyLpInstruction(ix: Instruction): Instruction {
