@@ -1,0 +1,41 @@
+
+mod common;
+
+#[path = "suite/setup.rs"]
+mod setup;
+
+#[path = "suite/lp.rs"]
+mod lp;
+
+#[path = "suite/positions.rs"]
+mod positions;
+
+#[path = "suite/liquidation.rs"]
+mod liquidation;
+
+#[path = "suite/resolution.rs"]
+mod resolution;
+
+#[path = "suite/phases.rs"]
+mod phases;
+
+#[path = "suite/fair_liquidation.rs"]
+mod fair_liquidation;
+
+#[path = "suite/scaled_floor.rs"]
+mod scaled_floor;
+
+#[path = "suite/entry_margin.rs"]
+mod entry_margin;
+
+#[path = "suite/insurance.rs"]
+mod insurance;
+
+#[path = "suite/snapshots.rs"]
+mod snapshots;
+
+#[path = "suite/signed_prices.rs"]
+mod signed_prices;
+
+#[path = "suite/closing.rs"]
+mod closing;
