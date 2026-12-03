@@ -1,0 +1,13 @@
+keys
+data
+logs
+target
+test-ledger
+.anchor
+.env
+.env.local
+.worktrees
+**/node_modules
+programs
+docs
+deploy

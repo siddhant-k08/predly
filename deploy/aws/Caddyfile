@@ -1,0 +1,6 @@
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy backend:8080 {
+		flush_interval -1
+	}
+}
