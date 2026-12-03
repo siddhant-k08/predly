@@ -9,7 +9,7 @@ import {
 } from "@solana/kit";
 import { useSignTransaction } from "@solana/react";
 import { decodeTransaction, encodeTransaction } from "@solpred/sdk";
-import { getWalletFeature, useWallets, type UiWallet, type UiWalletAccount } from "@wallet-standard/react";
+import { useConnect, useWallets, type UiWallet, type UiWalletAccount } from "@wallet-standard/react";
 import {
   Component,
   createContext,
@@ -17,6 +17,8 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
+  type RefObject,
   useRef,
   useState,
   type ReactNode,
@@ -51,10 +53,6 @@ type Ctx = {
 };
 
 type StoredStandard = { name: string; address: string };
-
-type ConnectFeature = {
-  connect: (input?: { silent?: boolean }) => Promise<{ accounts: readonly { address: string }[] }>;
-};
 
 const WalletContext = createContext<Ctx | null>(null);
 
@@ -142,20 +140,18 @@ export function walletIssue(wallet: UiWallet, account: UiWalletAccount): string 
   return null;
 }
 
-function StandardSigner({
-  account,
-  onSign,
-}: {
+function StandardSigner({ account, signer }: {
   account: UiWalletAccount;
-  onSign: (fn: SignFn) => void;
+  signer: RefObject<SignFn | null>;
 }) {
   const signTransaction = useSignTransaction(account, SOLANA_CHAIN);
-  useEffect(() => {
-    onSign(async (b64) => {
+  useLayoutEffect(() => {
+    signer.current = async (b64) => {
       const { signedTransaction } = await signTransaction({ transaction: b64decode(b64) });
       return b64encode(new Uint8Array(signedTransaction));
-    });
-  }, [signTransaction, onSign]);
+    };
+    return () => { signer.current = null; };
+  }, [signer, signTransaction]);
   return null;
 }
 
@@ -186,44 +182,47 @@ function Reconnect({
 }) {
   const wallets = useWallets();
   const wallet = wallets.find((w) => w.name === stored.name);
-  const asked = useRef(false);
-
   useEffect(() => {
     const timer = setTimeout(onDone, RECONNECT_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [onDone]);
 
+  return wallet?.features.includes("standard:connect")
+    ? <RestoreAccount wallet={wallet} stored={stored} onAccount={onAccount} onDone={onDone} />
+    : null;
+}
+
+function RestoreAccount({ wallet, stored, onAccount, onDone }: {
+  wallet: UiWallet;
+  stored: StoredStandard;
+  onAccount: (wallet: UiWallet, account: UiWalletAccount) => void;
+  onDone: () => void;
+}) {
+  const [, connect] = useConnect(wallet);
+  const pending = useRef<ReturnType<typeof connect> | null>(null);
   useEffect(() => {
-    if (!wallet) return;
     const account = wallet.accounts.find((a) => a.address === stored.address);
     if (account) {
       onAccount(wallet, account);
       return;
     }
-    if (asked.current) return;
-    asked.current = true;
-    let feature: ConnectFeature;
-    try {
-      feature = getWalletFeature(wallet, "standard:connect") as ConnectFeature;
-    } catch {
-      onDone();
-      return;
-    }
-    feature.connect({ silent: true }).then(
-      ({ accounts }) => {
-        if (!accounts.some((a) => a.address === stored.address)) onDone();
-      },
-      () => onDone(),
-    );
-  }, [wallet, stored.address, onAccount, onDone]);
-
+    let active = true;
+    pending.current ??= connect({ silent: true });
+    void pending.current.then((accounts) => {
+      if (!active) return;
+      const match = accounts.find((a) => a.address === stored.address);
+      if (match) onAccount(wallet, match);
+      else onDone();
+    }, () => { if (active) onDone(); });
+    return () => { active = false; };
+  }, [wallet, stored.address, connect, onAccount, onDone]);
   return null;
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [burner, setBurner] = useState<AppWallet | null>(null);
   const [standard, setStandard] = useState<{ wallet: UiWallet; account: UiWalletAccount } | null>(null);
-  const [standardSign, setStandardSign] = useState<SignFn | null>(null);
+  const signer = useMemo(() => ({ current: null as SignFn | null }), [standard]);
   const [pending, setPending] = useState<StoredStandard | null>(null);
   const [issue, setIssue] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -253,7 +252,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     storage.remove(STANDARD_KEY);
     setPending(null);
     setStandard(null);
-    setStandardSign(null);
     setIssue(null);
     setBurner(w);
   }, []);
@@ -261,7 +259,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connectStandard = useCallback((wallet: UiWallet, account: UiWalletAccount) => {
     setPending(null);
     setBurner(null);
-    setStandardSign(null);
     const problem = walletIssue(wallet, account);
     setIssue(problem);
     if (problem) {
@@ -279,33 +276,29 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setPending(null);
     setBurner(null);
     setStandard(null);
-    setStandardSign(null);
     setIssue(null);
   }, []);
 
   const onSignerError = useCallback((error: unknown) => {
     setStandard(null);
-    setStandardSign(null);
     setIssue(`Could not use the wallet: ${error instanceof Error ? error.message : String(error)}`);
   }, []);
 
   const stopReconnect = useCallback(() => setPending(null), []);
   const clearIssue = useCallback(() => setIssue(null), []);
   const exportBurner = useCallback(() => storage.get(BURNER_KEY), []);
-  const onSign = useCallback((fn: SignFn) => setStandardSign(() => fn), []);
-
-  const wallet: AppWallet | null = useMemo(() => {
-    if (burner) return burner;
-    if (standard && standardSign) {
-      return {
-        kind: "standard",
-        address: address(standard.account.address),
-        label: standard.wallet.name,
-        sign: standardSign,
-      };
-    }
-    return null;
-  }, [burner, standard, standardSign]);
+  const wallet = useMemo<AppWallet | null>(() => {
+    if (!standard) return burner;
+    return {
+      kind: "standard",
+      address: address(standard.account.address),
+      label: standard.wallet.name,
+      sign: (b64) => {
+        if (!signer.current) throw new Error("Wallet disconnected");
+        return signer.current(b64);
+      },
+    };
+  }, [burner, standard, signer]);
 
   const reconnecting = pending !== null && !standard && !burner;
 
@@ -319,7 +312,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       {reconnecting && pending && <Reconnect stored={pending} onAccount={connectStandard} onDone={stopReconnect} />}
       {standard && (
         <SignerBoundary key={standard.account.address} onError={onSignerError}>
-          <StandardSigner account={standard.account} onSign={onSign} />
+          <StandardSigner account={standard.account} signer={signer} />
         </SignerBoundary>
       )}
       {children}

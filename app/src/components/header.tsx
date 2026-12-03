@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn, shortAddress, usd } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { Button } from "./ui";
-import { useWallet } from "./wallet";
+import { useWallet, walletIssue } from "./wallet";
 
 const NAV = [
   { href: "/", label: "Markets" },
@@ -30,7 +30,7 @@ function WalletOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void
           setError(null);
           try {
             const accounts = await connect();
-            const account = accounts[0];
+            const account = accounts.find((a) => !walletIssue(wallet, a)) ?? accounts[0];
             if (!account) throw new Error("No account authorized");
             connectStandard(wallet, account);
             onDone();
