@@ -1,0 +1,493 @@
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import {
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createNoopSigner,
+  createTransactionMessage,
+  getPublicKeyFromAddress,
+  partiallySignTransaction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  verifySignature,
+  type Address,
+  type Instruction,
+  type KeyPairSigner,
+  type SignatureBytes,
+} from "@solana/kit";
+import { executionPrice, type Env, type Logger } from "@solpred/common";
+import {
+  addMarginIx,
+  closePositionIx,
+  decodeTransaction,
+  encodeTransaction,
+  faucetIx,
+  fetchMaybeMarket,
+  fetchPool,
+  fetchPosition,
+  lpDepositIx,
+  lpWithdrawIx,
+  isTradingPhase,
+  MarketStatus,
+  marketPhase,
+  entryMarginReason,
+  entryRequirement,
+  maxEntryLeverageBps,
+  messageDigest,
+  newPositionNonce,
+  openPositionIx,
+  QUOTE_CLOSE,
+  QUOTE_OPEN,
+  signQuote,
+  PRICE_SCALE,
+  priceFreshness,
+  sendAndConfirm,
+  SOURCE_NAMES,
+  stalePriceMessage,
+  toTransactionError,
+  vaultMath,
+  type Protocol,
+  type SolanaRpc,
+} from "@solpred/sdk";
+import type { MarketTracker } from "./tracker";
+
+export class HttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+type Kind = "open" | "close" | "add_margin" | "faucet" | "lp_deposit" | "lp_withdraw";
+
+type Pending = {
+  id: string;
+  kind: Kind;
+  owner: Address;
+  digest: string;
+  createdAt: number;
+  lastValidBlockHeight: bigint;
+  quoted: boolean;
+  market?: Address;
+  outcome?: number;
+  price?: bigint;
+  priceTs?: number;
+  position?: Address;
+};
+
+export type SignedPriceRecord = {
+  kind: Kind;
+  market?: Address;
+  sourceId?: string;
+  outcome?: number;
+  price?: string;
+  priceTs?: number;
+  sourceBook?: {
+    bestBid: number | null;
+    bestAsk: number | null;
+    bidDepthUsd: number;
+    markAtSubmit: string | null;
+    rawMarkAtSubmit?: string | null;
+  };
+  owner: Address;
+  position?: Address;
+  signature: string;
+  at: number;
+};
+
+const PENDING_TTL_MS = 90_000;
+
+export class CoSigner {
+  private readonly pending = new Map<string, Pending>();
+  private readonly perOwner = new Map<string, number[]>();
+  readonly signedLog: SignedPriceRecord[] = [];
+  private readonly logFile: string;
+
+  constructor(
+    private readonly rpc: SolanaRpc,
+    private readonly env: Env,
+    private readonly getProtocol: () => Protocol,
+    private readonly priceSigner: KeyPairSigner,
+    private readonly sponsor: KeyPairSigner,
+    private readonly tracker: MarketTracker,
+    private readonly log: Logger,
+    dataDir: string,
+  ) {
+    mkdirSync(dataDir, { recursive: true });
+    this.logFile = path.join(dataDir, `signed-prices-${env.cluster}.jsonl`);
+    if (existsSync(this.logFile)) {
+      const lines = readFileSync(this.logFile, "utf8").trim().split("\n").filter(Boolean).slice(-500);
+      for (const line of lines.reverse()) {
+        try {
+          this.signedLog.push(JSON.parse(line) as SignedPriceRecord);
+        } catch {
+        }
+      }
+    }
+    setInterval(() => {
+      const now = Date.now();
+      for (const [id, p] of this.pending) if (now - p.createdAt > PENDING_TTL_MS) this.pending.delete(id);
+    }, 10_000).unref();
+  }
+
+  private get protocol(): Protocol {
+    return this.getProtocol();
+  }
+
+  private rateLimit(owner: Address) {
+    const now = Date.now();
+    const recent = (this.perOwner.get(owner) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= 30) throw new HttpError(429, "Too many requests for this wallet, slow down");
+    recent.push(now);
+    this.perOwner.set(owner, recent);
+  }
+
+  private async build(
+    kind: Kind,
+    owner: Address,
+    instructions: Instruction[],
+    extra: Partial<Pending>,
+  ): Promise<{ txId: string; transaction: string; expiresAt: number }> {
+    this.rateLimit(owner);
+    const { value: bh } = await this.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(this.sponsor.address, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash(bh, m),
+      (m) => appendTransactionMessageInstructions(instructions, m),
+    );
+    const tx = compileTransaction(message);
+    const id = randomUUID();
+    this.pending.set(id, {
+      id,
+      kind,
+      owner,
+      digest: await messageDigest(tx),
+      createdAt: Date.now(),
+      lastValidBlockHeight: bh.lastValidBlockHeight,
+      quoted: kind === "open" || kind === "close",
+      ...extra,
+    });
+    const ttl = kind === "open" || kind === "close" ? this.env.quoteTtlSecs * 1000 : PENDING_TTL_MS;
+    return { txId: id, transaction: encodeTransaction(tx), expiresAt: Date.now() + ttl };
+  }
+
+  private noop = (a: Address) => createNoopSigner(a);
+
+  private liveMark(market: Address, outcome: number, action: "open" | "close" | "trade") {
+    const view = this.tracker.get(market);
+    if (!view) throw new HttpError(404, "Unknown market");
+    const phase = marketPhase(view.onchain, Date.now() / 1000);
+    if (action === "open" && phase === MarketStatus.ReduceOnly)
+      throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");
+    if (action === "open" ? phase !== MarketStatus.Active : !isTradingPhase(phase))
+      throw new HttpError(409, "Market is not open");
+    const fresh = priceFreshness(view.marks?.priceTs, this.env.quoteTtlSecs);
+    if (!view.marks || fresh.stale) {
+      const source = SOURCE_NAMES[view.onchain.source] ?? "the source";
+      throw new HttpError(503, stalePriceMessage(source, fresh.ageSecs, action), { stale: true, priceAgeSecs: fresh.ageSecs });
+    }
+    const m = outcome === 0 ? view.marks.yes : view.marks.no;
+    return { view, mark: m, priceTs: view.marks.priceTs };
+  }
+
+  async buildOpen(input: {
+    owner: Address;
+    market: Address;
+    outcome: number;
+    marginIn: bigint;
+    leverageBps: number;
+  }) {
+    const { owner, market, outcome, marginIn, leverageBps } = input;
+    if (outcome !== 0 && outcome !== 1) throw new HttpError(400, "outcome must be 0 (YES) or 1 (NO)");
+    const cfg = this.protocol.configData;
+    if (leverageBps < 10_000 || leverageBps > cfg.maxLeverageBps)
+      throw new HttpError(400, `Leverage must be between 1x and ${cfg.maxLeverageBps / 10_000}x`);
+    if (marginIn < cfg.minMargin) throw new HttpError(400, `Minimum margin is ${Number(cfg.minMargin) / 1e6} USDC`);
+
+    const { view, mark, priceTs } = this.liveMark(market, outcome, "open");
+    const nowSecs = Math.floor(Date.now() / 1000);
+    if (BigInt(nowSecs) >= view.onchain.reduceOnlyTs)
+      throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");
+    const price = mark.openable ? executionPrice("open", mark) : null;
+    if (price === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+
+    const o = vaultMath.openAmounts(marginIn, BigInt(leverageBps), price, BigInt(cfg.openFeeBps));
+    const maint = BigInt(cfg.maintMarginBps);
+    const floor = vaultMath.liqFloorOf(cfg, price);
+    if (vaultMath.positionLiquidatable(o.margin, o.openFee, 0n, o.shares, price, price, 0n, maint, floor)) {
+      const steps: bigint[] = [];
+      for (let b = 10_000; b <= cfg.maxLeverageBps; b += 5_000) steps.push(BigInt(b));
+      const best = vaultMath.maxOpenLeverageBps(steps, marginIn, price, BigInt(cfg.openFeeBps), maint, floor);
+      const at = `${(Number(price) / 1e4).toFixed(1)}c`;
+      throw new HttpError(
+        409,
+        `At ${at}, ${leverageBps / 10_000}x would be liquidated as soon as it opens.` +
+          (best ? ` Use ${Number(best) / 10_000}x or less.` : ""),
+      );
+    }
+    const pool = (await fetchPool(this.rpc, this.protocol.pool)).data;
+    const free = pool.lpAssets - pool.reserved;
+    if (o.maxPayout > free) throw new HttpError(409, "Pool cannot cover this position's max payout");
+    const cap = (pool.lpAssets * BigInt(cfg.marketCapBps)) / 10_000n;
+    const onchainMarket = await fetchMaybeMarket(this.rpc, market);
+    const reserved = onchainMarket.exists ? onchainMarket.data.reserved : 0n;
+    if (reserved + o.maxPayout > cap)
+      throw new HttpError(409, `Market exposure cap reached (max ${(Number(cap - reserved) / 1e6).toFixed(2)} USDC payout left)`);
+    const at = { closeTs: onchainMarket.exists ? onchainMarket.data.closeTs : view.onchain.closeTs, reserved };
+    const need = entryRequirement(cfg, at, pool.lpAssets, nowSecs, marginIn, BigInt(leverageBps), price);
+    if (!need.ok) {
+      const steps: bigint[] = [];
+      for (let b = 10_000; b <= cfg.maxLeverageBps; b += 5_000) steps.push(BigInt(b));
+      const best = maxEntryLeverageBps(steps, cfg, at, pool.lpAssets, nowSecs, marginIn, price);
+      const why = entryMarginReason(need, cfg, at.closeTs, nowSecs);
+      throw new HttpError(
+        409,
+        `${leverageBps / 10_000}x needs ${Number(need.totalBps) / 100}% margin here now${why ? `, because ${why}` : ""}.` +
+          (best ? ` Use ${Number(best) / 10_000}x or less.` : ""),
+        { maxLeverageBps: best === null ? null : Number(best), entryMarginBps: Number(need.totalBps) },
+      );
+    }
+
+    const nonce = newPositionNonce();
+    const expiry = BigInt(nowSecs + this.env.quoteTtlSecs);
+    const { instruction, position } = await openPositionIx(this.protocol, {
+      payer: this.noop(this.sponsor.address),
+      owner: this.noop(owner),
+      market,
+      nonce,
+      outcome,
+      marginIn,
+      leverageBps,
+      price,
+      priceTs: BigInt(priceTs),
+      maxNotional: o.notional,
+      expiry,
+    });
+    const quote = await signQuote(this.priceSigner, {
+      program: this.protocol.programAddress,
+      action: QUOTE_OPEN,
+      owner,
+      market,
+      position,
+      outcome,
+      price,
+      maxSize: o.notional,
+      priceTs: BigInt(priceTs),
+      expiry,
+    });
+    const built = await this.build("open", owner, [quote, instruction], { market, outcome, price, priceTs, position });
+    return {
+      ...built,
+      price,
+      priceTs,
+      position,
+      preview: {
+        notional: o.notional,
+        openFee: o.openFee,
+        margin: o.margin,
+        shares: o.shares,
+        maxPayout: o.maxPayout,
+        liquidationPrice: vaultMath.fullyPaid(o.margin, o.openFee, 0n, o.shares, price)
+          ? 0n
+          : vaultMath.liquidationPrice(o.margin, o.shares, price, maint, 0n, floor),
+        holdingFeePerDay: (o.notional * BigInt(cfg.holdingFeeBpsPerDay)) / 10_000n,
+        closeTs: view.onchain.closeTs,
+      },
+    };
+  }
+
+  async buildClose(input: { owner: Address; position: Address }) {
+    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+      throw new HttpError(404, "Position not found (already closed?)");
+    });
+    if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
+    const { mark, priceTs } = this.liveMark(pos.data.market, pos.data.outcome, "close");
+    const price = mark.tradable ? executionPrice("close", mark) : null;
+    if (price === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const cfg = this.protocol.configData;
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const fee = vaultMath.holdingFee(pos.data.notional, BigInt(cfg.holdingFeeBpsPerDay), pos.data.lastFeeTs, now);
+    const c = vaultMath.closeAmounts(
+      pos.data.margin, pos.data.shares, pos.data.entryPrice, price, fee,
+      BigInt(cfg.profitFeeBps), BigInt(cfg.protocolShareBps),
+    );
+    const expiry = now + BigInt(this.env.quoteTtlSecs);
+    const instruction = await closePositionIx(this.protocol, {
+      owner: this.noop(input.owner),
+      position: { address: input.position, data: pos.data },
+      price,
+      priceTs: BigInt(priceTs),
+      maxShares: pos.data.shares,
+      expiry,
+    });
+    const quote = await signQuote(this.priceSigner, {
+      program: this.protocol.programAddress,
+      action: QUOTE_CLOSE,
+      owner: input.owner,
+      market: pos.data.market,
+      position: input.position,
+      outcome: pos.data.outcome,
+      price,
+      maxSize: pos.data.shares,
+      priceTs: BigInt(priceTs),
+      expiry,
+    });
+    const built = await this.build("close", input.owner, [quote, instruction], {
+      market: pos.data.market,
+      outcome: pos.data.outcome,
+      price,
+      priceTs,
+      position: input.position,
+    });
+    return {
+      ...built,
+      price,
+      priceTs,
+      preview: { pnl: c.pnl, profitFee: c.profitFee, holdingFee: c.holdingFee, toTrader: c.toTrader },
+    };
+  }
+
+  async buildAddMargin(input: { owner: Address; position: Address; amount: bigint }) {
+    if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
+    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+      throw new HttpError(404, "Position not found");
+    });
+    if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
+    const instruction = await addMarginIx(this.protocol, {
+      owner: this.noop(input.owner),
+      position: { address: input.position, data: pos.data },
+      amount: input.amount,
+    });
+    return this.build("add_margin", input.owner, [instruction], { position: input.position });
+  }
+
+  async buildFaucet(input: { owner: Address; amount: bigint }) {
+    const limit = this.protocol.configData.faucetDailyLimit;
+    if (input.amount <= 0n || input.amount > limit)
+      throw new HttpError(400, `Amount must be between 0 and ${Number(limit) / 1e6} USDC`);
+    const instruction = await faucetIx(this.protocol, {
+      payer: this.noop(this.sponsor.address),
+      user: this.noop(input.owner),
+      amount: input.amount,
+    });
+    return this.build("faucet", input.owner, [instruction], {});
+  }
+
+  async buildLpDeposit(input: { owner: Address; amount: bigint }) {
+    if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
+    const instruction = await lpDepositIx(this.protocol, {
+      payer: this.noop(this.sponsor.address),
+      owner: this.noop(input.owner),
+      amount: input.amount,
+    });
+    return this.build("lp_deposit", input.owner, [instruction], {});
+  }
+
+  async buildLpWithdraw(input: { owner: Address; shares: bigint }) {
+    if (input.shares <= 0n) throw new HttpError(400, "Shares must be positive");
+    const instruction = await lpWithdrawIx(this.protocol, { owner: this.noop(input.owner), shares: input.shares });
+    return this.build("lp_withdraw", input.owner, [instruction], {});
+  }
+
+  async submit(input: { txId: string; transaction: string }): Promise<{ signature: string }> {
+    const p = this.pending.get(input.txId);
+    if (!p) throw new HttpError(410, "Unknown or expired transaction; request a new quote");
+    let tx;
+    try {
+      tx = decodeTransaction(input.transaction);
+    } catch {
+      throw new HttpError(400, "Malformed transaction");
+    }
+    if ((await messageDigest(tx)) !== p.digest)
+      throw new HttpError(400, "Transaction differs from the one we built (did the wallet modify it?)");
+
+    const ownerSig = tx.signatures[p.owner];
+    if (!ownerSig) throw new HttpError(400, "Missing the owner's signature");
+    const ok = await verifySignature(
+      await getPublicKeyFromAddress(p.owner),
+      ownerSig as SignatureBytes,
+      tx.messageBytes,
+    );
+    if (!ok) throw new HttpError(400, "Owner signature is invalid");
+
+    if (p.quoted && p.market !== undefined && p.outcome !== undefined && p.price !== undefined) {
+      const age = Math.floor(Date.now() / 1000) - (p.priceTs ?? 0);
+      if (age > this.env.quoteTtlSecs) {
+        this.pending.delete(p.id);
+        throw new HttpError(409, `Quote expired (${age}s old); request a new one`);
+      }
+      const { mark } = this.liveMark(p.market, p.outcome, p.kind === "open" ? "open" : p.kind === "close" ? "close" : "trade");
+      const current = (p.kind === "open" ? mark.openable : mark.tradable)
+        ? executionPrice(p.kind === "open" ? "open" : "close", mark)
+        : null;
+      if (current === null) {
+        this.pending.delete(p.id);
+        throw new HttpError(409, `Market no longer tradable: ${mark.reason ?? ""}`);
+      }
+      const tolerance = (() => {
+        const rel = (p.price * BigInt(this.env.slippageBps)) / 10_000n;
+        const floor = PRICE_SCALE / 200n;
+        return rel > floor ? rel : floor;
+      })();
+      const diff = current > p.price ? current - p.price : p.price - current;
+      if (diff > tolerance) {
+        this.pending.delete(p.id);
+        throw new HttpError(409, `Price moved from ${Number(p.price) / 1e6} to ${Number(current) / 1e6}; request a new quote`, {
+          quoted: p.price.toString(),
+          current: current.toString(),
+        });
+      }
+    }
+
+    const signed = await partiallySignTransaction([this.sponsor.keyPair], tx);
+    this.pending.delete(p.id);
+
+    let signature: string;
+    try {
+      signature = await sendAndConfirm(this.rpc, signed, { lastValidBlockHeight: p.lastValidBlockHeight });
+    } catch (e) {
+      const err = toTransactionError(e);
+      this.log.warn("submit failed", { kind: p.kind, owner: p.owner, err: err.message, code: err.programErrorCode });
+      throw new HttpError(422, err.message, { code: err.programErrorCode, logs: err.logs?.slice(-12) });
+    }
+
+    const view = p.market ? this.tracker.get(p.market) : undefined;
+    const side = view?.marks ? (p.outcome === 0 ? view.marks.yes : view.marks.no) : undefined;
+    const record: SignedPriceRecord = {
+      kind: p.kind,
+      market: p.market,
+      sourceId: view?.onchain.sourceId,
+      outcome: p.outcome,
+      price: p.price?.toString(),
+      priceTs: p.priceTs,
+      sourceBook: side
+        ? {
+            bestBid: side.bestBid,
+            bestAsk: side.bestAsk,
+            bidDepthUsd: Math.round(side.bidDepthUsd),
+            markAtSubmit: side.mark?.toString() ?? null,
+            rawMarkAtSubmit: side.rawMark?.toString() ?? null,
+          }
+        : undefined,
+      owner: p.owner,
+      position: p.position,
+      signature,
+      at: Date.now(),
+    };
+    this.signedLog.unshift(record);
+    if (this.signedLog.length > 500) this.signedLog.length = 500;
+    try {
+      appendFileSync(this.logFile, `${JSON.stringify(record)}\n`);
+    } catch (e) {
+      this.log.warn("could not persist signed price", { err: e as Error });
+    }
+    this.log.info("submitted", { kind: p.kind, owner: p.owner, signature, price: p.price, market: p.market });
+    return { signature };
+  }
+}

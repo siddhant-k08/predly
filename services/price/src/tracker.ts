@@ -1,0 +1,160 @@
+import { EventEmitter } from "node:events";
+import type { Address } from "@solana/kit";
+import {
+  computeMarks,
+  every,
+  MarkGuard,
+  type Env,
+  type Logger,
+  type OutcomeMark,
+  type SourceAdapter,
+  type SourceMarketInfo,
+} from "@solpred/common";
+import { fetchAllMarkets, MarketStatus, PRICE_SCALE, type Market, type SolanaRpc } from "@solpred/sdk";
+import type { PriceHistory } from "./history";
+
+export type MarkSnapshot = {
+  yes: OutcomeMark;
+  no: OutcomeMark;
+  priceTs: number;
+  fetchedAt: number;
+};
+
+export type MarketView = {
+  address: Address;
+  onchain: Market;
+  info?: SourceMarketInfo;
+  infoAt?: number;
+  marks?: MarkSnapshot;
+  guards?: { yes: MarkGuard; no: MarkGuard };
+  error?: string;
+};
+
+async function mapLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<void>) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const item = items[i++]!;
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+export class MarketTracker extends EventEmitter {
+  readonly markets = new Map<string, MarketView>();
+  private stops: (() => void)[] = [];
+
+  constructor(
+    private readonly rpc: SolanaRpc,
+    private readonly env: Env,
+    private readonly sources: Map<number, SourceAdapter>,
+    private readonly history: PriceHistory,
+    private readonly log: Logger,
+  ) {
+    super();
+  }
+
+  async start() {
+    await this.refreshMarkets();
+    await this.pollPrices();
+    this.stops.push(every(15_000, () => this.refreshMarkets(), this.log, "refreshMarkets"));
+    this.stops.push(every(this.env.pollIntervalMs, () => this.pollPrices(), this.log, "pollPrices"));
+  }
+
+  stop() {
+    this.stops.forEach((s) => s());
+  }
+
+  sourceNames(): string[] {
+    return [...this.sources.values()].map((s) => s.name);
+  }
+
+  get(address: string): MarketView | undefined {
+    return this.markets.get(address);
+  }
+
+  list(): MarketView[] {
+    return [...this.markets.values()].sort((a, b) => Number(a.onchain.closeTs - b.onchain.closeTs));
+  }
+
+  async refreshMarkets(): Promise<void> {
+    const accounts = await fetchAllMarkets(this.rpc, this.env.programId);
+    const seen = new Set<string>();
+    for (const acc of accounts) {
+      const adapter = this.sources.get(acc.data.source);
+      if (!adapter) continue;
+      seen.add(acc.address);
+      const prev = this.markets.get(acc.address);
+      const view: MarketView = prev ?? { address: acc.address, onchain: acc.data };
+      view.onchain = acc.data;
+      if (!prev && adapter.fetchHistory) void this.backfillHistory(view, adapter);
+      const stale = !view.info || Date.now() - (view.infoAt ?? 0) > 60_000;
+      if (stale) {
+        try {
+          view.info = await adapter.fetchMarket(acc.data.sourceId);
+          view.infoAt = Date.now();
+        } catch (e) {
+          view.error = `metadata: ${(e as Error).message}`;
+        }
+      }
+      this.markets.set(acc.address, view);
+    }
+    for (const key of [...this.markets.keys()]) if (!seen.has(key)) this.markets.delete(key);
+  }
+
+  private async backfillHistory(view: MarketView, adapter: SourceAdapter): Promise<void> {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const points = await adapter.fetchHistory!(view.onchain.sourceId, now - 12 * 3600, now);
+      const n = this.history.backfill(view.address, points);
+      if (n) this.log.info("backfilled price history from source", { market: view.address, sourceId: view.onchain.sourceId, points: n });
+    } catch (e) {
+      this.log.warn("history backfill failed", { sourceId: view.onchain.sourceId, err: e as Error });
+    }
+  }
+
+  private guardConfig() {
+    return {
+      samples: this.env.markSmoothingSamples,
+      maxMove: BigInt(Math.round(this.env.maxMarkMove * Number(PRICE_SCALE))),
+      resetAfterSecs: this.env.quoteTtlSecs,
+    };
+  }
+
+  async pollPrices(): Promise<void> {
+    const cfg = {
+      notionalUsd: this.env.markNotionalUsd,
+      maxSpread: this.env.maxSpread,
+      minOpenPrice: this.env.minOpenPrice,
+      maxOpenPrice: this.env.maxOpenPrice,
+      maxMarkDiscount: this.env.maxMarkDiscount,
+    };
+    const open = this.list().filter((v) => v.onchain.status === MarketStatus.Active);
+    await mapLimit(open, 4, async (view) => {
+      const adapter = this.sources.get(view.onchain.source);
+      if (!adapter) {
+        view.error = `no adapter for source ${view.onchain.source}`;
+        return;
+      }
+      try {
+        const books = await adapter.fetchBooks(view.onchain.sourceId);
+        const [yes, no] = computeMarks(books.yes, books.no, cfg);
+        const guards = (view.guards ??= { yes: new MarkGuard(this.guardConfig()), no: new MarkGuard(this.guardConfig()) });
+        yes.mark = guards.yes.update(yes.rawMark, books.fetchedAt);
+        no.mark = guards.no.update(no.rawMark, books.fetchedAt);
+        view.marks = { yes, no, priceTs: Math.floor(books.fetchedAt / 1000), fetchedAt: books.fetchedAt };
+        if (view.error) this.log.info("source answering again", { market: view.address, sourceId: view.onchain.sourceId });
+        view.error = undefined;
+        this.history.record(view.address, books.fetchedAt, yes.mark, no.mark);
+        this.emit("tick", view);
+      } catch (e) {
+        if (!view.error) {
+          this.log.warn("source not answering", { market: view.address, sourceId: view.onchain.sourceId, err: (e as Error).message });
+        }
+        view.error = `books: ${(e as Error).message}`;
+        this.log.debug("book fetch failed", { market: view.address, sourceId: view.onchain.sourceId, err: e as Error });
+      }
+    });
+  }
+}

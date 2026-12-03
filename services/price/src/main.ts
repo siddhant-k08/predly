@@ -1,0 +1,69 @@
+import path from "node:path";
+import {
+  createLogger,
+  createSourceRegistry,
+  getEnv,
+  loadKeypairSigner,
+  REPO_ROOT,
+} from "@solpred/common";
+import { createRpc, loadProtocol } from "@solpred/sdk";
+import { CoSigner } from "./cosign";
+import { PriceHistory } from "./history";
+import { createServer } from "./server";
+import { MarketTracker } from "./tracker";
+
+const log = createLogger("price");
+
+async function main() {
+  const env = getEnv();
+  const rpc = createRpc(env.rpcUrl);
+  const priceSigner = await loadKeypairSigner(env.priceSignerKeypair);
+  const sponsor = await loadKeypairSigner(env.sponsorKeypair);
+  let protocol = await loadProtocol(rpc, env.programId);
+  if (protocol.configData.priceSigner !== priceSigner.address) {
+    throw new Error(`PRICE_SIGNER_KEYPAIR is ${priceSigner.address} but the program's price signer is ${protocol.configData.priceSigner}`);
+  }
+  if (sponsor.address === protocol.operator) {
+    throw new Error("SPONSOR_KEYPAIR is the operator's key: give the sponsor a key of its own (P1-07)");
+  }
+  setInterval(() => {
+    loadProtocol(rpc, env.programId)
+      .then((p) => (protocol = p))
+      .catch((e) => log.warn("config refresh failed", { err: e as Error }));
+  }, 60_000).unref();
+  const getProtocol = () => protocol;
+
+  const history = new PriceHistory(path.join(REPO_ROOT, "data/price-history"));
+  const tracker = new MarketTracker(rpc, env, createSourceRegistry(env), history, log);
+  await tracker.start();
+
+  const cosigner = new CoSigner(rpc, env, getProtocol, priceSigner, sponsor, tracker, log, path.join(REPO_ROOT, "data"));
+  const app = await createServer({
+    env,
+    log,
+    getProtocol,
+    tracker,
+    history,
+    cosigner,
+    operator: protocol.operator,
+    sponsor: sponsor.address,
+    priceSigner: priceSigner.address,
+  });
+  await app.listen({ port: env.pricePort, host: "0.0.0.0" });
+  log.info("price service listening", {
+    port: env.pricePort,
+    cluster: env.cluster,
+    rpc: env.rpcUrl,
+    program: protocol.programAddress,
+    sources: tracker.sourceNames(),
+    operator: protocol.operator,
+    sponsor: sponsor.address,
+    priceSigner: priceSigner.address,
+    markets: tracker.markets.size,
+  });
+}
+
+main().catch((e) => {
+  log.error("fatal", { err: e as Error });
+  process.exit(1);
+});

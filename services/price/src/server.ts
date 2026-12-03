@@ -1,0 +1,239 @@
+import cors from "@fastify/cors";
+import { address, isAddress, type Address } from "@solana/kit";
+import { executionPrice, type Env, type Logger, type OutcomeMark } from "@solpred/common";
+import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, type Protocol } from "@solpred/sdk";
+import Fastify, { type FastifyReply } from "fastify";
+import { CoSigner, HttpError } from "./cosign";
+import type { PriceHistory } from "./history";
+import type { MarketTracker, MarketView } from "./tracker";
+
+function bigintJson(_k: string, v: unknown) {
+  return typeof v === "bigint" ? v.toString() : v;
+}
+
+function addr(v: unknown, name: string): Address {
+  if (typeof v !== "string" || !isAddress(v)) throw new HttpError(400, `${name} must be a base58 address`);
+  return address(v);
+}
+
+function big(v: unknown, name: string): bigint {
+  if (typeof v !== "string" && typeof v !== "number") throw new HttpError(400, `${name} is required`);
+  try {
+    const b = BigInt(v);
+    if (b < 0n) throw new Error();
+    return b;
+  } catch {
+    throw new HttpError(400, `${name} must be a non-negative integer (base units)`);
+  }
+}
+
+function int(v: unknown, name: string): number {
+  const n = Number(v);
+  if (!Number.isInteger(n)) throw new HttpError(400, `${name} must be an integer`);
+  return n;
+}
+
+function markJson(m: OutcomeMark | undefined, staleReason?: string) {
+  if (!m) return null;
+  return {
+    mark: m.mark,
+    rawMark: m.rawMark,
+    openPrice: executionPrice("open", m),
+    closePrice: executionPrice("close", m),
+    bestBid: m.bestBid,
+    bestAsk: m.bestAsk,
+    spread: m.spread,
+    bidDepthUsd: Math.round(m.bidDepthUsd),
+    tradable: m.tradable && !staleReason,
+    openable: m.openable && !staleReason,
+    reason: staleReason ?? m.reason ?? null,
+  };
+}
+
+export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000) {
+  const o = v.onchain;
+  const fresh = priceFreshness(v.marks?.priceTs, maxAgeSecs, nowSecs);
+  const stale = o.status === MarketStatus.Active && fresh.stale;
+  const source = SOURCE_NAMES[o.source] ?? "the source";
+  const staleReason = stale ? `no price update from ${source} for ${fresh.ageSecs ?? "?"}s` : undefined;
+  return {
+    address: v.address,
+    source: o.source,
+    sourceId: o.sourceId,
+    status: phaseName(marketPhase(o, nowSecs)),
+    winningOutcome: o.winningOutcome,
+    closeTs: o.closeTs,
+    reduceOnlyTs: o.reduceOnlyTs,
+    settleDeadline: o.settleDeadline,
+    createdTs: o.createdTs,
+    resolvedTs: o.resolvedTs,
+    reserved: o.reserved,
+    openInterest: o.openInterest,
+    openPositions: o.openPositions,
+    title: v.info?.title ?? o.sourceId,
+    yesLabel: v.info?.yesLabel ?? "Yes",
+    noLabel: v.info?.noLabel ?? "No",
+    sourceStatus: v.info?.status ?? null,
+    url: v.info?.url ?? null,
+    apiUrl: v.info?.apiUrl ?? null,
+    group: v.info?.group ?? null,
+    priceTs: v.marks?.priceTs ?? null,
+    priceAgeSecs: fresh.ageSecs,
+    stale,
+    yes: markJson(v.marks?.yes, staleReason),
+    no: markJson(v.marks?.no, staleReason),
+    error: v.error ?? null,
+  };
+}
+
+export async function createServer(deps: {
+  env: Env;
+  log: Logger;
+  getProtocol: () => Protocol;
+  tracker: MarketTracker;
+  history: PriceHistory;
+  cosigner: CoSigner;
+  operator: Address;
+  sponsor: Address;
+  priceSigner: Address;
+}) {
+  const { env, tracker, history, cosigner } = deps;
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
+  await app.register(cors, { origin: true });
+  app.setReplySerializer((payload) => JSON.stringify(payload, bigintJson));
+  app.setErrorHandler((err: Error & { statusCode?: number; details?: unknown }, _req, reply: FastifyReply) => {
+    const status = err instanceof HttpError ? err.statusCode : (err.statusCode ?? 500);
+    if (status >= 500) deps.log.error("request failed", { err });
+    void reply.status(status).send({ error: err.message, ...(err instanceof HttpError ? err.details : {}) });
+  });
+
+  app.get("/health", async () => ({
+    ok: true,
+    cluster: env.cluster,
+    programId: deps.getProtocol().programAddress,
+    operator: deps.operator,
+    sponsor: deps.sponsor,
+    priceSigner: deps.priceSigner,
+    markets: tracker.markets.size,
+    time: Math.floor(Date.now() / 1000),
+  }));
+
+  app.get("/config", async () => {
+    const protocol = deps.getProtocol();
+    return {
+    cluster: env.cluster,
+    rpcUrl: env.rpcUrl,
+    programId: protocol.programAddress,
+    usdcMint: protocol.usdcMint,
+    lpMint: protocol.lpMint,
+    pool: protocol.pool,
+    vault: protocol.vault,
+    operator: deps.operator,
+    sponsor: deps.sponsor,
+    priceSigner: deps.priceSigner,
+    markNotionalUsd: env.markNotionalUsd,
+    maxSpread: env.maxSpread,
+    quoteTtlSecs: env.quoteTtlSecs,
+    slippageBps: env.slippageBps,
+    sources: tracker.sourceNames(),
+    params: protocol.configData,
+  };
+  });
+
+  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs)));
+
+  app.get<{ Params: { address: string } }>("/markets/:address", async (req) => {
+    const v = tracker.get(addr(req.params.address, "address"));
+    if (!v) throw new HttpError(404, "Unknown market");
+    return marketJson(v, env.quoteTtlSecs);
+  });
+
+  app.get("/marks", async () => {
+    const out: Record<string, unknown> = {};
+    for (const v of tracker.list()) {
+      if (!v.marks) continue;
+      out[v.address] = {
+        status: phaseName(marketPhase(v.onchain, Date.now() / 1000)),
+        priceTs: v.marks.priceTs,
+        stale: v.onchain.status === MarketStatus.Active && priceFreshness(v.marks.priceTs, env.quoteTtlSecs).stale,
+        yes: { mark: v.marks.yes.mark, index: v.marks.yes.rawMark, tradable: v.marks.yes.tradable },
+        no: { mark: v.marks.no.mark, index: v.marks.no.rawMark, tradable: v.marks.no.tradable },
+        source: { status: v.info?.status ?? null, result: v.info?.result ?? null },
+      };
+    }
+    return out;
+  });
+
+  app.get<{ Querystring: { market?: string; outcome?: string } }>("/quote", async (req) => {
+    const market = addr(req.query.market, "market");
+    const outcome = int(req.query.outcome ?? 0, "outcome");
+    const v = tracker.get(market);
+    if (!v) throw new HttpError(404, "Unknown market");
+    const m = outcome === 0 ? v.marks?.yes : v.marks?.no;
+    return { market, outcome, priceTs: v.marks?.priceTs ?? null, ...markJson(m) };
+  });
+
+  app.get<{ Querystring: { market?: string; since?: string } }>("/history", async (req) => {
+    const market = addr(req.query.market, "market");
+    const since = req.query.since ? Number(req.query.since) : Date.now() - 24 * 3600 * 1000;
+    return history.get(market, since);
+  });
+
+  app.get<{ Querystring: { market?: string } }>("/signed-prices", async (req) =>
+    req.query.market ? cosigner.signedLog.filter((r) => r.market === req.query.market) : cosigner.signedLog,
+  );
+
+  app.get("/stream", (req, reply) => {
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+      "access-control-allow-origin": "*",
+    });
+    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs), bigintJson)}\n\n`);
+    tracker.on("tick", send);
+    const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
+    req.raw.on("close", () => {
+      tracker.off("tick", send);
+      clearInterval(ping);
+    });
+  });
+
+  type Body = Record<string, unknown>;
+  app.post<{ Body: Body }>("/tx/open", async (req) =>
+    cosigner.buildOpen({
+      owner: addr(req.body?.owner, "owner"),
+      market: addr(req.body?.market, "market"),
+      outcome: int(req.body?.outcome, "outcome"),
+      marginIn: big(req.body?.marginIn, "marginIn"),
+      leverageBps: int(req.body?.leverageBps, "leverageBps"),
+    }),
+  );
+  app.post<{ Body: Body }>("/tx/close", async (req) =>
+    cosigner.buildClose({ owner: addr(req.body?.owner, "owner"), position: addr(req.body?.position, "position") }),
+  );
+  app.post<{ Body: Body }>("/tx/add-margin", async (req) =>
+    cosigner.buildAddMargin({
+      owner: addr(req.body?.owner, "owner"),
+      position: addr(req.body?.position, "position"),
+      amount: big(req.body?.amount, "amount"),
+    }),
+  );
+  app.post<{ Body: Body }>("/tx/faucet", async (req) =>
+    cosigner.buildFaucet({ owner: addr(req.body?.owner, "owner"), amount: big(req.body?.amount, "amount") }),
+  );
+  app.post<{ Body: Body }>("/tx/lp-deposit", async (req) =>
+    cosigner.buildLpDeposit({ owner: addr(req.body?.owner, "owner"), amount: big(req.body?.amount, "amount") }),
+  );
+  app.post<{ Body: Body }>("/tx/lp-withdraw", async (req) =>
+    cosigner.buildLpWithdraw({ owner: addr(req.body?.owner, "owner"), shares: big(req.body?.shares, "shares") }),
+  );
+  app.post<{ Body: Body }>("/tx/submit", async (req) => {
+    const txId = req.body?.txId;
+    const transaction = req.body?.transaction;
+    if (typeof txId !== "string" || typeof transaction !== "string") throw new HttpError(400, "txId and transaction are required");
+    return cosigner.submit({ txId, transaction });
+  });
+
+  return app;
+}
