@@ -153,7 +153,11 @@ async function main() {
       const ixs = await Promise.all(
         chunk.map((p) => settlePositionIx(protocol, { settler: operator, position: { address: p.address as Address, data: p.data } })),
       );
-      await send(ixs, "settled", { market: m.address, sourceId: m.data.sourceId, count: chunk.length });
+      const fields = { market: m.address, sourceId: m.data.sourceId };
+      if ((await send(ixs, "settled", { ...fields, count: chunk.length })) || chunk.length === 1) continue;
+      for (let j = 0; j < chunk.length; j++) {
+        await send([ixs[j]!], "settled", { ...fields, count: 1, position: chunk[j]!.address });
+      }
     }
   }
 
