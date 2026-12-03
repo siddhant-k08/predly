@@ -1,6 +1,9 @@
 import { generateKeyPairSigner, partiallySignTransaction, type Address, type KeyPairSigner, type Signature } from "@solana/kit";
-import { computeMarks, fetchJson, getEnv, KalshiAdapter, sleep } from "@solpred/common";
+import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
+import { computeMarks, fetchJson, getEnv, KalshiAdapter, loadKeypairSigner, sleep } from "@solpred/common";
 import {
+  adminMintIx,
+  buildPartiallySigned,
   createRpc,
   decodeTransaction,
   encodeTransaction,
@@ -13,8 +16,10 @@ import {
   MarketStatus,
   maxLeverageBpsAt,
   parseVaultEvents,
+  sendAndConfirm,
   SOURCE_KALSHI,
   vaultMath,
+  type Protocol,
 } from "@solpred/sdk";
 import { flag } from "./lib";
 
@@ -60,6 +65,16 @@ const liveBookRefusal = (e: unknown): e is ApiError =>
   e instanceof ApiError &&
   ((e.status === 409 && /^(Price moved|Quote expired|Not tradable|Market no longer tradable)/.test(String(e.body.error))) ||
     (e.status === 503 && e.body.stale === true));
+
+let admin: KeyPairSigner | undefined;
+
+async function fundFromAdmin(protocol: Protocol, w: KeyPairSigner, amount: bigint): Promise<void> {
+  admin ??= await loadKeypairSigner(env.adminKeypair);
+  const create = await getCreateAssociatedTokenIdempotentInstructionAsync({ payer: admin, owner: w.address, mint: protocol.usdcMint });
+  const mint = await adminMintIx(protocol, { admin, destination: await findAta(w.address, protocol.usdcMint), amount });
+  const { transaction, lastValidBlockHeight } = await buildPartiallySigned(rpc, admin, [create, mint]);
+  await sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
+}
 
 async function act(w: KeyPairSigner, path: string, body: Record<string, unknown>): Promise<Record<string, any>> {
   const deadline = Date.now() + 120_000;
@@ -126,7 +141,10 @@ async function main() {
 
   console.log("\n3. Burner wallets (0 SOL) claim test USDC and open at the live mark");
   const [alice, bob] = await Promise.all([generateKeyPairSigner(), generateKeyPairSigner()]);
-  for (const w of [alice, bob]) await act(w, "/tx/faucet", { amount: "300000000" });
+  if (flag("admin-funding")) await fundFromAdmin(protocol, alice, 300_000_000n);
+  else await act(alice, "/tx/faucet", { amount: "300000000" });
+  await fundFromAdmin(protocol, bob, 300_000_000n);
+  console.log(`  alice funded by ${flag("admin-funding") ? "the admin mint" : "the public faucet"}, bob by the admin mint (the faucet allows 3 claims an hour per network)`);
   check((await bal(alice)) === 300_000_000n && (await bal(bob)) === 300_000_000n, "both wallets hold 300 test USDC; neither has SOL");
   const a = await act(alice, "/tx/open", { market: m.address, outcome: 0, marginIn: "100000000", leverageBps: 20_000 });
   const b = await act(bob, "/tx/open", { market: m.address, outcome: 1, marginIn: "100000000", leverageBps: 20_000 });
@@ -170,7 +188,7 @@ async function main() {
 
   console.log("\n6. More positions on the same live market");
   const [carol, dave, erin, frank] = await Promise.all([1, 2, 3, 4].map(() => generateKeyPairSigner()));
-  for (const w of [carol!, dave!, erin!, frank!]) await act(w, "/tx/faucet", { amount: "100000000" });
+  for (const w of [carol!, dave!, erin!, frank!]) await fundFromAdmin(protocol, w, 100_000_000n);
   const maxBps = Math.floor(maxLeverageBpsAt(cfg, m.closeTs, Date.now() / 1000) / 5_000) * 5_000;
   if (maxBps < cfg.maxLeverageBps) {
     const refused = await post("/tx/open", { owner: carol!.address, market: m.address, outcome: 0, marginIn: "50000000", leverageBps: cfg.maxLeverageBps })
