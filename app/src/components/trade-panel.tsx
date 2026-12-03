@@ -2,31 +2,27 @@
 
 import { BPS, entryMarginReason, entryRequirement, maxEntryLeverageBps, PRICE_SCALE, USD, vaultMath } from "@solpred/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Clock, Flame } from "lucide-react";
+import { ChevronDown, Flame } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { runServerTx } from "@/lib/api";
-import { cents, countdown, dateTime, parseUsd, pct, usd } from "@/lib/format";
+import { cents, cn, countdown, dateTime, parseUsd, pct, usd } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
+import { liquidationRule } from "@/lib/liquidation";
 import type { MarketDto, OpenQuote } from "@/lib/types";
 import { useToast } from "./toast";
-import { Button, Input, Label, Segmented } from "./ui";
+import { Button, focusRing, Input, Label, Segmented } from "./ui";
 import { useWallet } from "./wallet";
-import { liquidationRule } from "@/lib/liquidation";
 
 const LEVERAGE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4];
 const DEFAULT_LEVERAGE = 2;
 
 function Row({ label, value, tone }: { label: string; value: string; tone?: "yes" | "no" | "warning" }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-1 text-sm">
+    <div className="flex items-baseline justify-between gap-4 py-1.5">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd
-        className={
-          tone === "yes" ? "font-mono tabular-nums text-yes" : tone === "no" ? "font-mono tabular-nums text-no" : tone === "warning" ? "font-mono tabular-nums text-warning" : "font-mono tabular-nums"
-        }
-      >
+      <dd className={cn("text-right font-mono tabular-nums", tone === "yes" && "text-yes", tone === "no" && "text-no", tone === "warning" && "text-warning")}>
         {value}
       </dd>
     </div>
@@ -45,7 +41,7 @@ export function TradePanel({ market }: { market: MarketDto }) {
 
   const [outcome, setOutcome] = useState<0 | 1>(0);
   const [amount, setAmount] = useState("100");
-  const [levIdx, setLevIdx] = useState(LEVERAGE_STEPS.indexOf(DEFAULT_LEVERAGE));
+  const [levPick, setLevPick] = useState(DEFAULT_LEVERAGE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,8 +87,14 @@ export function TradePanel({ market }: { market: MarketDto }) {
   const priceCap = floorMaxBps !== null && Number(floorMaxBps) < marketMaxBps;
   const maxLev = (priceCap ? Number(floorMaxBps) : marketMaxBps) / 10_000;
   const steps = LEVERAGE_STEPS.filter((s) => s <= maxLev);
-  const leverage = steps[Math.min(levIdx, steps.length - 1)] ?? 1;
+  const leverage = [...steps].reverse().find((s) => s <= levPick) ?? steps[0] ?? 1;
   const pastClose = Number(market.reduceOnlyTs) <= now;
+  const capNote =
+    priceCap && price !== null
+      ? `Max ${maxLev}x at ${cents(price)}: more would put the liquidation line at the price itself.`
+      : marginCap
+        ? `Max ${maxLev}x here now${marginCapReason ? `: ${marginCapReason}` : ""}.`
+        : null;
 
   const preview = useMemo(() => {
     if (!params || price === null || marginIn === null || marginIn === 0n) return null;
@@ -160,6 +162,7 @@ export function TradePanel({ market }: { market: MarketDto }) {
   }
 
   const sideName = outcome === 0 ? "YES" : "NO";
+  const rule = params ? liquidationRule(params) : null;
   return (
     <form
       className="space-y-5 p-4"
@@ -170,28 +173,28 @@ export function TradePanel({ market }: { market: MarketDto }) {
       aria-describedby={`${id}-rules`}
     >
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Outcome</legend>
+        <legend className="eyebrow mb-2">Outcome</legend>
         <Segmented
           label="Outcome"
           value={outcome}
           onChange={(v) => setOutcome(v)}
           options={[
-            { value: 0 as const, tone: "yes", label: <><span>YES</span><span className="font-mono text-xs tabular-nums">{cents(market.yes?.mark)}</span></> },
-            { value: 1 as const, tone: "no", label: <><span>NO</span><span className="font-mono text-xs tabular-nums">{cents(market.no?.mark)}</span></> },
+            { value: 0 as const, tone: "yes", label: <><span>YES</span><span className="font-mono tabular-nums">{cents(market.yes?.mark)}</span></> },
+            { value: 1 as const, tone: "no", label: <><span>NO</span><span className="font-mono tabular-nums">{cents(market.no?.mark)}</span></> },
           ]}
         />
-        <p className="text-xs text-muted-foreground">
-          {outcome === 0 ? `YES pays $1 per share if ${market.yesLabel}.` : `NO pays $1 per share if not ${market.yesLabel}.`}
+        <p className="text-xs text-subtle">
+          {outcome === 0 ? `Pays $1 a share if ${market.yesLabel}.` : `Pays $1 a share if not ${market.yesLabel}.`}
         </p>
       </fieldset>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <div className="flex items-baseline justify-between">
-          <Label htmlFor={`${id}-margin`}>Margin (USDC)</Label>
+          <Label htmlFor={`${id}-margin`}>Margin, USDC</Label>
           {wallet && (
             <button
               type="button"
-              className="rounded px-1 text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn("rounded-sm font-mono text-xs tabular-nums text-muted-foreground transition-colors duration-150 ease-out-quart hover:text-foreground", focusRing)}
               onClick={() => balance !== undefined && setAmount((Number(balance) / 1e6).toString())}
             >
               Balance {balance === undefined ? "…" : usd(balance)}
@@ -211,84 +214,90 @@ export function TradePanel({ market }: { market: MarketDto }) {
         />
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-baseline justify-between">
-          <Label htmlFor={`${id}-lev`}>Leverage</Label>
-          <span className="font-mono text-sm tabular-nums">{leverage}x</span>
+      <div className="space-y-2">
+        <p id={`${id}-lev`} className="eyebrow">
+          Leverage
+        </p>
+        <div role="radiogroup" aria-labelledby={`${id}-lev`} className="grid grid-cols-7 gap-1">
+          {LEVERAGE_STEPS.map((s) => {
+            const allowed = s <= maxLev;
+            const active = s === leverage;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!allowed}
+                onClick={() => setLevPick(s)}
+                className={cn(
+                  "h-10 rounded-sm border font-mono text-xs tabular-nums transition-colors duration-150 ease-out-quart",
+                  focusRing,
+                  active && "border-foreground bg-foreground font-semibold text-background",
+                  !active && allowed && "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
+                  !allowed && "cursor-not-allowed border-border/60 text-subtle/50",
+                )}
+              >
+                {s}x
+              </button>
+            );
+          })}
         </div>
-        <input
-          id={`${id}-lev`}
-          type="range"
-          min={0}
-          max={steps.length - 1}
-          step={1}
-          value={Math.min(levIdx, steps.length - 1)}
-          onChange={(e) => setLevIdx(Number(e.target.value))}
-          aria-valuetext={`${leverage}x`}
-          className="h-10 w-full cursor-pointer accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <div className="flex justify-between text-xs text-muted-foreground" aria-hidden>
-          {steps.map((s) => (
-            <span key={s}>{s}x</span>
-          ))}
-        </div>
-        {priceCap && price !== null && (
-          <p className="text-xs text-muted-foreground">
-            Up to {maxLev}x at {cents(price)}: more leverage would put the liquidation line at the price itself, so the
-            position would be liquidated as soon as it opened.
-          </p>
-        )}
-        {marginCap && !priceCap && (
-          <p className="text-xs text-muted-foreground">
-            Up to {maxLev}x here now{marginCapReason ? `, because ${marginCapReason}` : ""}. The margin needed rises as the close
-            nears, when prices jump, and as a market fills ({protocolMaxBps / 10_000}x otherwise).
-          </p>
-        )}
+        {capNote && <p className="text-xs text-subtle">{capNote}</p>}
       </div>
 
-      <dl className="divide-y divide-border rounded-md border border-border px-3 py-1">
+      <dl className="divide-y divide-border border-y border-border text-sm">
         <Row label="Entry price" value={cents(price)} />
         <Row label="Position size" value={preview ? `${usd(preview.notional)} · ${(Number(preview.shares) / 1e6).toFixed(1)} sh` : "—"} />
         <Row label="Open fee" value={preview ? usd(preview.openFee) : "—"} />
         <Row
-          label="Entry margin needed"
+          label="Entry margin"
           value={preview ? `${pct(Number(preview.entryMarginBps) / 10_000)} of size` : "—"}
           tone={preview && params && Number(preview.entryMarginBps) > params.entryMarginBps ? "warning" : undefined}
         />
         <Row
-          label="Liquidation price"
+          label="Liquidation"
           value={
-            !preview ? "—" : preview.liq === 0n ? "None: paid in full" : `${cents(preview.liq)} (${price ? pct((Number(price) - Number(preview.liq)) / Number(price)) : "—"} away)`
+            !preview ? "—" : preview.liq === 0n ? "None, paid in full" : `${cents(preview.liq)} · ${price ? pct((Number(price) - Number(preview.liq)) / Number(price)) : "—"} away`
           }
           tone="warning"
         />
-        <Row label={`If ${sideName} wins`} value={preview ? `${usd(preview.winPayout)} (+${usd(preview.winProfit)})` : "—"} tone={outcome === 0 ? "yes" : "no"} />
-        <Row label="Holding fee" value={preview ? `${usd(preview.holdPerDay)} / day` : "—"} />
+        <Row label={`If ${sideName} wins`} value={preview ? `${usd(preview.winPayout)} · +${usd(preview.winProfit)}` : "—"} tone={outcome === 0 ? "yes" : "no"} />
+        <Row label="Holding fee" value={preview ? `${usd(preview.holdPerDay)} a day` : "—"} />
       </dl>
 
-      <div id={`${id}-rules`} className="flex gap-2 rounded-md bg-warning-soft p-3 text-xs">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-        <div className="space-y-1">
-          <p>
-            <strong className="font-medium">
-              {params && liquidationRule(params).keepsPct > 0 ? "Liquidation keeps part of what is left." : "Liquidation takes all remaining margin."}
-            </strong>{" "}
-            If {sideName} falls to {preview ? cents(preview.liq) : "the liquidation price"},{" "}
-            {params ? liquidationRule(params).text : "the position is liquidated."}
-          </p>
-          <p>
-            New positions close {dateTime(market.reduceOnlyTs)} ({countdown(market.reduceOnlyTs, now)}). Then the market is
-            reduce-only: a leveraged position is cut to 1x at the mark, so it can lose at most its margin, and every position
-            settles at $1 or $0 when the market resolves.
-          </p>
-        </div>
+      <div id={`${id}-rules`} className="space-y-1.5 border-l-2 border-warning/70 pl-3 text-xs">
+        <p>
+          <span className="font-medium">{rule && rule.keepsPct > 0 ? "Liquidation keeps part of what is left." : "Liquidation takes all remaining margin."}</span>{" "}
+          <span className="text-muted-foreground">New positions close in {countdown(market.reduceOnlyTs, now)}.</span>
+        </p>
+        <details className="group">
+          <summary
+            className={cn(
+              "inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-muted-foreground transition-colors duration-150 ease-out-quart hover:text-foreground [&::-webkit-details-marker]:hidden",
+              focusRing,
+            )}
+          >
+            How liquidation and the close work
+            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 ease-out-quart group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="mt-2 space-y-2 text-muted-foreground">
+            <p>
+              If {sideName} falls to {preview && preview.liq > 0n ? cents(preview.liq) : "the liquidation price"},{" "}
+              {rule ? rule.text : "the position is liquidated."}
+            </p>
+            <p>
+              New positions close {dateTime(market.reduceOnlyTs)}. Then the market is reduce-only: a leveraged position is cut to 1x at
+              the mark, so it can lose at most its margin, and every position settles at $1 or $0 when the market resolves.
+            </p>
+          </div>
+        </details>
       </div>
 
       {staleMessage && (
-        <div role="status" className="flex gap-2 rounded-md bg-warning-soft p-3 text-sm">
-          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-          <p>{staleMessage}</p>
-        </div>
+        <p role="status" className="border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm">
+          {staleMessage}
+        </p>
       )}
 
       {wallet ? (
@@ -298,7 +307,7 @@ export function TradePanel({ market }: { market: MarketDto }) {
           </Button>
           {problem === "Not enough test USDC." && (
             <p className="text-xs text-muted-foreground">
-              <Link href="/faucet" className="text-primary underline-offset-2 hover:underline">Get test USDC</Link> first.
+              <Link href="/faucet" className={cn("link rounded-sm", focusRing)}>Get test USDC</Link> first.
             </p>
           )}
           {problem && problem !== "Not enough test USDC." && problem !== staleMessage && (
