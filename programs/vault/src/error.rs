@@ -110,4 +110,10 @@ pub enum VaultError {
     ConfigUpToDate,
     #[msg("New positions open only between the configured lowest and highest prices")]
     OpenPriceOutOfRange,
+    #[msg("The borrow curve must rise (lowest <= kink <= highest), stay within 10000 bps a day and kink below 100% utilization")]
+    InvalidBorrowCurve,
+    #[msg("The borrow fee starts now or later, never in the past, and its start cannot move once set")]
+    BorrowStartInvalid,
+    #[msg("The account already has the current layout")]
+    AccountUpToDate,
 }

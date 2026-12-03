@@ -8,6 +8,10 @@ import {
   getClosePositionInstructionAsync,
   getReducePositionInstructionAsync,
   getResizeConfigInstructionAsync,
+  getResizePoolInstructionAsync,
+  getSetBorrowCurveInstructionAsync,
+  getUpgradePositionInstruction,
+  type BorrowCurveArgs,
   getCollectProtocolFeesInstructionAsync,
   getCreateMarketInstructionAsync,
   getFaucetInstructionAsync,
@@ -310,6 +314,18 @@ export async function reducePositionIx(
 
 export async function resizeConfigIx(p: Protocol, a: { admin: TransactionSigner }): Promise<Instruction> {
   return getResizeConfigInstructionAsync({ admin: a.admin, config: p.config }, cfg(p));
+}
+
+export async function resizePoolIx(p: Protocol, a: { admin: TransactionSigner }): Promise<Instruction> {
+  return getResizePoolInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool }, cfg(p));
+}
+
+export function upgradePositionIx(p: Protocol, a: { payer: TransactionSigner; position: Address }): Instruction {
+  return getUpgradePositionInstruction({ payer: a.payer, position: a.position }, cfg(p));
+}
+
+export async function setBorrowCurveIx(p: Protocol, a: { admin: TransactionSigner; curve: BorrowCurveArgs }): Promise<Instruction> {
+  return getSetBorrowCurveInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool, curve: a.curve }, cfg(p));
 }
 
 export function legacyLpInstruction(ix: Instruction): Instruction {

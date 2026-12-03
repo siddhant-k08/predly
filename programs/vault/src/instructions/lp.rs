@@ -10,7 +10,7 @@ use crate::{
     error::VaultError,
     events::{LpDeposited, LpWithdrawn},
     math::{lp_price_band, lp_shares_at_price, lp_usdc_at_price},
-    ops::{pay_from_vault, pay_into_vault},
+    ops::{accrue_borrow, pay_from_vault, pay_into_vault},
     quote::{verify_quote, PriceQuote},
     state::*,
 };
@@ -109,6 +109,7 @@ pub struct LpDeposit<'info> {
 
 pub fn handle_lp_deposit(ctx: Context<LpDeposit>, amount: u64, min_shares: u64, quote: LpQuote) -> Result<()> {
     require!(amount > 0, VaultError::InvalidAmount);
+    accrue_borrow(&mut ctx.accounts.pool, Clock::get()?.unix_timestamp)?;
     require!(quote.action == QUOTE_LP_DEPOSIT && quote.size == amount, VaultError::QuoteMismatch);
     let share_price = lp_share_price(
         &ctx.accounts.instructions,
@@ -207,6 +208,7 @@ pub struct LpWithdraw<'info> {
 
 pub fn handle_lp_withdraw(ctx: Context<LpWithdraw>, shares: u64, min_usdc: u64, quote: LpQuote) -> Result<()> {
     require!(shares > 0, VaultError::InvalidAmount);
+    accrue_borrow(&mut ctx.accounts.pool, Clock::get()?.unix_timestamp)?;
     require!(quote.action == QUOTE_LP_WITHDRAW && quote.size == shares, VaultError::QuoteMismatch);
     let share_price = lp_share_price(
         &ctx.accounts.instructions,

@@ -55,6 +55,9 @@ mod reduce;
 #[path = "suite/upgrade.rs"]
 mod upgrade;
 
+#[path = "suite/borrow_fee.rs"]
+mod borrow_fee;
+
 #[path = "suite/fuzz.rs"]
 mod fuzz;
 

@@ -8,7 +8,7 @@ import {
   decodeTransaction,
   encodeTransaction,
   fetchMarket,
-  fetchMaybePosition,
+  loadMaybePosition,
   fetchTokenBalance,
   findAta,
   loadPool,
@@ -148,8 +148,8 @@ async function main() {
   check((await bal(alice)) === 300_000_000n && (await bal(bob)) === 300_000_000n, "both wallets hold 300 test USDC; neither has SOL");
   const a = await act(alice, "/tx/open", { market: m.address, outcome: 0, marginIn: "100000000", leverageBps: 20_000 });
   const b = await act(bob, "/tx/open", { market: m.address, outcome: 1, marginIn: "100000000", leverageBps: 20_000 });
-  const posA = await fetchMaybePosition(rpc, a.position as Address);
-  const posB = await fetchMaybePosition(rpc, b.position as Address);
+  const posA = await loadMaybePosition(rpc, a.position as Address);
+  const posB = await loadMaybePosition(rpc, b.position as Address);
   check(posA.exists && posA.data.entryPrice === BigInt(a.price), `alice 2x YES opened at the live mark ${cents(BigInt(a.price))}`);
   check(posB.exists && posB.data.entryPrice === BigInt(b.price), `bob 2x NO opened at the live mark ${cents(BigInt(b.price))}`);
   const expected = vaultMath.openAmounts(100_000_000n, 20_000n, BigInt(a.price), BigInt(cfg.openFeeBps));
@@ -166,7 +166,7 @@ async function main() {
   console.log(`  exit ${cents(d.exitPrice)} (entry ${cents(d.entryPrice)}), pnl ${usd(BigInt(d.pnl))}, holding fee ${usd(d.holdingFee)}, received ${usd(received)}`);
   const recomputed = vaultMath.closeAmounts(d.margin, d.shares, d.entryPrice, d.exitPrice, d.holdingFee, BigInt(cfg.profitFeeBps), BigInt(cfg.protocolShareBps));
   check(received === d.toTrader && recomputed.toTrader === d.toTrader, "payout = program math at the on-chain exit price, and the wallet received exactly that");
-  check(!(await fetchMaybePosition(rpc, a.position as Address)).exists, "position account closed, rent back to the sponsor");
+  check(!(await loadMaybePosition(rpc, a.position as Address)).exists, "position account closed, rent back to the sponsor");
 
   console.log("\n5. LP deposit and withdraw, indexer, invariant");
   await act(bob, "/tx/lp-deposit", { amount: "50000000" });
@@ -230,7 +230,7 @@ async function main() {
     ["erin  1x YES", e1, 0, 10_000], ["frank 1x NO ", f1, 1, 10_000],
   ] as const;
   for (let i = 0; i < 36; i++) {
-    const open = await Promise.all(all.map(([, r]) => fetchMaybePosition(rpc, r.position as Address)));
+    const open = await Promise.all(all.map(([, r]) => loadMaybePosition(rpc, r.position as Address)));
     if (open.every((p) => !p.exists)) break;
     await sleep(5_000);
   }
@@ -247,7 +247,7 @@ async function main() {
   console.log("\n8. How every position ended (indexer), checked against the real result");
   let settled = 0;
   for (const [name, r, outcome, leverageBps] of all) {
-    check(!(await fetchMaybePosition(rpc, r.position as Address)).exists, `${name} is closed on-chain`);
+    check(!(await loadMaybePosition(rpc, r.position as Address)).exists, `${name} is closed on-chain`);
     const evs = await fetchJson<{ name: string; data: Record<string, string | boolean> }[]>(
       `${env.indexerUrl}/api/events?position=${r.position}`, { retries: 2 },
     );

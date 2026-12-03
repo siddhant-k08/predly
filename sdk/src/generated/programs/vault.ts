@@ -70,10 +70,13 @@ import {
   getPushSnapshotInstructionAsync,
   getReducePositionInstructionAsync,
   getResizeConfigInstructionAsync,
+  getResizePoolInstructionAsync,
   getResolveMarketInstructionAsync,
+  getSetBorrowCurveInstructionAsync,
   getSetConfigInstructionAsync,
   getSetPausedInstructionAsync,
   getSettlePositionInstructionAsync,
+  getUpgradePositionInstruction,
   parseAddMarginInstruction,
   parseAdminMintInstruction,
   parseCloseMarketInstruction,
@@ -93,10 +96,13 @@ import {
   parsePushSnapshotInstruction,
   parseReducePositionInstruction,
   parseResizeConfigInstruction,
+  parseResizePoolInstruction,
   parseResolveMarketInstruction,
+  parseSetBorrowCurveInstruction,
   parseSetConfigInstruction,
   parseSetPausedInstruction,
   parseSettlePositionInstruction,
+  parseUpgradePositionInstruction,
   type AddMarginAsyncInput,
   type AdminMintAsyncInput,
   type CloseMarketAsyncInput,
@@ -131,18 +137,24 @@ import {
   type ParsedPushSnapshotInstruction,
   type ParsedReducePositionInstruction,
   type ParsedResizeConfigInstruction,
+  type ParsedResizePoolInstruction,
   type ParsedResolveMarketInstruction,
+  type ParsedSetBorrowCurveInstruction,
   type ParsedSetConfigInstruction,
   type ParsedSetPausedInstruction,
   type ParsedSettlePositionInstruction,
+  type ParsedUpgradePositionInstruction,
   type ProcessClosingAsyncInput,
   type PushSnapshotAsyncInput,
   type ReducePositionAsyncInput,
   type ResizeConfigAsyncInput,
+  type ResizePoolAsyncInput,
   type ResolveMarketAsyncInput,
+  type SetBorrowCurveAsyncInput,
   type SetConfigAsyncInput,
   type SetPausedAsyncInput,
   type SettlePositionAsyncInput,
+  type UpgradePositionInput,
 } from "../instructions";
 import {
   findClaimPda,
@@ -554,10 +566,13 @@ export enum VaultInstruction {
   PushSnapshot,
   ReducePosition,
   ResizeConfig,
+  ResizePool,
   ResolveMarket,
+  SetBorrowCurve,
   SetConfig,
   SetPaused,
   SettlePosition,
+  UpgradePosition,
 }
 
 export function identifyVaultInstruction(
@@ -777,12 +792,34 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([117, 208, 4, 157, 100, 64, 60, 19]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.ResizePool;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([155, 23, 80, 173, 46, 74, 23, 239]),
       ),
       0,
     )
   ) {
     return VaultInstruction.ResolveMarket;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([220, 83, 139, 48, 225, 106, 21, 82]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.SetBorrowCurve;
   }
   if (
     containsBytes(
@@ -816,6 +853,17 @@ export function identifyVaultInstruction(
     )
   ) {
     return VaultInstruction.SettlePosition;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([73, 151, 183, 207, 213, 60, 254, 188]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.UpgradePosition;
   }
   throw new SolanaError(
     SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION,
@@ -884,8 +932,14 @@ export type ParsedVaultInstruction<
       instructionType: VaultInstruction.ResizeConfig;
     } & ParsedResizeConfigInstruction<TProgram>)
   | ({
+      instructionType: VaultInstruction.ResizePool;
+    } & ParsedResizePoolInstruction<TProgram>)
+  | ({
       instructionType: VaultInstruction.ResolveMarket;
     } & ParsedResolveMarketInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.SetBorrowCurve;
+    } & ParsedSetBorrowCurveInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.SetConfig;
     } & ParsedSetConfigInstruction<TProgram>)
@@ -894,7 +948,10 @@ export type ParsedVaultInstruction<
     } & ParsedSetPausedInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.SettlePosition;
-    } & ParsedSettlePositionInstruction<TProgram>);
+    } & ParsedSettlePositionInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.UpgradePosition;
+    } & ParsedUpgradePositionInstruction<TProgram>);
 
 export function parseVaultInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
@@ -1034,11 +1091,25 @@ export function parseVaultInstruction<TProgram extends string>(
         ...parseResizeConfigInstruction(instruction),
       };
     }
+    case VaultInstruction.ResizePool: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.ResizePool,
+        ...parseResizePoolInstruction(instruction),
+      };
+    }
     case VaultInstruction.ResolveMarket: {
       assertIsInstructionWithAccounts(instruction);
       return {
         instructionType: VaultInstruction.ResolveMarket,
         ...parseResolveMarketInstruction(instruction),
+      };
+    }
+    case VaultInstruction.SetBorrowCurve: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.SetBorrowCurve,
+        ...parseSetBorrowCurveInstruction(instruction),
       };
     }
     case VaultInstruction.SetConfig: {
@@ -1060,6 +1131,13 @@ export function parseVaultInstruction<TProgram extends string>(
       return {
         instructionType: VaultInstruction.SettlePosition,
         ...parseSettlePositionInstruction(instruction),
+      };
+    }
+    case VaultInstruction.UpgradePosition: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.UpgradePosition,
+        ...parseUpgradePositionInstruction(instruction),
       };
     }
     default:
@@ -1190,10 +1268,20 @@ export type VaultPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getResizeConfigInstructionAsync> &
     SelfPlanAndSendFunctions;
+  resizePool: (
+    input: ResizePoolAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getResizePoolInstructionAsync> &
+    SelfPlanAndSendFunctions;
   resolveMarket: (
     input: ResolveMarketAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getResolveMarketInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setBorrowCurve: (
+    input: SetBorrowCurveAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetBorrowCurveInstructionAsync> &
     SelfPlanAndSendFunctions;
   setConfig: (
     input: SetConfigAsyncInput,
@@ -1209,6 +1297,11 @@ export type VaultPluginInstructions = {
     input: SettlePositionAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSettlePositionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  upgradePosition: (
+    input: MakeOptional<UpgradePositionInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUpgradePositionInstruction> &
     SelfPlanAndSendFunctions;
 };
 
@@ -1412,10 +1505,26 @@ export function vaultProgram(
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          resizePool: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getResizePoolInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           resolveMarket: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getResolveMarketInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setBorrowCurve: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetBorrowCurveInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
@@ -1443,6 +1552,17 @@ export function vaultProgram(
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
+            ),
+          upgradePosition: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUpgradePositionInstruction(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
             ),
         },
         pdas: {

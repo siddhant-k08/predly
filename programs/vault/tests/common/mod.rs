@@ -439,6 +439,38 @@ impl Env {
         )
     }
 
+    pub fn ix_resize_pool(&self, admin: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::ResizePool {}.data(),
+            vault::accounts::ResizePool { admin: *admin, config: self.config, pool: self.pool, system_program: anchor_lang::system_program::ID }
+                .to_account_metas(None),
+        )
+    }
+
+    pub fn ix_upgrade_position(&self, payer: &Pubkey, position: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::UpgradePosition {}.data(),
+            vault::accounts::UpgradePosition { payer: *payer, position: *position, system_program: anchor_lang::system_program::ID }
+                .to_account_metas(None),
+        )
+    }
+
+    pub fn ix_set_borrow_curve(&self, admin: &Pubkey, curve: vault::BorrowCurve) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::SetBorrowCurve { curve }.data(),
+            vault::accounts::SetBorrowCurve { admin: *admin, config: self.config, pool: self.pool }.to_account_metas(None),
+        )
+    }
+
+    pub fn set_borrow_curve(&mut self, curve: vault::BorrowCurve) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let ix = self.ix_set_borrow_curve(&admin.pubkey(), curve);
+        self.send(&[ix], &admin, &[])
+    }
+
     pub fn ix_set_paused(&self, authority: &Pubkey, paused: bool) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,

@@ -11,8 +11,12 @@ import {
   getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
+  getI64Decoder,
+  getI64Encoder,
   getStructDecoder,
   getStructEncoder,
+  getU128Decoder,
+  getU128Encoder,
   getU64Decoder,
   getU64Encoder,
   getU8Decoder,
@@ -34,6 +38,12 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
+import {
+  getBorrowCurveDecoder,
+  getBorrowCurveEncoder,
+  type BorrowCurve,
+  type BorrowCurveArgs,
+} from "../types";
 
 export const POOL_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   241, 154, 109, 4, 17, 177, 109, 188,
@@ -59,6 +69,9 @@ export type Pool = {
   vaultBump: number;
   lpMintBump: number;
   insuranceBump: number;
+  borrowIndex: bigint;
+  borrowIndexTs: bigint;
+  borrow: BorrowCurve;
 };
 
 export type PoolArgs = {
@@ -76,6 +89,9 @@ export type PoolArgs = {
   vaultBump: number;
   lpMintBump: number;
   insuranceBump: number;
+  borrowIndex: number | bigint;
+  borrowIndexTs: number | bigint;
+  borrow: BorrowCurveArgs;
 };
 
 export function getPoolEncoder(): FixedSizeEncoder<PoolArgs> {
@@ -96,6 +112,9 @@ export function getPoolEncoder(): FixedSizeEncoder<PoolArgs> {
       ["vaultBump", getU8Encoder()],
       ["lpMintBump", getU8Encoder()],
       ["insuranceBump", getU8Encoder()],
+      ["borrowIndex", getU128Encoder()],
+      ["borrowIndexTs", getI64Encoder()],
+      ["borrow", getBorrowCurveEncoder()],
     ]),
     (value) => ({ ...value, discriminator: POOL_DISCRIMINATOR }),
   );
@@ -118,6 +137,9 @@ export function getPoolDecoder(): FixedSizeDecoder<Pool> {
     ["vaultBump", getU8Decoder()],
     ["lpMintBump", getU8Decoder()],
     ["insuranceBump", getU8Decoder()],
+    ["borrowIndex", getU128Decoder()],
+    ["borrowIndexTs", getI64Decoder()],
+    ["borrow", getBorrowCurveDecoder()],
   ]);
 }
 
@@ -195,5 +217,5 @@ export async function fetchAllMaybePool(
 }
 
 export function getPoolSize(): number {
-  return 164;
+  return 204;
 }

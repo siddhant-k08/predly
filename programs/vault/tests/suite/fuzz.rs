@@ -95,6 +95,16 @@ impl Run {
         let traders = (0..6).map(|_| env.user(5_000 * USD)).collect();
         let lps = (0..2).map(|_| env.user(200_000 * USD)).collect();
         let mut run = Run { env, rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(1)), traders, lps, markets: Vec::new(), positions: Vec::new(), created: 0, seed, winners_paid: 0 };
+        if seed % 2 == 0 {
+            let curve = vault::BorrowCurve {
+                start_ts: run.env.now(),
+                min_bps_per_day: 5,
+                kink_utilization_bps: 1_000,
+                kink_bps_per_day: 50,
+                max_bps_per_day: 2_000,
+            };
+            run.env.set_borrow_curve(curve).unwrap();
+        }
         for _ in 0..3 {
             run.new_market();
         }
@@ -259,10 +269,12 @@ impl Run {
             let pos = self.env.position_state(&key);
             let owner = pos.owner;
             let had = self.env.usdc(&owner);
+            let mut pool = self.env.pool_state();
+            vault::ops::accrue_borrow(&mut pool, self.env.now()).unwrap();
             self.env.settle(&settler, &key).unwrap();
             let got = self.env.usdc(&owner) - had;
             if !void && pos.outcome == state.winning_outcome {
-                let fee = math::holding_fee(pos.notional, cfg.holding_fee_bps_per_day, pos.last_fee_ts, state.resolved_ts).unwrap();
+                let fee = vault::ops::time_fee(&cfg, &pool, &pos, pos.notional, pos.max_payout, state.resolved_ts).unwrap();
                 let c = math::close_amounts(pos.margin, pos.shares, pos.entry_price, PRICE_SCALE, fee, cfg.profit_fee_bps, cfg.protocol_share_bps).unwrap();
                 assert_eq!(got, c.to_trader, "seed {}: winner {key} paid in full", self.seed);
                 self.winners_paid += 1;

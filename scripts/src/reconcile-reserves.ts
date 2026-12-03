@@ -2,9 +2,9 @@ import { writeFileSync } from "node:fs";
 import { getEnv } from "@solpred/common";
 import {
   createRpc,
+  decodePoolData,
+  decodePositionData,
   getMarketDecoder,
-  getPoolDecoder,
-  getPositionDecoder,
   MARKET_DISCRIMINATOR,
   MarketStatus,
   POOL_DISCRIMINATOR,
@@ -131,8 +131,8 @@ async function main() {
   for (const a of res.value) {
     const data = new Uint8Array(Buffer.from(a.account.data[0], "base64"));
     if (sameBytes(data, MARKET_DISCRIMINATOR)) markets.push({ address: a.pubkey, data: getMarketDecoder().decode(data) });
-    else if (sameBytes(data, POSITION_DISCRIMINATOR)) positions.push({ address: a.pubkey, data: getPositionDecoder().decode(data) });
-    else if (sameBytes(data, POOL_DISCRIMINATOR)) pool = getPoolDecoder().decode(data);
+    else if (sameBytes(data, POSITION_DISCRIMINATOR)) positions.push({ address: a.pubkey, data: decodePositionData(data) });
+    else if (sameBytes(data, POOL_DISCRIMINATOR)) pool = decodePoolData(data);
   }
   const r = reconcile(markets, positions, pool, upgradeTs, blockTime);
   console.log(`snapshot: confirmed slot ${slot} (${new Date(blockTime * 1000).toISOString()}), ${res.value.length} program accounts`);

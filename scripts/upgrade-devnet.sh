@@ -25,7 +25,7 @@ CLUSTER=devnet RPC_URL="$URL" ADMIN_KEYPAIR="$KEYPAIR" pnpm --silent --filter @s
 
 cat <<MSG
 
-Upgraded. Every instruction failed between the upgrade and the config resize; both are done now.
+Upgraded. Instructions on accounts in the old layout failed until they were resized; the config, pool and positions are current now.
 Next: redeploy the backend (KEY_NAME=solpred LOW_BALANCE_SOL=0.6 pnpm deploy:aws from a clean export)
 so the price service sees the current config and turns on LP share-price quotes and partial closes.
 MSG

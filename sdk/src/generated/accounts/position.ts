@@ -15,6 +15,8 @@ import {
   getI64Encoder,
   getStructDecoder,
   getStructEncoder,
+  getU128Decoder,
+  getU128Encoder,
   getU32Decoder,
   getU32Encoder,
   getU64Decoder,
@@ -66,6 +68,7 @@ export type Position = {
   leverageBps: number;
   openedTs: bigint;
   lastFeeTs: bigint;
+  borrowIndex: bigint;
 };
 
 export type PositionArgs = {
@@ -86,6 +89,7 @@ export type PositionArgs = {
   leverageBps: number;
   openedTs: number | bigint;
   lastFeeTs: number | bigint;
+  borrowIndex: number | bigint;
 };
 
 export function getPositionEncoder(): FixedSizeEncoder<PositionArgs> {
@@ -109,6 +113,7 @@ export function getPositionEncoder(): FixedSizeEncoder<PositionArgs> {
       ["leverageBps", getU32Encoder()],
       ["openedTs", getI64Encoder()],
       ["lastFeeTs", getI64Encoder()],
+      ["borrowIndex", getU128Encoder()],
     ]),
     (value) => ({ ...value, discriminator: POSITION_DISCRIMINATOR }),
   );
@@ -134,6 +139,7 @@ export function getPositionDecoder(): FixedSizeDecoder<Position> {
     ["leverageBps", getU32Decoder()],
     ["openedTs", getI64Decoder()],
     ["lastFeeTs", getI64Decoder()],
+    ["borrowIndex", getU128Decoder()],
   ]);
 }
 
@@ -211,5 +217,5 @@ export async function fetchAllMaybePosition(
 }
 
 export function getPositionSize(): number {
-  return 198;
+  return 214;
 }

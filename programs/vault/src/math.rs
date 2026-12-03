@@ -1,7 +1,7 @@
 
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::VaultError, state::MarginStep};
+use crate::{constants::*, error::VaultError, state::{BorrowCurve, MarginStep}};
 
 fn to_u64(v: u128) -> Result<u64> {
     u64::try_from(v).map_err(|_| error!(VaultError::MathOverflow))
@@ -123,6 +123,55 @@ pub fn holding_fee(notional: u64, bps_per_day: u16, from_ts: i64, to_ts: i64) ->
         .and_then(|v| v.checked_mul(elapsed as u128))
         .ok_or(error!(VaultError::MathOverflow))?;
     to_u64(num / (BPS as u128 * SECONDS_PER_DAY as u128))
+}
+
+pub fn utilization_bps(reserved: u64, lp_assets: u64) -> u64 {
+    if lp_assets == 0 {
+        return if reserved > 0 { BPS } else { 0 };
+    }
+    ((reserved as u128 * BPS as u128) / lp_assets as u128).min(BPS as u128) as u64
+}
+
+pub fn valid_borrow_curve(c: &BorrowCurve) -> bool {
+    c.min_bps_per_day <= c.kink_bps_per_day
+        && c.kink_bps_per_day <= c.max_bps_per_day
+        && c.max_bps_per_day <= MAX_BORROW_BPS_PER_DAY
+        && (c.kink_utilization_bps as u64) < BPS
+}
+
+pub fn borrow_rate_bps_per_day(c: &BorrowCurve, utilization_bps: u64) -> u64 {
+    let u = utilization_bps.min(BPS);
+    let (low, mid, high) = (c.min_bps_per_day as u64, c.kink_bps_per_day as u64, c.max_bps_per_day as u64);
+    let kink = c.kink_utilization_bps as u64;
+    if kink == 0 {
+        return low + high.saturating_sub(low) * u / BPS;
+    }
+    if u <= kink {
+        low + mid.saturating_sub(low) * u / kink
+    } else {
+        mid + high.saturating_sub(mid) * (u - kink) / (BPS - kink)
+    }
+}
+
+pub fn borrow_index_after(index: u128, rate_bps_per_day: u64, elapsed_secs: i64) -> Result<u128> {
+    if elapsed_secs <= 0 || rate_bps_per_day == 0 {
+        return Ok(index);
+    }
+    let grown = (rate_bps_per_day as u128)
+        .checked_mul(elapsed_secs as u128)
+        .and_then(|v| v.checked_mul(BORROW_INDEX_SCALE))
+        .ok_or(error!(VaultError::MathOverflow))?
+        / (BPS as u128 * SECONDS_PER_DAY as u128);
+    index.checked_add(grown).ok_or(error!(VaultError::MathOverflow))
+}
+
+pub fn borrow_fee(base: u64, index_now: u128, index_entry: u128) -> Result<u64> {
+    let grown = index_now.saturating_sub(index_entry);
+    if grown == 0 || base == 0 {
+        return Ok(0);
+    }
+    let num = (base as u128).checked_mul(grown).ok_or(error!(VaultError::MathOverflow))?;
+    to_u64(num / BORROW_INDEX_SCALE)
 }
 
 pub fn position_value(shares: u64, mark: u64) -> Result<u64> {
@@ -602,6 +651,78 @@ pub fn lp_assets_for_shares(shares: u64, lp_assets: u64, lp_supply: u64) -> Resu
         .checked_add(VIRTUAL_LP_ASSETS)
         .ok_or(error!(VaultError::MathOverflow))?;
     mul_div_floor(shares, assets, supply)
+}
+
+#[cfg(test)]
+mod borrow_tests {
+    use super::*;
+
+    const CURVE: BorrowCurve = BorrowCurve { start_ts: 1, min_bps_per_day: 5, kink_utilization_bps: 6_000, kink_bps_per_day: 25, max_bps_per_day: 400 };
+
+    #[test]
+    fn utilization_is_reserved_over_assets_capped_at_one() {
+        assert_eq!(utilization_bps(0, 0), 0);
+        assert_eq!(utilization_bps(1, 0), BPS);
+        assert_eq!(utilization_bps(250, 1_000), 2_500);
+        assert_eq!(utilization_bps(2_000, 1_000), BPS);
+    }
+
+    #[test]
+    fn the_rate_rises_with_utilization_and_steepens_past_the_kink() {
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 0), 5);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 3_000), 15);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 6_000), 25);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 8_000), 25 + 375 * 2_000 / 4_000);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 10_000), 400);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, 20_000), 400);
+        let mut last = 0;
+        for u in (0..=10_000).step_by(250) {
+            let r = borrow_rate_bps_per_day(&CURVE, u);
+            assert!(r >= last, "rate falls at {u}");
+            last = r;
+        }
+        let below = borrow_rate_bps_per_day(&CURVE, 6_000) - borrow_rate_bps_per_day(&CURVE, 5_000);
+        let above = borrow_rate_bps_per_day(&CURVE, 7_000) - borrow_rate_bps_per_day(&CURVE, 6_000);
+        assert!(above > 10 * below);
+        let linear = BorrowCurve { kink_utilization_bps: 0, ..CURVE };
+        assert_eq!(borrow_rate_bps_per_day(&linear, 5_000), 5 + 395 / 2);
+    }
+
+    #[test]
+    fn the_index_charges_each_interval_at_its_own_rate() {
+        let day = SECONDS_PER_DAY;
+        let a = borrow_index_after(0, 25, day).unwrap();
+        assert_eq!(a, 25 * BORROW_INDEX_SCALE / BPS as u128);
+        let b = borrow_index_after(a, 400, day / 2).unwrap();
+        assert_eq!(borrow_fee(1_000_000_000, b, 0).unwrap(), 2_500_000 + 20_000_000);
+        assert_eq!(borrow_fee(1_000_000_000, b, a).unwrap(), 20_000_000);
+        assert_eq!(borrow_index_after(a, 0, day).unwrap(), a);
+        assert_eq!(borrow_index_after(a, 25, 0).unwrap(), a);
+        assert_eq!(borrow_fee(1_000_000_000, a, b).unwrap(), 0);
+    }
+
+    #[test]
+    fn golden_values_shared_with_the_sdk() {
+        let u = utilization_bps(5_378_123_456, 10_003_600_000);
+        assert_eq!(u, 5_376);
+        let r = borrow_rate_bps_per_day(&CURVE, u);
+        assert_eq!(r, 22);
+        let idx = borrow_index_after(0, r, 2 * SECONDS_PER_DAY + 1_234).unwrap();
+        assert_eq!(idx, 4_431_421_296);
+        assert_eq!(borrow_fee(5_378_123_456, idx, 0).unwrap(), 23_832_730);
+        assert_eq!(holding_fee(3_585_000_000, 5, 0, 3 * SECONDS_PER_DAY).unwrap(), 5_377_500);
+        assert_eq!(borrow_rate_bps_per_day(&CURVE, utilization_bps(6_706_000_000, 10_007_000_000)), 90);
+    }
+
+    #[test]
+    fn curve_validation() {
+        assert!(valid_borrow_curve(&CURVE));
+        assert!(valid_borrow_curve(&BorrowCurve::default()));
+        assert!(!valid_borrow_curve(&BorrowCurve { kink_bps_per_day: 4, ..CURVE }));
+        assert!(!valid_borrow_curve(&BorrowCurve { max_bps_per_day: 20, ..CURVE }));
+        assert!(!valid_borrow_curve(&BorrowCurve { max_bps_per_day: 10_001, ..CURVE }));
+        assert!(!valid_borrow_curve(&BorrowCurve { kink_utilization_bps: 10_000, ..CURVE }));
+    }
 }
 
 #[cfg(test)]

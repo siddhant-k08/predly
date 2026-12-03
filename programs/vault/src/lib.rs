@@ -161,6 +161,18 @@ pub mod vault {
         instructions::admin::handle_resize_config(ctx)
     }
 
+    pub fn resize_pool(ctx: Context<ResizePool>) -> Result<()> {
+        instructions::admin::handle_resize_pool(ctx)
+    }
+
+    pub fn upgrade_position(ctx: Context<UpgradePosition>) -> Result<()> {
+        instructions::admin::handle_upgrade_position(ctx)
+    }
+
+    pub fn set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve) -> Result<()> {
+        instructions::admin::handle_set_borrow_curve(ctx, curve)
+    }
+
     pub fn reduce_position(
         ctx: Context<ReducePosition>,
         close_shares: u64,

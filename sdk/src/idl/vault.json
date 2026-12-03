@@ -2672,6 +2672,69 @@
       "args": []
     },
     {
+      "name": "resize_pool",
+      "discriminator": [
+        117,
+        208,
+        4,
+        157,
+        100,
+        64,
+        60,
+        19
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "resolve_market",
       "discriminator": [
         155,
@@ -2765,6 +2828,73 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "set_borrow_curve",
+      "discriminator": [
+        220,
+        83,
+        139,
+        48,
+        225,
+        106,
+        21,
+        82
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "curve",
+          "type": {
+            "defined": {
+              "name": "BorrowCurve"
+            }
+          }
+        }
+      ]
     },
     {
       "name": "set_config",
@@ -3080,6 +3210,35 @@
         {
           "name": "associated_token_program",
           "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "upgrade_position",
+      "discriminator": [
+        73,
+        151,
+        183,
+        207,
+        213,
+        60,
+        254,
+        188
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "position",
+          "writable": true
         },
         {
           "name": "system_program",
@@ -3740,9 +3899,52 @@
       "code": 6053,
       "name": "OpenPriceOutOfRange",
       "msg": "New positions open only between the configured lowest and highest prices"
+    },
+    {
+      "code": 6054,
+      "name": "InvalidBorrowCurve",
+      "msg": "The borrow curve must rise (lowest <= kink <= highest), stay within 10000 bps a day and kink below 100% utilization"
+    },
+    {
+      "code": 6055,
+      "name": "BorrowStartInvalid",
+      "msg": "The borrow fee starts now or later, never in the past, and its start cannot move once set"
+    },
+    {
+      "code": 6056,
+      "name": "AccountUpToDate",
+      "msg": "The account already has the current layout"
     }
   ],
   "types": [
+    {
+      "name": "BorrowCurve",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "start_ts",
+            "type": "i64"
+          },
+          {
+            "name": "min_bps_per_day",
+            "type": "u16"
+          },
+          {
+            "name": "kink_utilization_bps",
+            "type": "u16"
+          },
+          {
+            "name": "kink_bps_per_day",
+            "type": "u16"
+          },
+          {
+            "name": "max_bps_per_day",
+            "type": "u16"
+          }
+        ]
+      }
+    },
     {
       "name": "ClosingProcessed",
       "type": {
@@ -4742,6 +4944,22 @@
           {
             "name": "insurance_bump",
             "type": "u8"
+          },
+          {
+            "name": "borrow_index",
+            "type": "u128"
+          },
+          {
+            "name": "borrow_index_ts",
+            "type": "i64"
+          },
+          {
+            "name": "borrow",
+            "type": {
+              "defined": {
+                "name": "BorrowCurve"
+              }
+            }
           }
         ]
       }
@@ -4818,6 +5036,10 @@
           {
             "name": "last_fee_ts",
             "type": "i64"
+          },
+          {
+            "name": "borrow_index",
+            "type": "u128"
           }
         ]
       }

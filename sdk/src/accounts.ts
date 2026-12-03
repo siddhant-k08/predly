@@ -5,6 +5,7 @@ import {
   getBase58Decoder,
   getBase64Encoder,
   type Account,
+  type MaybeAccount,
   type ReadonlyUint8Array,
   type Address,
   type GetAccountInfoApi,
@@ -17,10 +18,12 @@ import { getProtocolAddresses, type ProtocolAddresses } from "./addresses";
 import { POSITION_MARKET_OFFSET, POSITION_OWNER_OFFSET } from "./constants";
 import {
   decodeMarket,
-  decodePosition,
-  fetchPool,
   getConfigDecoder,
   getConfigSize,
+  getPoolDecoder,
+  getPoolSize,
+  getPositionDecoder,
+  getPositionSize,
   getMarketDiscriminatorBytes,
   getPositionDiscriminatorBytes,
   VAULT_PROGRAM_ADDRESS,
@@ -42,12 +45,41 @@ export type Protocol = ProtocolAddresses & {
   configLegacy: boolean;
 };
 
-export function decodeConfigData(data: ReadonlyUint8Array): Config {
-  const size = getConfigSize();
-  if (data.length >= size) return getConfigDecoder().decode(data);
+function padTo(data: ReadonlyUint8Array, size: number): ReadonlyUint8Array {
+  if (data.length >= size) return data;
   const padded = new Uint8Array(size);
   padded.set(data);
-  return getConfigDecoder().decode(padded);
+  return padded;
+}
+
+export function decodeConfigData(data: ReadonlyUint8Array): Config {
+  return getConfigDecoder().decode(padTo(data, getConfigSize()));
+}
+
+export function decodePoolData(data: ReadonlyUint8Array): Pool {
+  return getPoolDecoder().decode(padTo(data, getPoolSize()));
+}
+
+export function decodePositionData(data: ReadonlyUint8Array): Position {
+  return getPositionDecoder().decode(padTo(data, getPositionSize()));
+}
+
+export async function fetchPoolData(rpc: Rpc<GetAccountInfoApi>, address: Address): Promise<Pool> {
+  const account = await fetchEncodedAccount(rpc, address);
+  assertAccountExists(account);
+  return decodePoolData(account.data);
+}
+
+export async function loadMaybePosition(rpc: Rpc<GetAccountInfoApi>, address: Address): Promise<MaybeAccount<Position>> {
+  const account = await fetchEncodedAccount(rpc, address);
+  if (!account.exists) return account;
+  return { ...account, data: decodePositionData(account.data) };
+}
+
+export async function loadPosition(rpc: Rpc<GetAccountInfoApi>, address: Address): Promise<Account<Position>> {
+  const account = await loadMaybePosition(rpc, address);
+  assertAccountExists(account);
+  return account;
 }
 
 export async function loadProtocol(
@@ -80,7 +112,7 @@ export async function loadPool(
   programAddress: Address = VAULT_PROGRAM_ADDRESS,
 ): Promise<PoolSnapshot> {
   const addrs = await getProtocolAddresses(programAddress);
-  const pool = await fetchPool(rpc, addrs.pool);
+  const pool = { data: await fetchPoolData(rpc, addrs.pool) };
   const lpMint = await fetchMint(rpc, addrs.lpMint);
   const { value } = await rpc
     .getAccountInfo(addrs.vault, { encoding: "base64", commitment: "confirmed" })
@@ -154,9 +186,24 @@ export async function fetchPositions(
   if (opts.owner) filters.push({ offset: POSITION_OWNER_OFFSET, bytes: base58(enc.encode(opts.owner)) });
   if (opts.market) filters.push({ offset: POSITION_MARKET_OFFSET, bytes: base58(enc.encode(opts.market)) });
   const rows = await programAccounts(rpc, programAddress, filters);
-  return rows.map(
-    (r) => decodePosition(toEncodedAccount(r.pubkey, r.account) as never) as Account<Position>,
-  );
+  return rows.map((r) => {
+    const account = toEncodedAccount(r.pubkey, r.account) as unknown as Account<ReadonlyUint8Array>;
+    return { ...account, data: decodePositionData(account.data) };
+  });
+}
+
+export async function fetchOldLayoutPositions(
+  rpc: Rpc<GetProgramAccountsApi>,
+  programAddress: Address = VAULT_PROGRAM_ADDRESS,
+): Promise<Address[]> {
+  const rows = await programAccounts(rpc, programAddress, [{ offset: 0n, bytes: base58(getPositionDiscriminatorBytes()) }]);
+  return rows.filter((r) => Number(r.account.space) < getPositionSize()).map((r) => r.pubkey);
+}
+
+export async function poolLayoutCurrent(rpc: Rpc<GetAccountInfoApi>, pool: Address): Promise<boolean> {
+  const account = await fetchEncodedAccount(rpc, pool);
+  assertAccountExists(account);
+  return account.data.length >= getPoolSize();
 }
 
 export async function fetchTokenBalance(

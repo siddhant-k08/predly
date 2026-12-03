@@ -112,6 +112,15 @@ impl MarginStep {
     }
 }
 
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, InitSpace, Debug)]
+pub struct BorrowCurve {
+    pub start_ts: i64,
+    pub min_bps_per_day: u16,
+    pub kink_utilization_bps: u16,
+    pub kink_bps_per_day: u16,
+    pub max_bps_per_day: u16,
+}
+
 #[account]
 #[derive(InitSpace, Debug)]
 pub struct Pool {
@@ -129,6 +138,9 @@ pub struct Pool {
     pub vault_bump: u8,
     pub lp_mint_bump: u8,
     pub insurance_bump: u8,
+    pub borrow_index: u128,
+    pub borrow_index_ts: i64,
+    pub borrow: BorrowCurve,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
@@ -244,6 +256,7 @@ pub struct Position {
     pub leverage_bps: u32,
     pub opened_ts: i64,
     pub last_fee_ts: i64,
+    pub borrow_index: u128,
 }
 
 #[account]

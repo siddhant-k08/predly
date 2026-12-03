@@ -61,9 +61,14 @@ export const VAULT_ERROR__LP_PRICE_OUT_OF_BAND = 0x17a2;
 export const VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE = 0x17a3;
 export const VAULT_ERROR__CONFIG_UP_TO_DATE = 0x17a4;
 export const VAULT_ERROR__OPEN_PRICE_OUT_OF_RANGE = 0x17a5;
+export const VAULT_ERROR__INVALID_BORROW_CURVE = 0x17a6;
+export const VAULT_ERROR__BORROW_START_INVALID = 0x17a7;
+export const VAULT_ERROR__ACCOUNT_UP_TO_DATE = 0x17a8;
 
 export type VaultError =
+  | typeof VAULT_ERROR__ACCOUNT_UP_TO_DATE
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
+  | typeof VAULT_ERROR__BORROW_START_INVALID
   | typeof VAULT_ERROR__CLOSE_TIME_IN_PAST
   | typeof VAULT_ERROR__CLOSING_ALREADY_FROZEN
   | typeof VAULT_ERROR__CLOSING_NOT_FROZEN
@@ -74,6 +79,7 @@ export type VaultError =
   | typeof VAULT_ERROR__HOLD_TIME_NOT_MET
   | typeof VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY
   | typeof VAULT_ERROR__INVALID_AMOUNT
+  | typeof VAULT_ERROR__INVALID_BORROW_CURVE
   | typeof VAULT_ERROR__INVALID_CONFIG
   | typeof VAULT_ERROR__INVALID_MARKET_ID
   | typeof VAULT_ERROR__INVALID_MINT_DECIMALS
@@ -121,7 +127,9 @@ export type VaultError =
 let vaultErrorMessages: Record<VaultError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   vaultErrorMessages = {
+    [VAULT_ERROR__ACCOUNT_UP_TO_DATE]: `The account already has the current layout`,
     [VAULT_ERROR__ALREADY_DELEVERAGED]: `Position is already fully collateralised (1x)`,
+    [VAULT_ERROR__BORROW_START_INVALID]: `The borrow fee starts now or later, never in the past, and its start cannot move once set`,
     [VAULT_ERROR__CLOSE_TIME_IN_PAST]: `Market close time must be in the future`,
     [VAULT_ERROR__CLOSING_ALREADY_FROZEN]: `The closing snapshot is already frozen`,
     [VAULT_ERROR__CLOSING_NOT_FROZEN]: `No closing snapshot is frozen for this market`,
@@ -132,6 +140,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__HOLD_TIME_NOT_MET]: `This position must be held for the minimum time before it can be closed`,
     [VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY]: `Pool does not have enough free liquidity`,
     [VAULT_ERROR__INVALID_AMOUNT]: `Amount must be greater than zero`,
+    [VAULT_ERROR__INVALID_BORROW_CURVE]: `The borrow curve must rise (lowest <= kink <= highest), stay within 10000 bps a day and kink below 100% utilization`,
     [VAULT_ERROR__INVALID_CONFIG]: `Invalid configuration value`,
     [VAULT_ERROR__INVALID_MARKET_ID]: `Market id does not match sha256(source, source_id)`,
     [VAULT_ERROR__INVALID_MINT_DECIMALS]: `Mint has the wrong decimals`,

@@ -5,7 +5,7 @@ import {
   createRpc,
   decodeTransaction,
   encodeTransaction,
-  fetchMaybePosition,
+  loadMaybePosition,
   fetchTokenBalance,
   findAta,
   loadPool,
@@ -108,7 +108,7 @@ async function main() {
   const aliceBefore = await bal(alice);
   setManual(id, { price: 0.3 });
   const t0 = Date.now();
-  await waitFor("alice's position liquidated", async () => !(await fetchMaybePosition(rpc, a.position as Address)).exists, 45_000);
+  await waitFor("alice's position liquidated", async () => !(await loadMaybePosition(rpc, a.position as Address)).exists, 45_000);
   console.log(`  ✓ price change -> liquidation confirmed in ${((Date.now() - t0) / 1000).toFixed(1)}s; alice got ${usd((await bal(alice)) - aliceBefore)} USDC`);
 
   console.log("\n6. Source resolves NO: the relayer resolves and settles bob");
@@ -118,7 +118,7 @@ async function main() {
     const st = (await fetchMarket(rpc, market)).data.status;
     return st === MarketStatus.Settling || st === MarketStatus.Settled;
   }, 60_000);
-  await waitFor("bob's position settled", async () => !(await fetchMaybePosition(rpc, b.position as Address)).exists, 60_000);
+  await waitFor("bob's position settled", async () => !(await loadMaybePosition(rpc, b.position as Address)).exists, 60_000);
   await waitFor("market Settled once its last position is paid", async () => (await fetchMarket(rpc, market)).data.status === MarketStatus.Settled, 30_000);
   console.log(`  ✓ bob received ${usd((await bal(bob)) - bobBefore)} USDC`);
 

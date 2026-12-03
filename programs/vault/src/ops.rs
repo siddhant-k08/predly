@@ -7,7 +7,7 @@ use crate::{
     error::VaultError,
     events::InsuranceDrawn,
     math::{self, apply_delta, CloseAmounts},
-    state::{Market, Pool, Position},
+    state::{Config, Market, Pool, Position},
 };
 
 pub fn pay_from_vault<'info>(
@@ -59,6 +59,28 @@ pub fn pay_into_vault<'info>(
         amount,
         mint.decimals,
     )
+}
+
+pub fn accrue_borrow(pool: &mut Pool, now: i64) -> Result<()> {
+    let curve = pool.borrow;
+    if curve.start_ts == 0 {
+        return Ok(());
+    }
+    let from = pool.borrow_index_ts.max(curve.start_ts);
+    if now > from {
+        let rate = math::borrow_rate_bps_per_day(&curve, math::utilization_bps(pool.reserved, pool.lp_assets));
+        pool.borrow_index = math::borrow_index_after(pool.borrow_index, rate, now - from)?;
+        pool.borrow_index_ts = now;
+    }
+    Ok(())
+}
+
+pub fn time_fee(config: &Config, pool: &Pool, position: &Position, notional: u64, max_payout: u64, flat_until: i64) -> Result<u64> {
+    let start = pool.borrow.start_ts;
+    let flat_end = if start > 0 { flat_until.min(start) } else { flat_until };
+    let flat = math::holding_fee(notional, config.holding_fee_bps_per_day, position.last_fee_ts, flat_end)?;
+    let borrow = if start > 0 { math::borrow_fee(max_payout, pool.borrow_index, position.borrow_index)? } else { 0 };
+    flat.checked_add(borrow).ok_or(error!(VaultError::MathOverflow))
 }
 
 pub fn release_position(pool: &mut Pool, market: &mut Market, position: &Position) -> Result<()> {

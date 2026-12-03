@@ -109,6 +109,67 @@ export function pnl(shares: bigint, entryPrice: bigint, mark: bigint): bigint {
   return floorDiv(shares * (mark - entryPrice), PRICE_SCALE);
 }
 
+export const BORROW_INDEX_SCALE = 1_000_000_000_000n;
+
+export type BorrowCurveLike = {
+  startTs: bigint;
+  minBpsPerDay: number;
+  kinkUtilizationBps: number;
+  kinkBpsPerDay: number;
+  maxBpsPerDay: number;
+};
+
+export type BorrowPoolLike = { reserved: bigint; lpAssets: bigint; borrowIndex: bigint; borrowIndexTs: bigint; borrow: BorrowCurveLike };
+
+export function utilizationBps(reserved: bigint, lpAssets: bigint): bigint {
+  if (lpAssets === 0n) return reserved > 0n ? BPS : 0n;
+  const u = (reserved * BPS) / lpAssets;
+  return u > BPS ? BPS : u;
+}
+
+export function borrowRateBpsPerDay(c: BorrowCurveLike, utilization: bigint): bigint {
+  const u = utilization > BPS ? BPS : utilization;
+  const [low, mid, high, kink] = [BigInt(c.minBpsPerDay), BigInt(c.kinkBpsPerDay), BigInt(c.maxBpsPerDay), BigInt(c.kinkUtilizationBps)];
+  const rise = (a: bigint, b: bigint) => (a > b ? a - b : 0n);
+  if (kink === 0n) return low + (rise(high, low) * u) / BPS;
+  if (u <= kink) return low + (rise(mid, low) * u) / kink;
+  return mid + (rise(high, mid) * (u - kink)) / (BPS - kink);
+}
+
+export function borrowIndexAfter(index: bigint, rateBpsPerDay: bigint, elapsedSecs: bigint): bigint {
+  if (elapsedSecs <= 0n || rateBpsPerDay === 0n) return index;
+  return index + (rateBpsPerDay * elapsedSecs * BORROW_INDEX_SCALE) / (BPS * SECONDS_PER_DAY);
+}
+
+export function borrowFee(base: bigint, indexNow: bigint, indexEntry: bigint): bigint {
+  const grown = indexNow > indexEntry ? indexNow - indexEntry : 0n;
+  return u64((base * grown) / BORROW_INDEX_SCALE);
+}
+
+export function borrowIndexAt(pool: BorrowPoolLike, now: bigint): bigint {
+  const start = pool.borrow.startTs;
+  if (start === 0n) return pool.borrowIndex;
+  const from = pool.borrowIndexTs > start ? pool.borrowIndexTs : start;
+  if (now <= from) return pool.borrowIndex;
+  return borrowIndexAfter(pool.borrowIndex, borrowRateBpsPerDay(pool.borrow, utilizationBps(pool.reserved, pool.lpAssets)), now - from);
+}
+
+export function timeFee(
+  holdingFeeBpsPerDay: bigint,
+  pool: BorrowPoolLike,
+  position: { lastFeeTs: bigint; borrowIndex: bigint },
+  notional: bigint,
+  maxPayout: bigint,
+  flatUntil: bigint,
+  now: bigint,
+): bigint {
+  const start = pool.borrow.startTs;
+  const flatEnd = start > 0n && flatUntil > start ? start : flatUntil;
+  const flat = holdingFee(notional, holdingFeeBpsPerDay, position.lastFeeTs, flatEnd);
+  const borrow = start > 0n ? borrowFee(maxPayout, borrowIndexAt(pool, now), position.borrowIndex) : 0n;
+  return flat + borrow;
+}
+
 export function holdingFee(
   notional: bigint,
   bpsPerDay: bigint,

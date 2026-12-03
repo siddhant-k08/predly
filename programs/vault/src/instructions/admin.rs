@@ -7,7 +7,7 @@ use crate::{
     error::VaultError,
     events::{ConfigUpdated, PausedSet, ProtocolFeesCollected},
     instructions::initialize::ConfigParams,
-    ops::pay_from_vault,
+    ops::{accrue_borrow, pay_from_vault},
     state::*,
 };
 
@@ -51,6 +51,94 @@ pub fn handle_resize_config(ctx: Context<ResizeConfig>) -> Result<()> {
         )?;
     }
     config.resize(new_len)?;
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct ResizePool<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    /// CHECK: the pool PDA in the layout before an upgrade, which `Account<Pool>` cannot read; the handler checks its owner and discriminator.
+    #[account(mut, seeds = [POOL_SEED], bump)]
+    pub pool: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+fn grow_account<'info>(account: &AccountInfo<'info>, payer: &AccountInfo<'info>, discriminator: &[u8], new_len: usize) -> Result<()> {
+    require_keys_eq!(*account.owner, crate::ID, VaultError::Unauthorized);
+    let old_len = {
+        let data = account.try_borrow_data()?;
+        require!(data.len() >= 8 && &data[..8] == discriminator, anchor_lang::error::ErrorCode::AccountDiscriminatorMismatch);
+        data.len()
+    };
+    require!(old_len < new_len, VaultError::AccountUpToDate);
+    let rent = Rent::get()?.minimum_balance(new_len);
+    let have = account.lamports();
+    if rent > have {
+        anchor_lang::system_program::transfer(
+            CpiContext::new(
+                anchor_lang::system_program::ID,
+                anchor_lang::system_program::Transfer { from: payer.clone(), to: account.clone() },
+            ),
+            rent - have,
+        )?;
+    }
+    account.resize(new_len)?;
+    Ok(())
+}
+
+pub fn handle_resize_pool(ctx: Context<ResizePool>) -> Result<()> {
+    grow_account(&ctx.accounts.pool.to_account_info(), &ctx.accounts.admin.to_account_info(), Pool::DISCRIMINATOR, 8 + Pool::INIT_SPACE)
+}
+
+#[derive(Accounts)]
+pub struct UpgradePosition<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    /// CHECK: a position in the layout before an upgrade, which `Account<Position>` cannot read; the handler checks its owner and discriminator and only zero-extends it.
+    #[account(mut)]
+    pub position: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn handle_upgrade_position(ctx: Context<UpgradePosition>) -> Result<()> {
+    grow_account(&ctx.accounts.position.to_account_info(), &ctx.accounts.payer.to_account_info(), Position::DISCRIMINATOR, 8 + Position::INIT_SPACE)
+}
+
+#[derive(Accounts)]
+pub struct SetBorrowCurve<'info> {
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
+    pub pool: Account<'info, Pool>,
+}
+
+pub fn handle_set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    require!(crate::math::valid_borrow_curve(&curve), VaultError::InvalidBorrowCurve);
+    let pool = &mut ctx.accounts.pool;
+    let started = pool.borrow.start_ts;
+    if started == 0 {
+        if curve.start_ts != 0 {
+            require!(curve.start_ts >= now, VaultError::BorrowStartInvalid);
+            pool.borrow_index = 0;
+            pool.borrow_index_ts = curve.start_ts;
+        }
+    } else {
+        require!(curve.start_ts == started, VaultError::BorrowStartInvalid);
+        accrue_borrow(pool, now)?;
+    }
+    pool.borrow = curve;
     Ok(())
 }
 

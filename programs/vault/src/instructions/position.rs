@@ -13,8 +13,8 @@ use crate::{
     instructions::risk::snapshot_mark,
     quote::{verify_quote, PriceQuote},
     ops::{
-        apply_close, book, cover_shortfall, event_i64, fund_insurance, pay_from_vault, pay_into_vault,
-        release_position, shrink_position,
+        accrue_borrow, apply_close, book, cover_shortfall, event_i64, fund_insurance, pay_from_vault, pay_into_vault,
+        release_position, shrink_position, time_fee,
     },
     state::*,
 };
@@ -87,6 +87,8 @@ pub fn handle_open_position(
     expiry: i64,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
+    let borrow_index = ctx.accounts.pool.borrow_index;
     let config = &ctx.accounts.config;
     let market = &ctx.accounts.market;
 
@@ -240,6 +242,7 @@ pub fn handle_open_position(
     position.leverage_bps = leverage_bps;
     position.opened_ts = now;
     position.last_fee_ts = now;
+    position.borrow_index = borrow_index;
     let at_risk = position.needs_closing()?;
     ctx.accounts.market.track_at_risk(false, at_risk)?;
 
@@ -307,15 +310,11 @@ pub fn handle_add_margin(ctx: Context<AddMargin>, amount: u64) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     require!(ctx.accounts.market.is_trading(now), VaultError::MarketClosed);
     let at_risk_before = ctx.accounts.position.needs_closing()?;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
+    let borrow_index = ctx.accounts.pool.borrow_index;
 
     let position = &ctx.accounts.position;
-    let accrued = math::holding_fee(
-        position.notional,
-        ctx.accounts.config.holding_fee_bps_per_day,
-        position.last_fee_ts,
-        now,
-    )?
-    .min(position.margin);
+    let accrued = time_fee(&ctx.accounts.config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?.min(position.margin);
 
     pay_into_vault(
         &ctx.accounts.owner_usdc,
@@ -353,6 +352,7 @@ pub fn handle_add_margin(ctx: Context<AddMargin>, amount: u64) -> Result<()> {
         .checked_add(amount)
         .ok_or(error!(VaultError::MathOverflow))?;
     position.last_fee_ts = now;
+    position.borrow_index = borrow_index;
     let at_risk_after = position.needs_closing()?;
     ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
 
@@ -423,6 +423,7 @@ pub fn handle_close_position(
     expiry: i64,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
     let config = &ctx.accounts.config;
     require!(ctx.accounts.market.is_trading(now), VaultError::MarketClosed);
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
@@ -450,12 +451,7 @@ pub fn handle_close_position(
     require!(now >= held_until, VaultError::HoldTimeNotMet);
 
     let position = &ctx.accounts.position;
-    let accrued = math::holding_fee(
-        position.notional,
-        config.holding_fee_bps_per_day,
-        position.last_fee_ts,
-        now,
-    )?;
+    let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?;
     let c = math::close_amounts(
         position.margin,
         position.shares,
@@ -565,6 +561,7 @@ pub fn handle_reduce_position(
     expiry: i64,
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
     let config = &ctx.accounts.config;
     require!(ctx.accounts.market.is_trading(now), VaultError::MarketClosed);
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
@@ -598,7 +595,11 @@ pub fn handle_reduce_position(
         .checked_sub(slice_margin)
         .ok_or(error!(VaultError::MathOverflow))?;
     require!(margin_left >= config.min_margin, VaultError::ReduceLeavesTooLittle);
-    let accrued = math::holding_fee(slice_notional, config.holding_fee_bps_per_day, position.last_fee_ts, now)?;
+    let left_shares = position.shares.checked_sub(close_shares).ok_or(error!(VaultError::MathOverflow))?;
+    let slice_payout = position
+        .max_payout
+        .saturating_sub(math::mul_div_ceil(left_shares, PRICE_SCALE - position.entry_price, PRICE_SCALE)?);
+    let accrued = time_fee(config, &ctx.accounts.pool, position, slice_notional, slice_payout, now)?;
     let c = math::close_amounts(
         slice_margin,
         close_shares,
@@ -737,6 +738,8 @@ pub struct Liquidate<'info> {
 
 pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
+    let borrow_index = ctx.accounts.pool.borrow_index;
     let price = snapshot_mark(&ctx.accounts.market_risk, ctx.accounts.position.outcome)?;
     let price_ts = ctx.accounts.market_risk.price_ts;
     let config = &ctx.accounts.config;
@@ -745,12 +748,7 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
 
     let position = &ctx.accounts.position;
-    let accrued = math::holding_fee(
-        position.notional,
-        config.holding_fee_bps_per_day,
-        position.last_fee_ts,
-        now,
-    )?;
+    let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?;
     let floor = math::liq_floor_for(config.liq_floor, config.liq_floor_entry_bps, position.entry_price)?;
     require!(
         math::position_liquidatable(
@@ -818,6 +816,7 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
             .checked_add(l.holding_fee)
             .ok_or(error!(VaultError::MathOverflow))?;
         position.last_fee_ts = now;
+        position.borrow_index = borrow_index;
     }
     let at_risk_after = !l.full && ctx.accounts.position.needs_closing()?;
     ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
@@ -920,6 +919,8 @@ pub struct DeleveragePosition<'info> {
 
 pub fn handle_deleverage_position(ctx: Context<DeleveragePosition>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
+    let borrow_index = ctx.accounts.pool.borrow_index;
     let price = snapshot_mark(&ctx.accounts.market_risk, ctx.accounts.position.outcome)?;
     let price_ts = ctx.accounts.market_risk.price_ts;
     let config = &ctx.accounts.config;
@@ -927,7 +928,7 @@ pub fn handle_deleverage_position(ctx: Context<DeleveragePosition>) -> Result<()
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
 
     let position = &ctx.accounts.position;
-    let accrued = math::holding_fee(position.notional, config.holding_fee_bps_per_day, position.last_fee_ts, now)?;
+    let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?;
     let d = math::deleverage_amounts(
         position.margin,
         position.shares,
@@ -967,6 +968,7 @@ pub fn handle_deleverage_position(ctx: Context<DeleveragePosition>) -> Result<()
         .checked_add(d.holding_fee)
         .ok_or(error!(VaultError::MathOverflow))?;
     position.last_fee_ts = now;
+    position.borrow_index = borrow_index;
     position.leverage_bps = BPS as u32;
     let at_risk_after = position.needs_closing()?;
     ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
@@ -1050,6 +1052,7 @@ pub struct SettlePosition<'info> {
 
 pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
     let market_status = ctx.accounts.market.status;
     let winning_outcome = ctx.accounts.market.winning_outcome;
     let resolved_ts = ctx.accounts.market.resolved_ts;
@@ -1064,12 +1067,7 @@ pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
     let (won, voided, pnl, profit_fee, holding_fee, to_protocol, payout, to_insurance, shortfall) = match market_status {
         MarketStatus::Settling => {
             let won = position.outcome == winning_outcome;
-            let accrued = math::holding_fee(
-                position.notional,
-                config.holding_fee_bps_per_day,
-                position.last_fee_ts,
-                now.min(resolved_ts),
-            )?;
+            let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now.min(resolved_ts))?;
             let c = math::close_amounts(
                 position.margin,
                 position.shares,

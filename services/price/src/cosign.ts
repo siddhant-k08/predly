@@ -29,8 +29,7 @@ import {
   encodeTransaction,
   faucetIx,
   fetchMaybeMarket,
-  fetchPool,
-  fetchPosition,
+  fetchPoolData,
   legacyLpInstruction,
   lpDepositIx,
   lpWithdrawIx,
@@ -52,6 +51,7 @@ import {
   fetchPositions,
   findAta,
   loadPool,
+  loadPosition,
   signQuote,
   sizedPrice,
   sizeQuote,
@@ -283,7 +283,7 @@ export class CoSigner {
           (best ? ` Use ${Number(best) / 10_000}x or less.` : ""),
       );
     }
-    const pool = (await fetchPool(this.rpc, this.protocol.pool)).data;
+    const pool = await fetchPoolData(this.rpc, this.protocol.pool);
     const free = pool.lpAssets - pool.reserved;
     if (o.maxPayout > free) throw new HttpError(409, "Pool cannot cover this position's max payout");
     const cap = (pool.lpAssets * BigInt(cfg.marketCapBps)) / 10_000n;
@@ -363,7 +363,7 @@ export class CoSigner {
   }
 
   async buildClose(input: { owner: Address; position: Address }) {
-    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+    const pos = await loadPosition(this.rpc, input.position).catch(() => {
       throw new HttpError(404, "Position not found (already closed?)");
     });
     if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
@@ -419,7 +419,7 @@ export class CoSigner {
   }
 
   async buildReduce(input: { owner: Address; position: Address; shares: bigint }) {
-    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+    const pos = await loadPosition(this.rpc, input.position).catch(() => {
       throw new HttpError(404, "Position not found (already closed?)");
     });
     if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
@@ -475,7 +475,7 @@ export class CoSigner {
 
   async buildAddMargin(input: { owner: Address; position: Address; amount: bigint }) {
     if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
-    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+    const pos = await loadPosition(this.rpc, input.position).catch(() => {
       throw new HttpError(404, "Position not found");
     });
     if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");

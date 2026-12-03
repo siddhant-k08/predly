@@ -10,7 +10,7 @@ use crate::{
     error::VaultError,
     events::{ClosingProcessed, ClosingSnapshotFrozen, MarketSettled, ReduceOnlyMoved},
     math,
-    ops::{apply_close, book, cover_shortfall, fund_insurance, pay_from_vault, release_position, shrink_position},
+    ops::{accrue_borrow, apply_close, book, cover_shortfall, fund_insurance, pay_from_vault, release_position, shrink_position, time_fee},
     state::*,
 };
 
@@ -143,6 +143,8 @@ pub struct ProcessClosing<'info> {
 
 pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    accrue_borrow(&mut ctx.accounts.pool, now)?;
+    let borrow_index = ctx.accounts.pool.borrow_index;
     let config = &ctx.accounts.config;
     let market = &ctx.accounts.market;
     require!(market.closing_frozen_at > 0, VaultError::ClosingNotFrozen);
@@ -160,7 +162,7 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
         .copied()
         .ok_or(error!(VaultError::InvalidOutcome))?;
     let fee_end = market.closing_frozen_at;
-    let accrued = math::holding_fee(position.notional, config.holding_fee_bps_per_day, position.last_fee_ts, fee_end)?;
+    let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, fee_end)?;
     let eq = math::equity(position.margin, math::pnl(position.shares, position.entry_price, mark)?, accrued);
     let cut = if eq > 0 {
         let d = math::deleverage_amounts(
@@ -204,6 +206,7 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
             .checked_add(d.holding_fee)
             .ok_or(error!(VaultError::MathOverflow))?;
         position.last_fee_ts = position.last_fee_ts.max(fee_end);
+        position.borrow_index = borrow_index;
         position.leverage_bps = BPS as u32;
         let still = position.needs_closing()?;
         ctx.accounts.market.track_at_risk(true, still)?;
