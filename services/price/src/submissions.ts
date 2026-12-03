@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Signature } from "@solana/kit";
+import { workFail, workOk } from "@solpred/common";
 import { signatureOutcome, toTransactionError, type SolanaRpc } from "@solpred/sdk";
 
 export type SubmissionStatus = "pending" | "confirmed" | "failed" | "expired";
@@ -27,6 +28,10 @@ export type Submission = {
 
 export const SUBMISSION_TTL_MS = 15 * 60_000;
 export const EXPIRED_MESSAGE = "The transaction expired before it landed, so nothing changed. Try again.";
+
+export const JOURNAL_WORK = "submission journal";
+
+export class JournalError extends Error {}
 
 type Stored = Omit<Submission, "lastValidBlockHeight"> & { lastValidBlockHeight: string };
 
@@ -56,8 +61,8 @@ export class Submissions {
 
   start(txId: string, signature: Signature, lastValidBlockHeight: bigint, now = Date.now(), meta?: SubmissionMeta): Submission {
     const s: Submission = { txId, signature, lastValidBlockHeight, status: "pending", error: null, createdAt: now, updatedAt: now, meta };
+    this.write(s);
     this.items.set(txId, s);
-    this.persist(s);
     return s;
   }
 
@@ -66,7 +71,11 @@ export class Submissions {
     if (!s || s.status !== "pending") return s;
     const next: Submission = { ...s, status, error, updatedAt: now };
     this.items.set(txId, next);
-    this.persist(next);
+    try {
+      this.write(next);
+    } catch {
+      return next;
+    }
     return next;
   }
 
@@ -104,13 +113,15 @@ export class Submissions {
     if (removed) this.compact();
   }
 
-  private persist(s: Submission): void {
+  private write(s: Submission): void {
     if (!this.file) return;
     try {
       appendFileSync(this.file, `${JSON.stringify(toStored(s))}\n`);
-    } catch {
-      return;
+    } catch (e) {
+      workFail(JOURNAL_WORK, e);
+      throw new JournalError(`The submission journal can't be written: ${(e as Error).message}`);
     }
+    workOk(JOURNAL_WORK);
   }
 
   private compact(): void {
@@ -120,8 +131,10 @@ export class Submissions {
       const lines = [...this.items.values()].map((s) => JSON.stringify(toStored(s)));
       writeFileSync(tmp, lines.length ? `${lines.join("\n")}\n` : "");
       renameSync(tmp, this.file);
-    } catch {
+    } catch (e) {
+      workFail(JOURNAL_WORK, e);
       return;
     }
+    workOk(JOURNAL_WORK);
   }
 }

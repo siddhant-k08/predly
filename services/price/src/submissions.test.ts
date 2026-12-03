@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import type { Signature } from "@solana/kit";
 import type { SolanaRpc } from "@solpred/sdk";
-import { EXPIRED_MESSAGE, SUBMISSION_TTL_MS, Submissions } from "./submissions";
+import { healthReport, resetBeats } from "@solpred/common";
+import { EXPIRED_MESSAGE, JOURNAL_WORK, JournalError, SUBMISSION_TTL_MS, Submissions } from "./submissions";
 
 const SIG = "5j7s6NiJS3JAkvgkoc18WVAsiSaci2pxB2A6ueCJP4tprA2TFg9wSyTLeYouxPBJEMzJinENTkpA52YStRW5Dia7" as Signature;
 const LAST_VALID = 500n;
@@ -114,4 +115,61 @@ test("two checks racing on the same submission settle it once", async () => {
   const rpc = rpcAt({ err: null, confirmationStatus: "confirmed" }, 10n);
   const results = await Promise.all([subs.resolve("tx1", rpc), subs.resolve("tx1", rpc)]);
   assert.deepEqual(results.map((r) => r.settledNow).sort(), [false, true]);
+});
+
+const asRoot = process.getuid?.() === 0;
+const journalProblems = () => healthReport(60_000).work.problems.filter((p) => p.startsWith(JOURNAL_WORK));
+
+test("a journal that can't be written stops a submission before anything is sent", () => {
+  const subs = new Submissions(path.join(dir, "no-such-folder", "submissions.jsonl"));
+  assert.throws(() => subs.start("tx1", SIG, LAST_VALID, 1_000), JournalError);
+  assert.equal(subs.get("tx1"), undefined, "no record claims a send that never happened");
+});
+
+test("a write failure after the send keeps the outcome in memory, reports the journal, and clears when storage returns", { skip: asRoot }, () => {
+  resetBeats();
+  const file = fileFor();
+  const subs = new Submissions(file);
+  for (const id of ["tx1", "tx2", "tx3"]) subs.start(id, SIG, LAST_VALID, 1_000);
+  chmodSync(file, 0o400);
+  try {
+    for (const id of ["tx1", "tx2", "tx3"]) assert.equal(subs.settle(id, "confirmed", null, 2_000)?.status, "confirmed");
+    assert.equal(subs.get("tx1")?.status, "confirmed");
+    assert.equal(journalProblems().length, 1, "three failed writes in a row raise a health problem");
+  } finally {
+    chmodSync(file, 0o600);
+  }
+  subs.start("tx4", SIG, LAST_VALID, 3_000);
+  assert.equal(journalProblems().length, 0, "the next good write clears it");
+  const reopened = new Submissions(file, 3_000);
+  assert.equal(reopened.get("tx1")?.status, "pending", "a restart sees the durable record with its signature and resolves it from the chain");
+  assert.equal(reopened.get("tx1")?.signature, SIG);
+});
+
+test("a cut-off last line is skipped when the journal loads", () => {
+  const file = fileFor();
+  const subs = new Submissions(file);
+  subs.start("tx1", SIG, LAST_VALID, 1_000);
+  subs.start("tx2", SIG, LAST_VALID, 1_000);
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, text + text.slice(0, 40));
+  const reopened = new Submissions(file, 1_000);
+  assert.deepEqual([reopened.get("tx1")?.status, reopened.get("tx2")?.status], ["pending", "pending"]);
+  assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 2, "the load rewrites a clean journal");
+});
+
+test("a failed compaction leaves the journal as it was", { skip: asRoot }, () => {
+  const folder = path.join(dir, `compact-${Date.now()}`);
+  mkdirSync(folder);
+  const file = path.join(folder, "submissions.jsonl");
+  const subs = new Submissions(file);
+  subs.start("tx1", SIG, LAST_VALID, 1_000);
+  const before = readFileSync(file, "utf8");
+  chmodSync(folder, 0o500);
+  try {
+    subs.prune(1_000 + 3 * SUBMISSION_TTL_MS);
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+  assert.equal(readFileSync(file, "utf8"), before);
 });

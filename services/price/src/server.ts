@@ -1,6 +1,6 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
-import { dataRightsJson, executionPrice, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
+import { dataRightsJson, executionPrice, healthReport, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
 import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, vaultMath, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
@@ -144,6 +144,7 @@ export async function createServer(deps: {
     priceSigner: deps.priceSigner,
     markets: tracker.markets.size,
     time: Math.floor(Date.now() / 1000),
+    work: healthReport(60_000).work,
   }));
 
   app.get("/config", async () => {

@@ -68,7 +68,7 @@ import {
   type Protocol,
   type SolanaRpc,
 } from "@solpred/sdk";
-import { EXPIRED_MESSAGE, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
+import { EXPIRED_MESSAGE, JournalError, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
 import type { MarketTracker, MarketView } from "./tracker";
 
 export class HttpError extends Error {
@@ -703,7 +703,12 @@ export class CoSigner {
     const signed = await partiallySignTransaction([this.sponsor.keyPair], tx);
     this.pending.delete(p.id);
     const signature = getSignatureFromTransaction(signed);
-    this.submissions.start(p.id, signature, lastValidBlockHeight, Date.now(), metaOf(p));
+    try {
+      this.submissions.start(p.id, signature, lastValidBlockHeight, Date.now(), metaOf(p));
+    } catch (e) {
+      if (!(e instanceof JournalError)) throw e;
+      throw new HttpError(503, "The server couldn't record this transaction, so it wasn't sent. Request a new quote and try again.");
+    }
 
     this.watching.add(p.id);
     let handedOff = false;
