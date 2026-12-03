@@ -130,3 +130,22 @@ test("without a stored copy, a transaction is never sent again", async () => {
   await assert.rejects(api.followPendingTx("t1"), (e: unknown) => e instanceof api.TxUnconfirmedError && e.lost);
   assert.ok(!seen.includes("POST /tx/submit"));
 });
+
+test("a gateway timeout after submit is reconciled by ID without opening another trade", async () => {
+  const seen = serve({
+    "POST /tx/open": [built],
+    "POST /tx/submit": [{ status: 504, body: null }],
+    "GET /tx/status": [{ status: 200, body: { status: "confirmed", signature: "S1" } }],
+  });
+  assert.equal((await api.runServerTx(sign, "/tx/open", {})).signature, "S1");
+  assert.equal(seen.filter(k => k === "POST /tx/submit").length, 1);
+});
+
+test("an explicit pre-broadcast rejection remains actionable", async () => {
+  const seen = serve({
+    "POST /tx/open": [built],
+    "POST /tx/submit": [{ status: 503, body: { submitted: false, error: "Journal unavailable" } }],
+  });
+  await assert.rejects(api.runServerTx(sign, "/tx/open", {}), /Journal unavailable/);
+  assert.ok(!seen.includes("GET /tx/status"));
+});

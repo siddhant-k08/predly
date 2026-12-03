@@ -732,7 +732,7 @@ export class CoSigner {
       this.submissions.start(p.id, signature, lastValidBlockHeight, Date.now(), metaOf(p));
     } catch (e) {
       if (!(e instanceof JournalError)) throw e;
-      throw new HttpError(503, "The server couldn't record this transaction, so it wasn't sent. Request a new quote and try again.");
+      throw new HttpError(503, "The server couldn't record this transaction, so it wasn't sent. Request a new quote and try again.", { submitted: false });
     }
 
     this.watching.add(p.id);

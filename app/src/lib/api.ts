@@ -70,6 +70,11 @@ const STATUS_POLL_MS = 2_000;
 const STATUS_WAIT_MS = 120_000;
 const UNCONFIRMED = "Still waiting for the network to confirm it. Check your portfolio before trying again.";
 
+function unknownSubmitOutcome(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 0 ||
+    (e.status >= 500 && e.details?.submitted !== false && e.details?.stale !== true));
+}
+
 async function waitForOutcome(txId: string, signed: string | null, known?: string): Promise<string> {
   const deadline = Date.now() + STATUS_WAIT_MS;
   let signature = known;
@@ -91,7 +96,7 @@ async function waitForOutcome(txId: string, signed: string | null, known?: strin
       if (s.status === "unsubmitted" && signed !== null && !resent) {
         resent = true;
         const r = await postJson<SubmitResult>("/tx/submit", { txId, transaction: signed }).catch((e: unknown) => {
-          if (e instanceof ApiError && e.status !== 0) throw e;
+          if (!unknownSubmitOutcome(e)) throw e;
           return null;
         });
         if (r && r.status !== "pending") return r.signature;
@@ -120,7 +125,7 @@ export async function runServerTx<T extends { txId: string; transaction: string 
     try {
       res = await postJson<SubmitResult>("/tx/submit", { txId, transaction: signed });
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 0) throw e;
+      if (!unknownSubmitOutcome(e)) throw e;
     }
     let signature: string;
     if (res && res.status !== "pending") {

@@ -19,25 +19,19 @@ import { isResolved, isTrading } from "@/lib/phase";
 const PARTS = [25, 50, 100] as const;
 type Part = (typeof PARTS)[number];
 
-export function HealthBar({ ratioBps, maintBps }: { ratioBps: bigint | null; maintBps: number }) {
-  if (ratioBps === null) {
-    return <div className="h-1.5 rounded-full bg-muted" aria-label="Health unavailable: no live price" role="img" />;
-  }
-  const ratio = Number(ratioBps) / 10_000;
-  const maint = maintBps / 10_000;
-  const fill = Math.max(0, Math.min(1, (ratio - maint) / (0.5 - maint)));
-  const tone = ratio <= maint + 0.03 ? "bg-no" : ratio <= maint + 0.1 ? "bg-warning" : "bg-yes";
+function HealthBar({ mark, trigger, belowThreshold, label }: {
+  mark: bigint | null;
+  trigger: bigint;
+  belowThreshold: boolean;
+  label: string;
+}) {
+  if (mark === null) return <div className="h-1.5 rounded-full bg-muted" role="img" aria-label={label} />;
+  const buffer = belowThreshold || mark <= 0n ? 0 : Math.max(0, Number(mark - trigger) / Number(mark));
+  const tone = belowThreshold || buffer <= 0.03 ? "bg-no" : buffer <= 0.1 ? "bg-warning" : "bg-yes";
   return (
-    <div
-      role="meter"
-      aria-label="Margin health"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuetext={`Margin ratio ${pct(ratio)}, liquidation at ${pct(maint, 0)}`}
-      className="h-1.5 overflow-hidden rounded-full bg-muted"
-    >
-      <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out-quart", tone)} style={{ width: `${Math.max(4, fill * 100)}%` }} />
+    <div role="meter" aria-label="Price buffer above liquidation" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(buffer * 100)} aria-valuetext={belowThreshold ? label : `${pct(buffer)} price buffer above liquidation`} className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out-quart", tone)} style={{ width: `${Math.max(4, buffer * 100)}%` }} />
     </div>
   );
 }
@@ -106,6 +100,10 @@ export function PositionCard({
     }
   })();
   const open = isTrading(market);
+  const liveHealth = open && !market?.paused && !freshness.stale && !market?.stale ? health : null;
+  const healthLabel = paidInFull ? "Paid in full" : !liveHealth ? "No live risk estimate"
+    : liveHealth.liquidatable ? "Below liquidation risk threshold"
+    : `Margin ratio ${pct(Number(liveHealth.marginRatioBps) / 10_000)}`;
   const holdLeft = Math.ceil(Number(d.openedTs) + (params.minHoldSecs ?? 0) - now);
   const deposited = d.margin + d.openFee + d.holdingFeePaid;
 
@@ -189,10 +187,10 @@ export function PositionCard({
         <div className="flex justify-between gap-4 text-xs">
           <span className="eyebrow">Health</span>
           <span className="font-mono tabular-nums text-muted-foreground">
-            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · liquidates at ${pct(params.maintMarginBps / 10_000, 0)}` : market?.paused ? "prices paused" : "no live price"}
+            {healthLabel}
           </span>
         </div>
-        <HealthBar ratioBps={health?.marginRatioBps ?? null} maintBps={params.maintMarginBps} />
+        <HealthBar mark={paidInFull ? null : liveHealth?.mark ?? null} trigger={liq} belowThreshold={liveHealth?.liquidatable ?? false} label={healthLabel} />
       </div>
 
       {open && market?.paused ? (
