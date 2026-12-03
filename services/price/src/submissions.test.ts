@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
 import type { Signature } from "@solana/kit";
 import type { SolanaRpc } from "@solpred/sdk";
 import { EXPIRED_MESSAGE, SUBMISSION_TTL_MS, Submissions } from "./submissions";
@@ -62,4 +65,53 @@ test("old submissions are dropped, pending ones are kept longer", () => {
   assert.equal(subs.get("open")?.status, "pending");
   subs.prune(2 * SUBMISSION_TTL_MS + 1);
   assert.equal(subs.get("open"), undefined);
+});
+
+const dir = mkdtempSync(path.join(tmpdir(), "solpred-submissions-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+let n = 0;
+const fileFor = () => path.join(dir, `s${n++}.jsonl`);
+const meta = { kind: "faucet", owner: "Owner1111111111111111111111111111111111111" };
+
+test("a pending submission survives a restart and is settled afterwards", async () => {
+  const file = fileFor();
+  new Submissions(file, 1_000).start("tx1", SIG, LAST_VALID, 1_000, meta);
+  const reopened = new Submissions(file, 2_000);
+  assert.equal(reopened.get("tx1")?.status, "pending");
+  assert.equal(reopened.get("tx1")?.lastValidBlockHeight, LAST_VALID);
+  assert.deepEqual(reopened.get("tx1")?.meta, meta);
+  assert.deepEqual(reopened.pending().map((x) => x.txId), ["tx1"]);
+  const r = await reopened.resolve("tx1", rpcAt({ err: null, confirmationStatus: "confirmed" }, 10n), 3_000);
+  assert.equal(r.settledNow, true);
+  assert.equal(new Submissions(file, 4_000).get("tx1")?.status, "confirmed");
+});
+
+test("only the call that settles a submission reports it, so its price is recorded once", async () => {
+  const subs = new Submissions(fileFor());
+  subs.start("tx1", SIG, LAST_VALID);
+  const rpc = rpcAt({ err: null, confirmationStatus: "confirmed" }, 10n);
+  assert.equal((await subs.resolve("tx1", rpc)).settledNow, true);
+  assert.equal((await subs.resolve("tx1", rpc)).settledNow, false);
+});
+
+test("restarting compacts the file to one line per submission and drops old ones", () => {
+  const file = fileFor();
+  const subs = new Submissions(file, 0);
+  subs.start("old", SIG, LAST_VALID, 0, meta);
+  subs.settle("old", "confirmed", null, 0);
+  subs.start("new", SIG, LAST_VALID, SUBMISSION_TTL_MS, meta);
+  subs.settle("new", "failed", "boom", SUBMISSION_TTL_MS);
+  assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 4);
+  const reopened = new Submissions(file, SUBMISSION_TTL_MS + 1);
+  assert.equal(reopened.get("old"), undefined);
+  assert.equal(reopened.get("new")?.error, "boom");
+  assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 1);
+});
+
+test("two checks racing on the same submission settle it once", async () => {
+  const subs = new Submissions(fileFor());
+  subs.start("tx1", SIG, LAST_VALID);
+  const rpc = rpcAt({ err: null, confirmationStatus: "confirmed" }, 10n);
+  const results = await Promise.all([subs.resolve("tx1", rpc), subs.resolve("tx1", rpc)]);
+  assert.deepEqual(results.map((r) => r.settledNow).sort(), [false, true]);
 });

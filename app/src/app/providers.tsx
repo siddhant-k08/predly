@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { PendingTxWatcher } from "@/components/pending-tx-watcher";
 import { ToastProvider } from "@/components/toast";
 import { WalletProvider } from "@/components/wallet";
 
@@ -17,7 +18,10 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <WalletProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <PendingTxWatcher />
+          {children}
+        </ToastProvider>
       </WalletProvider>
     </QueryClientProvider>
   );

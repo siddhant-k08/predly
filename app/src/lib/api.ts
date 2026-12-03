@@ -1,3 +1,5 @@
+import { activeTx, forgetPending, rememberPending } from "./pending-tx";
+
 export const PRICE_URL = process.env.NEXT_PUBLIC_PRICE_SERVICE_URL ?? "http://127.0.0.1:8787";
 export const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://127.0.0.1:8788";
 export const EXPLORER_CLUSTER = process.env.NEXT_PUBLIC_EXPLORER_CLUSTER ?? "devnet";
@@ -55,6 +57,7 @@ export class TxUnconfirmedError extends ApiError {
   constructor(
     message: string,
     readonly signature?: string,
+    readonly lost = false,
   ) {
     super(message, 0);
   }
@@ -67,7 +70,7 @@ const STATUS_POLL_MS = 2_000;
 const STATUS_WAIT_MS = 120_000;
 const UNCONFIRMED = "Still waiting for the network to confirm it. Check your portfolio before trying again.";
 
-async function waitForOutcome(txId: string, signed: string, known?: string): Promise<string> {
+async function waitForOutcome(txId: string, signed: string | null, known?: string): Promise<string> {
   const deadline = Date.now() + STATUS_WAIT_MS;
   let signature = known;
   let resent = false;
@@ -77,7 +80,7 @@ async function waitForOutcome(txId: string, signed: string, known?: string): Pro
       s = await getJson<TxStatus>(`${PRICE_URL}/tx/status?txId=${encodeURIComponent(txId)}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        throw new TxUnconfirmedError("We lost track of this transaction. Check your portfolio before trying again.", signature);
+        throw new TxUnconfirmedError("We lost track of this transaction. Check your portfolio before trying again.", signature, true);
       }
     }
     if (s) {
@@ -85,7 +88,7 @@ async function waitForOutcome(txId: string, signed: string, known?: string): Pro
       if (s.status === "confirmed" && s.signature) return s.signature;
       if (s.status === "failed") throw new ApiError(s.error ?? "Transaction failed", 422, { signature: s.signature });
       if (s.status === "expired") throw new ApiError(s.error ?? "The transaction expired before it landed. Try again.", 409);
-      if (s.status === "unsubmitted" && !resent) {
+      if (s.status === "unsubmitted" && signed !== null && !resent) {
         resent = true;
         const r = await postJson<SubmitResult>("/tx/submit", { txId, transaction: signed }).catch((e: unknown) => {
           if (e instanceof ApiError && e.status !== 0) throw e;
@@ -109,15 +112,35 @@ export async function runServerTx<T extends { txId: string; transaction: string 
 ): Promise<{ built: T; signature: string }> {
   const built = await postJson<T>(path, body);
   const signed = await sign(built.transaction);
-  let res: SubmitResult | null = null;
+  const txId = built.txId;
+  rememberPending({ txId, path, signed, createdAt: Date.now() });
+  activeTx.add(txId);
   try {
-    res = await postJson<SubmitResult>("/tx/submit", { txId: built.txId, transaction: signed });
+    let res: SubmitResult | null = null;
+    try {
+      res = await postJson<SubmitResult>("/tx/submit", { txId, transaction: signed });
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 0) throw e;
+    }
+    let signature: string;
+    if (res && res.status !== "pending") {
+      signature = res.signature;
+    } else {
+      opts.onPending?.();
+      signature = await waitForOutcome(txId, signed, res?.signature);
+    }
+    forgetPending(txId);
+    return { built, signature };
   } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 0) throw e;
+    if (!(e instanceof TxUnconfirmedError) || e.lost) forgetPending(txId);
+    throw e;
+  } finally {
+    activeTx.delete(txId);
   }
-  if (res && res.status !== "pending") return { built, signature: res.signature };
-  opts.onPending?.();
-  return { built, signature: await waitForOutcome(built.txId, signed, res?.signature) };
+}
+
+export async function followPendingTx(txId: string, signed?: string): Promise<string> {
+  return waitForOutcome(txId, signed ?? null);
 }
 
 export function explorerTx(signature: string): string {
