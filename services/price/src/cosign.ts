@@ -20,7 +20,8 @@ import {
   type KeyPairSigner,
   type SignatureBytes,
 } from "@solana/kit";
-import { executionPrice, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark } from "@solpred/common";
+import { executionPrice, maxOpenNotionalUsd, sourcePaused, workFail, workOk, type DataRights, type Env, type Logger, type OutcomeMark } from "@solpred/common";
+import { POOL_SNAPSHOT_ATTEMPTS, POOL_VALUATION_WORK, reconcilesWithPositions, samePoolState } from "./pool-snapshot";
 import { checkWalletChanges } from "./wallet-changes";
 import {
   addMarginIx,
@@ -517,11 +518,24 @@ export class CoSigner {
     return { price: worst === "trader-loses" ? 0n : PRICE_SCALE, live: false };
   }
 
-  async poolValue(direction: "deposit" | "withdraw") {
+  private async poolSnapshot() {
+    for (let attempt = 0; attempt < POOL_SNAPSHOT_ATTEMPTS; attempt++) {
+      const before = await loadPool(this.rpc, this.protocol.programAddress);
+      const positions = await fetchPositions(this.rpc, {}, this.protocol.programAddress);
+      const after = await loadPool(this.rpc, this.protocol.programAddress);
+      if (samePoolState(before, after) && reconcilesWithPositions(after, positions.map((p) => p.data))) {
+        workOk(POOL_VALUATION_WORK);
+        return { pool: after, positions, valuedAt: Math.floor(Date.now() / 1000) };
+      }
+    }
+    workFail(POOL_VALUATION_WORK, `no consistent pool and position read in ${POOL_SNAPSHOT_ATTEMPTS} attempts`);
+    throw new HttpError(503, "The pool changed while it was being valued, so no LP price was signed. Try again in a moment.", { retryable: true });
+  }
+
+  private valuePool(snap: Awaited<ReturnType<CoSigner["poolSnapshot"]>>, direction: "deposit" | "withdraw") {
     const cfg = this.protocol.configData;
-    const pool = await loadPool(this.rpc, this.protocol.programAddress);
-    const positions = await fetchPositions(this.rpc, {}, this.protocol.programAddress);
-    const now = BigInt(Math.floor(Date.now() / 1000));
+    const { pool, positions } = snap;
+    const now = BigInt(snap.valuedAt);
     let adjustment = 0n;
     let unpriced = 0;
     for (const { data: d } of positions) {
@@ -535,7 +549,14 @@ export class CoSigner {
     const [low, high] = vaultMath.lpPriceBand(pool.lpAssets, pool.reserved, pool.totalMargin, pool.lpSupply);
     const raw = vaultMath.lpQuotePrice(nav, pool.lpSupply);
     const sharePrice = raw < low ? low : raw > high ? high : raw;
-    return { sharePrice, nav, adjustment, unpriced, openPositions: positions.length, low, high, lpAssets: pool.lpAssets, lpSupply: pool.lpSupply, free: pool.free };
+    return {
+      sharePrice, nav, adjustment, unpriced, openPositions: positions.length, low, high,
+      lpAssets: pool.lpAssets, lpSupply: pool.lpSupply, free: pool.free, slot: pool.slot, valuedAt: snap.valuedAt,
+    };
+  }
+
+  async poolValue(direction: "deposit" | "withdraw") {
+    return this.valuePool(await this.poolSnapshot(), direction);
   }
 
   private async lpQuote(action: number, owner: Address, size: bigint, sharePrice: bigint) {
@@ -562,7 +583,9 @@ export class CoSigner {
       const book = vaultMath.lpQuotePrice(pool.lpAssets, pool.lpSupply);
       return { depositPrice: book, withdrawPrice: book, bookPrice: book, unrealized: 0n, openPositions: Number(pool.openPositions), unpriced: 0, free: pool.free, scale: vaultMath.LP_PRICE_SCALE, legacy: true };
     }
-    const [deposit, withdraw] = await Promise.all([this.poolValue("deposit"), this.poolValue("withdraw")]);
+    const snap = await this.poolSnapshot();
+    const deposit = this.valuePool(snap, "deposit");
+    const withdraw = this.valuePool(snap, "withdraw");
     return {
       depositPrice: deposit.sharePrice,
       withdrawPrice: withdraw.sharePrice,
@@ -573,6 +596,8 @@ export class CoSigner {
       free: deposit.free,
       scale: vaultMath.LP_PRICE_SCALE,
       legacy: false,
+      slot: deposit.slot,
+      valuedAt: deposit.valuedAt,
     };
   }
 

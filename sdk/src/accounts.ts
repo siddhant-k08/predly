@@ -13,7 +13,7 @@ import {
   type GetProgramAccountsApi,
   type Rpc,
 } from "@solana/kit";
-import { fetchMint } from "@solana-program/token";
+import { getMintDecoder } from "@solana-program/token";
 import { getProtocolAddresses, type ProtocolAddresses } from "./addresses";
 import { POSITION_MARKET_OFFSET, POSITION_OWNER_OFFSET } from "./constants";
 import {
@@ -105,6 +105,7 @@ export type PoolSnapshot = Pool & {
   lpSupply: bigint;
   vaultBalance: bigint;
   free: bigint;
+  slot: bigint;
 };
 
 export async function loadPool(
@@ -112,22 +113,20 @@ export async function loadPool(
   programAddress: Address = VAULT_PROGRAM_ADDRESS,
 ): Promise<PoolSnapshot> {
   const addrs = await getProtocolAddresses(programAddress);
-  const pool = { data: await fetchPoolData(rpc, addrs.pool) };
-  const lpMint = await fetchMint(rpc, addrs.lpMint);
-  const { value } = await rpc
-    .getAccountInfo(addrs.vault, { encoding: "base64", commitment: "confirmed" })
+  const { context, value } = await rpc
+    .getMultipleAccounts([addrs.pool, addrs.lpMint, addrs.vault], { encoding: "base64", commitment: "confirmed" })
     .send();
+  const [poolAccount, mintAccount, vaultAccount] = value;
+  if (!poolAccount) throw new Error(`pool account ${addrs.pool} not found`);
+  if (!mintAccount) throw new Error(`LP mint ${addrs.lpMint} not found`);
+  const pool = decodePoolData(getBase64Encoder().encode(poolAccount.data[0]));
+  const lpSupply = getMintDecoder().decode(getBase64Encoder().encode(mintAccount.data[0])).supply;
   let vaultBalance = 0n;
-  if (value) {
-    const bytes = getBase64Encoder().encode(value.data[0]);
+  if (vaultAccount) {
+    const bytes = getBase64Encoder().encode(vaultAccount.data[0]);
     vaultBalance = new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(64, true);
   }
-  return {
-    ...pool.data,
-    lpSupply: lpMint.data.supply,
-    vaultBalance,
-    free: pool.data.lpAssets - pool.data.reserved,
-  };
+  return { ...pool, lpSupply, vaultBalance, free: pool.lpAssets - pool.reserved, slot: context.slot };
 }
 
 function base58(bytes: ReadonlyUint8Array): string {
