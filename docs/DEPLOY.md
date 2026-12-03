@@ -75,8 +75,18 @@ builds the image and starts it. It prints the backend URL when `/status` is heal
 | `ALERT_WEBHOOK_URL` | none | Discord or Slack webhook for alerts |
 | `LOW_BALANCE_SOL` | `1` | Wallet alert floor |
 | `WATCH_WALLETS` | operator, sponsor, deployer | `label=address,...` |
+| `DATA_RIGHTS_PAUSED` | `Kalshi` | Sources whose data is paused: no prices and no new positions, while open positions and history stay visible. `none` lifts the pause |
 
 Re-run the same command to ship new code; data and keys on the instance are kept.
+
+To ship code to the running instance without touching the stack, for example when the AWS session has expired:
+
+```bash
+HOST=<instance ip> KEY_NAME=solpred pnpm deploy:aws:update [commit]
+```
+
+It copies a clean `git archive` export of the commit (default `HEAD`) over SSH, rebuilds the image and restarts the
+backend. The instance's keys, data and `.env` stay as they are, so settings such as `DATA_RIGHTS_PAUSED` carry over.
 
 Only the operator, sponsor and price-signer keys leave your machine. The admin key (program
 upgrade authority) stays local.

@@ -21,6 +21,7 @@
     "deploy:devnet": "bash scripts/deploy-devnet.sh",
     "upgrade:devnet": "bash scripts/upgrade-devnet.sh",
     "deploy:aws": "bash deploy/aws/deploy.sh",
+    "deploy:aws:update": "bash deploy/aws/update.sh",
     "e2e": "pnpm --filter @solpred/scripts e2e",
     "e2e:simulated": "pnpm --filter @solpred/scripts e2e:simulated"
   },
