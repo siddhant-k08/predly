@@ -21,9 +21,9 @@ Kalshi order books ──► price service ──(signed quotes)─────�
 | Backend health | https://34-202-188-183.sslip.io/status |
 | Program | [`K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni`](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet) |
 
-Kalshi data use is paused on the deployed backend (`DATA_RIGHTS_PAUSED`, which pauses Kalshi by default): markets show
-as paused, with no prices and no new positions, while every on-chain position, result and transaction stays visible.
-`DATA_RIGHTS_PAUSED=none` resumes prices and trading.
+The deployed backend runs with `DATA_RIGHTS_PAUSED=none`: markets are priced from Kalshi's live order books and open for
+trading with devnet test USDC. Without that setting the code pauses Kalshi: markets then show as paused, with no prices
+and no new positions, while every on-chain position, result and transaction stays visible.
 
 ## What's here
 
