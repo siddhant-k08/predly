@@ -9,7 +9,14 @@ import {
 } from "@solana/kit";
 import { useSignTransaction } from "@solana/react";
 import { decodeTransaction, encodeTransaction } from "@solpred/sdk";
-import { useConnect, useWallets, type UiWallet, type UiWalletAccount } from "@wallet-standard/react";
+import {
+  uiWalletAccountBelongsToUiWallet,
+  uiWalletAccountsAreSame,
+  useConnect,
+  useWallets,
+  type UiWallet,
+  type UiWalletAccount,
+} from "@wallet-standard/react";
 import {
   Component,
   createContext,
@@ -219,6 +226,18 @@ function RestoreAccount({ wallet, stored, onAccount, onDone }: {
   return null;
 }
 
+type Connected = { wallet: UiWallet; account: UiWalletAccount };
+
+export function liveAccount(wallets: readonly UiWallet[], current: Connected): Connected | null | undefined {
+  const wallet =
+    wallets.find((w) => uiWalletAccountBelongsToUiWallet(current.account, w)) ?? wallets.find((w) => w.name === current.wallet.name);
+  if (!wallet) return null;
+  const same = wallet.accounts.find((a) => uiWalletAccountsAreSame(a, current.account));
+  if (same) return same === current.account && wallet === current.wallet ? undefined : { wallet, account: same };
+  const first = wallet.accounts[0];
+  return first ? { wallet, account: first } : null;
+}
+
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [burner, setBurner] = useState<AppWallet | null>(null);
   const [standard, setStandard] = useState<{ wallet: UiWallet; account: UiWalletAccount } | null>(null);
@@ -270,6 +289,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setStandard({ wallet, account });
   }, []);
 
+  const wallets = useWallets();
+  const live = useMemo(() => (standard ? liveAccount(wallets, standard) : undefined), [wallets, standard]);
+  useEffect(() => {
+    if (!standard) return;
+    const next = live;
+    if (next === undefined) return;
+    if (next === null) {
+      storage.remove(MODE_KEY);
+      storage.remove(STANDARD_KEY);
+      setStandard(null);
+      setIssue(`${standard.wallet.name} disconnected this site. Connect again to keep trading.`);
+      return;
+    }
+    connectStandard(next.wallet, next.account);
+  }, [live, standard, connectStandard]);
+
   const disconnect = useCallback(() => {
     storage.remove(MODE_KEY);
     storage.remove(STANDARD_KEY);
@@ -310,7 +345,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   return (
     <WalletContext.Provider value={value}>
       {reconnecting && pending && <Reconnect stored={pending} onAccount={connectStandard} onDone={stopReconnect} />}
-      {standard && (
+      {standard && live === undefined && (
         <SignerBoundary key={standard.account.address} onError={onSignerError}>
           <StandardSigner account={standard.account} signer={signer} />
         </SignerBoundary>
