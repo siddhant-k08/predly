@@ -1,0 +1,128 @@
+{
+ "slot": 529043144,
+ "blockSignatures": [
+  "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"
+ ],
+ "events": [
+  {
+   "signature": "36RP2qGkDCv67nQZCDykQSEguVgQPQ7E6kAzZdiGT3V6R2aaPMKoV8YsjDrzTk66aMTWkYpqkSKBFPK2X4Mk5Vej",
+   "name": "PositionLiquidated",
+   "time": 1796305491,
+   "position": "AwsTNieQ3TxNkzLPUxCsq8yJNKW31Z9pbfEJonzUnEc",
+   "owner": "EymvhV7VXrhjbCfz4T8uoY5LXBQAvvmRxKbxnf4JewTb",
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "poolLpAssets": "200952362728",
+    "poolReserved": "2743689466",
+    "position": "AwsTNieQ3TxNkzLPUxCsq8yJNKW31Z9pbfEJonzUnEc",
+    "owner": "EymvhV7VXrhjbCfz4T8uoY5LXBQAvvmRxKbxnf4JewTb",
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+    "markPrice": "183350",
+    "full": true
+   }
+  },
+  {
+   "signature": "56Vk2pgVqZaEPXjk1nw88ejx5LoJqRFKwecG4LZZ6NRiJBbkxZqhdm4bew4oKTJPPviuCuyKKxAwnXwdMYhr1ANz",
+   "name": "PositionLiquidated",
+   "time": 1796305491,
+   "position": "8aak2Kxj8F3ZU7K8Dyqhj2Swn4mZ88b6N5Hcuzd94v6N",
+   "owner": "2z1RaYMV79v1o6xiTNseNkUQCPymGiV7NDwPige9JvPk",
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "poolLpAssets": "200857081867",
+    "poolReserved": "3118360826",
+    "position": "8aak2Kxj8F3ZU7K8Dyqhj2Swn4mZ88b6N5Hcuzd94v6N",
+    "owner": "2z1RaYMV79v1o6xiTNseNkUQCPymGiV7NDwPige9JvPk",
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+    "markPrice": "183350",
+    "full": true
+   }
+  },
+  {
+   "signature": "4eJdisLhChLqbz58iYQq79Nhbnj1UhxpKwhEaknF5efp9a2DJANMqmob11moXeFF24TphmhKufm8WBBJadn3BtRV",
+   "name": "PositionLiquidated",
+   "time": 1796305491,
+   "position": "2n59awiXEGCyJwqzYoN4KprsnzyPJkYtHqadymGaqFm2",
+   "owner": "2fSR2v5PWkQogCG1S56i5YFJU7qQCaJ5j3MY5YGNq9Qk",
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "poolLpAssets": "200809585880",
+    "poolReserved": "3306596765",
+    "position": "2n59awiXEGCyJwqzYoN4KprsnzyPJkYtHqadymGaqFm2",
+    "owner": "2fSR2v5PWkQogCG1S56i5YFJU7qQCaJ5j3MY5YGNq9Qk",
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+    "markPrice": "183350",
+    "full": true
+   }
+  },
+  {
+   "signature": "36RP2qGkDCv67nQZCDykQSEguVgQPQ7E6kAzZdiGT3V6R2aaPMKoV8YsjDrzTk66aMTWkYpqkSKBFPK2X4Mk5Vej",
+   "name": "SnapshotPushed",
+   "time": 1796305491,
+   "position": null,
+   "owner": null,
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG"
+   }
+  },
+  {
+   "signature": "56Vk2pgVqZaEPXjk1nw88ejx5LoJqRFKwecG4LZZ6NRiJBbkxZqhdm4bew4oKTJPPviuCuyKKxAwnXwdMYhr1ANz",
+   "name": "SnapshotPushed",
+   "time": 1796305491,
+   "position": null,
+   "owner": null,
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG"
+   }
+  },
+  {
+   "signature": "4eJdisLhChLqbz58iYQq79Nhbnj1UhxpKwhEaknF5efp9a2DJANMqmob11moXeFF24TphmhKufm8WBBJadn3BtRV",
+   "name": "SnapshotPushed",
+   "time": 1796305491,
+   "position": null,
+   "owner": null,
+   "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+   "data": {
+    "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG"
+   }
+  }
+ ]
+}

@@ -7,6 +7,7 @@ type EventRow = {
   seq: number;
   slot: number | string;
   block_time: number | string | null;
+  tx_index: number | string | null;
   name: string;
   position: string | null;
   owner: string | null;
@@ -18,6 +19,7 @@ type Ev = {
   signature: string;
   slot: number;
   time: number | null;
+  txIndex: number | null;
   name: string;
   position: string | null;
   owner: string | null;
@@ -30,6 +32,7 @@ function toEv(r: EventRow): Ev {
     signature: r.signature,
     slot: Number(r.slot),
     time: r.block_time === null ? null : Number(r.block_time),
+    txIndex: r.tx_index === null || r.tx_index === undefined ? null : Number(r.tx_index),
     name: r.name,
     position: r.position,
     owner: r.owner,
@@ -37,6 +40,9 @@ function toEv(r: EventRow): Ev {
     data: JSON.parse(r.data) as Record<string, any>,
   };
 }
+
+export const ORDER_ASC = "slot asc, coalesce(tx_index, 2147483647) asc, signature asc, seq asc";
+export const ORDER_DESC = "slot desc, coalesce(tx_index, 2147483647) desc, signature desc, seq desc";
 
 const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
@@ -48,7 +54,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
   await app.register(cors, { origin: true });
 
   const query = async (where: string[], params: unknown[], limit = 200) => {
-    const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by slot desc, seq desc limit ${Math.min(Math.max(limit, 1), 2000)}`;
+    const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by ${ORDER_DESC} limit ${Math.min(Math.max(limit, 1), 2000)}`;
     return (await db.all<EventRow>(sql, params)).map(toEv);
   };
 
@@ -109,7 +115,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
     const ids = recent.map((r) => r.position);
     const evs = (
       await db.all<EventRow>(
-        `select * from events where position in (${ids.map(() => "?").join(",")}) and name in (${names}) order by slot asc, seq asc`,
+        `select * from events where position in (${ids.map(() => "?").join(",")}) and name in (${names}) order by ${ORDER_ASC}`,
         [...ids, ...POSITION_EVENTS],
       )
     ).map(toEv);
@@ -178,13 +184,19 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
 
   app.get("/api/pool/history", async () => {
     const rows = (await db.all<EventRow>(
-      `select * from events where name in (${POOL_EVENTS.map(() => "?").join(",")}) order by slot asc, seq asc`,
+      `select * from events where name in (${POOL_EVENTS.map(() => "?").join(",")}) order by ${ORDER_ASC}`,
       POOL_EVENTS,
     )).map(toEv);
     let lpAssets = 0n;
     let reserved = 0n;
     let supply = 0n;
-    const out: { t: number | null; lpAssets: string; reserved: string; lpSupply: string; sharePrice: number }[] = [];
+    const txsInSlot = new Map<number, Set<string>>();
+    const unordered = new Set<number>();
+    for (const e of rows) {
+      txsInSlot.set(e.slot, (txsInSlot.get(e.slot) ?? new Set<string>()).add(e.signature));
+      if (e.txIndex === null) unordered.add(e.slot);
+    }
+    const out: { t: number | null; lpAssets: string; reserved: string; lpSupply: string; sharePrice: number; ordered: boolean }[] = [];
     for (const e of rows) {
       const d = e.data;
       if (e.name === "LpDeposited" || e.name === "LpWithdrawn") {
@@ -195,7 +207,8 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
         reserved = BigInt(d.poolReserved);
       }
       const price = supply > 0n ? Number(((lpAssets + 1_000_000n) * 1_000_000n) / (supply + 1_000_000n)) / 1e6 : 1;
-      out.push({ t: e.time, lpAssets: lpAssets.toString(), reserved: reserved.toString(), lpSupply: supply.toString(), sharePrice: price });
+      const ordered = (txsInSlot.get(e.slot)?.size ?? 1) < 2 || !unordered.has(e.slot);
+      out.push({ t: e.time, lpAssets: lpAssets.toString(), reserved: reserved.toString(), lpSupply: supply.toString(), sharePrice: price, ordered });
     }
     return out;
   });

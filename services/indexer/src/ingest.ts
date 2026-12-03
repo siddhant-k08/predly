@@ -34,8 +34,12 @@ type Fetched = { events: number } | { error: string };
 
 type MissedRow = { signature: string; slot: number | string; block_time: number | string | null; attempts: number | string };
 
+export const ORDER_RETRY_MS = 10 * 60_000;
+export const ORDER_BACKLOG_PER_SYNC = 5;
+
 export class Ingestor {
   private running = false;
+  private readonly orderRetryAt = new Map<string, number>();
 
   constructor(
     private readonly rpc: SolanaRpc,
@@ -90,12 +94,14 @@ export class Ingestor {
             await this.queue(s.signature, s.slot, s.blockTime, got.error, now);
           } else {
             events += got.events;
+            await this.orderSlot(s.slot, now);
           }
         }
         if ((i + 1) % 100 === 0 || i + 1 === fresh.length) await this.setCursor(s.signature, s.slot);
       }
       if (fresh.length) this.log.info("indexed", { transactions: fresh.length, events, queued });
       await this.retryQueued(now);
+      await this.orderBacklog(now);
       return fresh.length;
     } finally {
       this.running = false;
@@ -128,11 +134,52 @@ export class Ingestor {
         ]);
       } else {
         await this.db.run("delete from missed where signature = ?", [m.signature]);
+        await this.orderSlot(BigInt(m.slot), now);
         recovered++;
         this.log.info("indexed a queued transaction", { signature: m.signature, events: got.events, attempts: Number(m.attempts) + 1 });
       }
     }
     return recovered;
+  }
+
+  async orderSlot(slot: bigint, now = Date.now()): Promise<boolean> {
+    const key = slot.toString();
+    const unordered = await this.db.all<{ signature: string }>("select distinct signature from events where slot = ? and tx_index is null", [Number(slot)]);
+    if (unordered.length === 0) return true;
+    const [count] = await this.db.all<{ n: number | string }>("select count(distinct signature) as n from events where slot = ?", [Number(slot)]);
+    if (Number(count?.n ?? 0) < 2) return true;
+    let order: readonly string[] | null = null;
+    try {
+      const block = await this.rpc
+        .getBlock(slot, { commitment: "confirmed", transactionDetails: "signatures", rewards: false, maxSupportedTransactionVersion: 1 })
+        .send();
+      order = block ? (block.signatures as readonly string[]) : null;
+    } catch (e) {
+      this.log.warn("block order not readable, same-slot events keep an unresolved order for now", { slot: key, err: e as Error });
+    }
+    if (!order) {
+      this.orderRetryAt.set(key, now + ORDER_RETRY_MS);
+      return false;
+    }
+    for (const { signature } of unordered) {
+      const index = order.indexOf(signature);
+      if (index >= 0) await this.db.run("update events set tx_index = ? where signature = ?", [index, signature]);
+    }
+    this.orderRetryAt.delete(key);
+    return true;
+  }
+
+  async orderBacklog(now = Date.now(), budget = ORDER_BACKLOG_PER_SYNC): Promise<number> {
+    const slots = await this.db.all<{ slot: number | string }>(
+      "select slot from events group by slot having count(distinct signature) > 1 and sum(case when tx_index is null then 1 else 0 end) > 0 order by slot desc limit 200",
+    );
+    let ordered = 0;
+    for (const { slot } of slots) {
+      if (ordered >= budget) break;
+      if ((this.orderRetryAt.get(String(slot)) ?? 0) > now) continue;
+      if (await this.orderSlot(BigInt(slot), now)) ordered++;
+    }
+    return ordered;
   }
 
   private async indexTransaction(signature: Signature, slot: bigint, blockTime: bigint | null, attempts: number): Promise<Fetched> {

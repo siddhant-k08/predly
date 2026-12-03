@@ -17,6 +17,7 @@ create table if not exists events (
   seq integer not null,
   slot bigint not null,
   block_time bigint,
+  tx_index integer,
   name text not null,
   position text,
   owner text,
@@ -113,5 +114,16 @@ export async function openDb(spec: string, repoRoot: string): Promise<Db> {
     ? await PgDb.open(spec)
     : await SqliteDb.open(path.resolve(repoRoot, spec.replace(/^sqlite:/, "")));
   await db.exec(SCHEMA);
+  await addBlockOrder(db);
   return db;
+}
+
+async function addBlockOrder(db: Db): Promise<void> {
+  if (db.kind === "postgres") {
+    await db.exec("alter table events add column if not exists tx_index integer");
+  } else {
+    const columns = await db.all<{ name: string }>("pragma table_info(events)");
+    if (!columns.some((c) => c.name === "tx_index")) await db.exec("alter table events add column tx_index integer");
+  }
+  await db.exec("create index if not exists events_order on events(slot, tx_index, seq)");
 }
