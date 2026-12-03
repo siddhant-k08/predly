@@ -1,11 +1,22 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, X, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, ExternalLink, X, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { explorerTx } from "@/lib/api";
+import { explorerTx, TxUnconfirmedError } from "@/lib/api";
 import { cn } from "@/lib/format";
 
-type Toast = { id: number; kind: "success" | "error"; title: string; body?: string; signature?: string };
+type Toast = { id: number; kind: "success" | "error" | "info"; title: string; body?: string; signature?: string };
+
+export const PENDING_TOAST: Omit<Toast, "id"> = {
+  kind: "info",
+  title: "Waiting for confirmation",
+  body: "The network hasn't confirmed it yet. This can take up to a minute.",
+};
+
+export function txErrorToast(e: unknown, title: string): Omit<Toast, "id"> {
+  if (e instanceof TxUnconfirmedError) return { kind: "info", title: "Not confirmed yet", body: e.message, signature: e.signature };
+  return { kind: "error", title, body: e instanceof Error ? e.message : "Transaction failed" };
+}
 
 const ToastContext = createContext<{ push: (t: Omit<Toast, "id">) => void } | null>(null);
 
@@ -22,7 +33,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (t: Omit<Toast, "id">) => {
       const id = Date.now() + Math.random();
       setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
-      setTimeout(() => dismiss(id), t.kind === "error" ? 9_000 : 6_000);
+      setTimeout(() => dismiss(id), t.kind === "success" ? 6_000 : 9_000);
     },
     [dismiss],
   );
@@ -36,11 +47,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role={t.kind === "error" ? "alert" : "status"}
             className={cn(
               "pointer-events-auto flex items-start gap-3 rounded-md border border-l-2 border-border-strong bg-card p-3 shadow-2xl shadow-black/40",
-              t.kind === "error" ? "border-l-destructive" : "border-l-yes",
+              t.kind === "error" ? "border-l-destructive" : t.kind === "info" ? "border-l-warning" : "border-l-yes",
             )}
           >
             {t.kind === "success" ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-yes" aria-hidden />
+            ) : t.kind === "info" ? (
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
             ) : (
               <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
             )}

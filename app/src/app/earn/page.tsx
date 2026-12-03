@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Flame } from "lucide-react";
 import { useId, useState } from "react";
 import { Sparkline } from "@/components/sparkline";
-import { useToast } from "@/components/toast";
+import { PENDING_TOAST, txErrorToast, useToast } from "@/components/toast";
 import { Button, Card, CardHeader, ErrorState, focusRing, Input, Label, PageHeader, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { runServerTx } from "@/lib/api";
@@ -40,7 +40,7 @@ export default function EarnPage() {
     try {
       if (kind === "deposit") {
         const amount = parseUsd(deposit);
-        const { signature } = await runServerTx(wallet.sign, "/tx/lp-deposit", { owner: wallet.address, amount: amount.toString() });
+        const { signature } = await runServerTx(wallet.sign, "/tx/lp-deposit", { owner: wallet.address, amount: amount.toString() }, { onPending: () => toast(PENDING_TOAST) });
         toast({ kind: "success", title: `Deposited ${usd(amount)}`, signature });
         setDeposit("");
       } else {
@@ -48,18 +48,17 @@ export default function EarnPage() {
         let shares = (amount * (p.lpSupply + 1_000_000n)) / (p.lpAssets + 1_000_000n);
         if (lp !== undefined && shares > lp) shares = lp;
         if (shares <= 0n) throw new Error("Amount is too small");
-        const { signature } = await runServerTx(wallet.sign, "/tx/lp-withdraw", { owner: wallet.address, shares: shares.toString() });
+        const { signature } = await runServerTx(wallet.sign, "/tx/lp-withdraw", { owner: wallet.address, shares: shares.toString() }, { onPending: () => toast(PENDING_TOAST) });
         toast({ kind: "success", title: `Withdrew about ${usd(vaultMath.lpAssetsForShares(shares, p.lpAssets, p.lpSupply))}`, signature });
         setWithdraw("");
       }
-      void qc.invalidateQueries({ queryKey: ["pool"] });
-      void qc.invalidateQueries({ queryKey: ["balance"] });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Transaction failed";
-      setError({ kind, msg });
-      toast({ kind: "error", title: kind === "deposit" ? "Deposit failed" : "Withdraw failed", body: msg });
+      setError({ kind, msg: e instanceof Error ? e.message : "Transaction failed" });
+      toast(txErrorToast(e, kind === "deposit" ? "Deposit failed" : "Withdraw failed"));
     } finally {
       setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["pool"] });
+      void qc.invalidateQueries({ queryKey: ["balance"] });
     }
   }
 

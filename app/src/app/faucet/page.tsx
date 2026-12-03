@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Flame } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useToast } from "@/components/toast";
+import { PENDING_TOAST, txErrorToast, useToast } from "@/components/toast";
 import { Button, Card, CardHeader, focusRing, PageHeader, Stat } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { runServerTx } from "@/lib/api";
@@ -29,15 +29,16 @@ export default function FaucetPage() {
     setBusy(amount);
     setError(null);
     try {
-      const { signature } = await runServerTx(wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (amount * USD).toString() });
+      const { signature } = await runServerTx(
+        wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (amount * USD).toString() }, { onPending: () => toast(PENDING_TOAST) },
+      );
       toast({ kind: "success", title: `Received ${usd(amount * USD, 0)} test USDC`, signature });
-      void qc.invalidateQueries({ queryKey: ["balance"] });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Faucet failed";
-      setError(msg);
-      toast({ kind: "error", title: "Faucet failed", body: msg });
+      setError(e instanceof Error ? e.message : "Faucet failed");
+      toast(txErrorToast(e, "Faucet failed"));
     } finally {
       setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["balance"] });
     }
   }
 

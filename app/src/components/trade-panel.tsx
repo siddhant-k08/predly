@@ -11,7 +11,7 @@ import { marketFreshness } from "@/lib/freshness";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { liquidationRule } from "@/lib/liquidation";
 import type { MarketDto, OpenQuote } from "@/lib/types";
-import { useToast } from "./toast";
+import { PENDING_TOAST, txErrorToast, useToast } from "./toast";
 import { Button, focusRing, Input, Label, Segmented } from "./ui";
 import { useWallet } from "./wallet";
 
@@ -142,22 +142,21 @@ export function TradePanel({ market }: { market: MarketDto }) {
         outcome,
         marginIn: marginIn.toString(),
         leverageBps: Math.round(leverage * 10_000),
-      });
+      }, { onPending: () => toast(PENDING_TOAST) });
       toast({
         kind: "success",
         title: `Opened ${leverage}x ${outcome === 0 ? "YES" : "NO"} at ${cents(built.price)}`,
         body: `Liquidation at ${cents(built.preview.liquidationPrice)}. Manage it in Portfolio.`,
         signature,
       });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transaction failed");
+      toast(txErrorToast(e, "Couldn't open the position"));
+    } finally {
+      setBusy(false);
       void qc.invalidateQueries({ queryKey: ["positions"] });
       void qc.invalidateQueries({ queryKey: ["balance"] });
       void qc.invalidateQueries({ queryKey: ["market", market.address] });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Transaction failed";
-      setError(msg);
-      toast({ kind: "error", title: "Couldn't open the position", body: msg });
-    } finally {
-      setBusy(false);
     }
   }
 

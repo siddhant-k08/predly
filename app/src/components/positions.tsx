@@ -10,7 +10,7 @@ import { cents, cn, dateTime, formatLeverage, pct, signedUsd, usd } from "@/lib/
 import { marketFreshness } from "@/lib/freshness";
 import { useServiceConfig } from "@/lib/hooks";
 import type { ConfigParamsDto, MarketDto } from "@/lib/types";
-import { useToast } from "./toast";
+import { PENDING_TOAST, txErrorToast, useToast } from "./toast";
 import { Button, focusRing, Input, Label } from "./ui";
 import type { AppWallet } from "./wallet";
 import { isResolved, isTrading } from "@/lib/phase";
@@ -93,24 +93,25 @@ export function PositionCard({
     try {
       if (kind === "close") {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
-          wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address },
+          wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address }, { onPending: () => toast(PENDING_TOAST) },
         );
         toast({ kind: "success", title: `Closed at ${cents(built.price)}`, body: `Received ${usd(built.preview.toTrader)} (${signedUsd(built.preview.pnl)} P&L).`, signature });
       } else {
         const amount = parseUsd(topUp);
-        const { signature } = await runServerTx(wallet.sign, "/tx/add-margin", { owner: wallet.address, position: pos.address, amount: amount.toString() });
+        const { signature } = await runServerTx(
+          wallet.sign, "/tx/add-margin", { owner: wallet.address, position: pos.address, amount: amount.toString() }, { onPending: () => toast(PENDING_TOAST) },
+        );
         toast({ kind: "success", title: `Added ${usd(amount)} margin`, signature });
         setTopUp("");
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transaction failed");
+      toast(txErrorToast(e, kind === "close" ? "Couldn't close" : "Couldn't add margin"));
+    } finally {
+      setBusy(null);
       void qc.invalidateQueries({ queryKey: ["positions"] });
       void qc.invalidateQueries({ queryKey: ["balance"] });
       void qc.invalidateQueries({ queryKey: ["positionHistory"] });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Transaction failed";
-      setError(msg);
-      toast({ kind: "error", title: kind === "close" ? "Couldn't close" : "Couldn't add margin", body: msg });
-    } finally {
-      setBusy(null);
     }
   }
 

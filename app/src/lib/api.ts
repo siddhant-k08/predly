@@ -51,18 +51,73 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
 
 export type SignFn = (txBase64: string) => Promise<string>;
 
+export class TxUnconfirmedError extends ApiError {
+  constructor(
+    message: string,
+    readonly signature?: string,
+  ) {
+    super(message, 0);
+  }
+}
+
+type SubmitResult = { txId: string; signature: string; status?: "confirmed" | "pending" };
+type TxStatus = { txId: string; status: "unsubmitted" | "pending" | "confirmed" | "failed" | "expired"; signature?: string; error?: string | null };
+
+const STATUS_POLL_MS = 2_000;
+const STATUS_WAIT_MS = 120_000;
+const UNCONFIRMED = "Still waiting for the network to confirm it. Check your portfolio before trying again.";
+
+async function waitForOutcome(txId: string, signed: string, known?: string): Promise<string> {
+  const deadline = Date.now() + STATUS_WAIT_MS;
+  let signature = known;
+  let resent = false;
+  while (Date.now() < deadline) {
+    let s: TxStatus | null = null;
+    try {
+      s = await getJson<TxStatus>(`${PRICE_URL}/tx/status?txId=${encodeURIComponent(txId)}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        throw new TxUnconfirmedError("We lost track of this transaction. Check your portfolio before trying again.", signature);
+      }
+    }
+    if (s) {
+      signature = s.signature ?? signature;
+      if (s.status === "confirmed" && s.signature) return s.signature;
+      if (s.status === "failed") throw new ApiError(s.error ?? "Transaction failed", 422, { signature: s.signature });
+      if (s.status === "expired") throw new ApiError(s.error ?? "The transaction expired before it landed. Try again.", 409);
+      if (s.status === "unsubmitted" && !resent) {
+        resent = true;
+        const r = await postJson<SubmitResult>("/tx/submit", { txId, transaction: signed }).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status !== 0) throw e;
+          return null;
+        });
+        if (r && r.status !== "pending") return r.signature;
+        signature = r?.signature ?? signature;
+        continue;
+      }
+    }
+    await new Promise((r) => setTimeout(r, STATUS_POLL_MS));
+  }
+  throw new TxUnconfirmedError(UNCONFIRMED, signature);
+}
+
 export async function runServerTx<T extends { txId: string; transaction: string }>(
   sign: SignFn,
   path: string,
   body: Record<string, unknown>,
+  opts: { onPending?: () => void } = {},
 ): Promise<{ built: T; signature: string }> {
   const built = await postJson<T>(path, body);
   const signed = await sign(built.transaction);
-  const { signature } = await postJson<{ signature: string }>("/tx/submit", {
-    txId: built.txId,
-    transaction: signed,
-  });
-  return { built, signature };
+  let res: SubmitResult | null = null;
+  try {
+    res = await postJson<SubmitResult>("/tx/submit", { txId: built.txId, transaction: signed });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 0) throw e;
+  }
+  if (res && res.status !== "pending") return { built, signature: res.signature };
+  opts.onPending?.();
+  return { built, signature: await waitForOutcome(built.txId, signed, res?.signature) };
 }
 
 export function explorerTx(signature: string): string {
