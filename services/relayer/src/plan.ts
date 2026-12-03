@@ -1,0 +1,65 @@
+import { MarketStatus } from "@solpred/sdk";
+
+export type SourceInfo = { status: string; result?: number };
+
+export type SyncAction =
+  | { kind: "resolve"; close: boolean; winningOutcome: number }
+  | { kind: "void" }
+  | { kind: "close" }
+  | null;
+
+type MarketLike = { status: MarketStatus; openPositions: number; settleDeadline: bigint };
+
+export function needsSync(status: MarketStatus): boolean {
+  return status === MarketStatus.Active || status === MarketStatus.Closed;
+}
+
+export function syncAction(status: MarketStatus, info: SourceInfo): SyncAction {
+  if (!needsSync(status)) return null;
+  if (info.status === "resolved" && (info.result === 0 || info.result === 1)) {
+    return { kind: "resolve", close: status === MarketStatus.Active, winningOutcome: info.result };
+  }
+  if (info.status === "voided") return { kind: "void" };
+  if (info.status === "closed" && status === MarketStatus.Active) return { kind: "close" };
+  return null;
+}
+
+export function needsSettlement(m: MarketLike): boolean {
+  return (m.status === MarketStatus.Settling || m.status === MarketStatus.Voided) && m.openPositions > 0;
+}
+
+export function secondsPastSettlingWindow(m: MarketLike, nowSecs: number): number | null {
+  if (m.status !== MarketStatus.Settling || m.openPositions === 0) return null;
+  const late = nowSecs - Number(m.settleDeadline);
+  return late > 0 ? late : null;
+}
+
+export function earlierReduceOnly(
+  m: { status: MarketStatus; closeTs: bigint; reduceOnlyTs: bigint },
+  source: { status: string; closeTime: number },
+  nowSecs: number,
+): bigint | null {
+  if (m.status !== MarketStatus.Active) return null;
+  const now = BigInt(Math.floor(nowSecs));
+  let to: bigint;
+  if (source.status !== "open" && source.status !== "upcoming") {
+    to = now;
+  } else {
+    const sourceClose = BigInt(source.closeTime);
+    if (sourceClose >= m.closeTs) return null;
+    to = sourceClose - (m.closeTs - m.reduceOnlyTs);
+  }
+  if (to < now) to = now;
+  return to < m.reduceOnlyTs ? to : null;
+}
+
+export function freezeMode(
+  m: { status: MarketStatus; closingFrozenAt: bigint; atRiskPositions: number },
+  sourceStatus: string,
+): "push" | "existing" | null {
+  if (m.closingFrozenAt > 0n || m.atRiskPositions === 0) return null;
+  if (m.status !== MarketStatus.Active && m.status !== MarketStatus.Closed) return null;
+  if (sourceStatus === "closed") return "push";
+  if (sourceStatus === "resolved") return "existing";
+  return null;
+}

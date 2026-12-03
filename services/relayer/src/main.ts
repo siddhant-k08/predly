@@ -1,0 +1,162 @@
+import type { Account, Address, Instruction } from "@solana/kit";
+import { createLogger, createSourceRegistry, every, fetchJson, getEnv, loadKeypairSigner, nowSecs, snapshotFrom, startHealthFromEnv, type MarkEntry } from "@solpred/common";
+import {
+  buildPartiallySigned,
+  closeMarketIx,
+  createRpc,
+  fetchAllMarkets,
+  fetchMarket,
+  fetchPositions,
+  freezeClosingSnapshotIx,
+  loadProtocol,
+  moveReduceOnlyIx,
+  processClosingIx,
+  pushSnapshotIx,
+  resolveMarketIx,
+  resultSnapshot,
+  sendAndConfirm,
+  settlePositionIx,
+  SourcePhase,
+  toTransactionError,
+  type Market,
+  vaultMath,
+} from "@solpred/sdk";
+import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, secondsPastSettlingWindow, syncAction } from "./plan";
+
+const log = createLogger("relayer");
+const SETTLE_BATCH = Number(process.env.SETTLE_BATCH ?? 4);
+
+async function main() {
+  const env = getEnv();
+  const rpc = createRpc(env.rpcUrl);
+  const operator = await loadKeypairSigner(env.operatorKeypair);
+  const protocol = await loadProtocol(rpc, env.programId);
+  if (protocol.operator !== operator.address) throw new Error("OPERATOR_KEYPAIR is not the program operator");
+  const sources = createSourceRegistry(env);
+
+  async function send(ixs: Instruction[], label: string, fields: Record<string, unknown>) {
+    try {
+      const { transaction, lastValidBlockHeight } = await buildPartiallySigned(rpc, operator, ixs);
+      const signature = await sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
+      log.info(label, { ...fields, signature });
+      return true;
+    } catch (e) {
+      const err = toTransactionError(e);
+      log.warn(`${label} failed`, { ...fields, err: err.message, code: err.programErrorCode, logs: err.logs?.slice(-6) });
+      return false;
+    }
+  }
+
+  async function resultSnapshotIx(market: Address, phase: SourcePhase): Promise<Instruction> {
+    const { mark } = resultSnapshot(phase);
+    return pushSnapshotIx(protocol, { operator, market, mark, index: mark, priceTs: BigInt(nowSecs()), phase });
+  }
+
+  async function atRiskPositions(market: Address) {
+    const all = await fetchPositions(rpc, { market }, env.programId);
+    return all.filter((p) => vaultMath.needsClosing(p.data.margin, p.data.openFee, p.data.holdingFeePaid, p.data.shares, p.data.entryPrice));
+  }
+
+  async function processAtRisk(market: Address, fields: Record<string, unknown>) {
+    for (const p of await atRiskPositions(market)) {
+      const ix = await processClosingIx(protocol, { processor: operator, position: { address: p.address as Address, data: p.data } });
+      await send([ix], "processed at the closing snapshot", { ...fields, position: p.address });
+    }
+  }
+
+  async function syncMarket(m: Account<Market>) {
+    const { status, sourceId, source } = m.data;
+    if (!needsSync(status)) return;
+    const adapter = sources.get(source);
+    if (!adapter) return;
+    const info = await adapter.fetchMarket(sourceId);
+    const market = m.address as Address;
+    const fields = { market, sourceId, sourceStatus: info.status };
+
+    const earlier = earlierReduceOnly(m.data, info, nowSecs());
+    if (earlier !== null) {
+      await send([await moveReduceOnlyIx(protocol, { operator, market, reduceOnlyTs: earlier })], "reduce-only brought forward", {
+        ...fields,
+        sourceCloseTime: info.closeTime,
+        reduceOnlyTs: earlier,
+      });
+    }
+    const fresh = earlier === null ? m.data : (await fetchMarket(rpc, market)).data;
+    const mode = freezeMode(fresh, info.status);
+    if (mode === "push") {
+      const marks = await fetchJson<Record<string, MarkEntry>>(`${env.priceServiceUrl}/marks`, { retries: 1, timeoutMs: 3_000 }).catch(() => null);
+      const entry = marks?.[market];
+      if (entry) {
+        const snap = snapshotFrom(entry);
+        const push = await pushSnapshotIx(protocol, { operator, market, ...snap, phase: SourcePhase.Closed });
+        if (await send([push, await freezeClosingSnapshotIx(protocol, { operator, market })], "closing snapshot frozen", { ...fields, mark: snap.mark, priceTs: snap.priceTs })) {
+          await processAtRisk(market, fields);
+        }
+      } else {
+        log.warn("no live marks to freeze a closing snapshot", fields);
+      }
+    } else if (mode === "existing") {
+      log.warn("source result seen before any closing snapshot", fields);
+      if (await send([await freezeClosingSnapshotIx(protocol, { operator, market })], "closing snapshot frozen from the latest snapshot", fields)) {
+        await processAtRisk(market, fields);
+      } else {
+        log.warn("no usable pre-result snapshot: positions at risk settle at the result (P1-05 rule)", { ...fields, atRisk: fresh.atRiskPositions });
+      }
+    }
+
+    const action = syncAction(status, info);
+    if (!action) return;
+
+    if (action.kind === "resolve") {
+      const phase = action.winningOutcome === 0 ? SourcePhase.ResolvedYes : SourcePhase.ResolvedNo;
+      const ixs: Instruction[] = [await resultSnapshotIx(market, phase)];
+      if (action.close) ixs.push(await closeMarketIx(protocol, { operator, market }));
+      ixs.push(await resolveMarketIx(protocol, { operator, market }));
+      await send(ixs, "resolved", { ...fields, winner: action.winningOutcome === 0 ? "YES" : "NO", openPositions: m.data.openPositions });
+    } else if (action.kind === "void") {
+      await send([await resultSnapshotIx(market, SourcePhase.Voided), await resolveMarketIx(protocol, { operator, market })], "voided", fields);
+    } else {
+      await send([await closeMarketIx(protocol, { operator, market })], "closed", fields);
+    }
+  }
+
+  async function settleMarket(m: Account<Market>) {
+    if (m.data.closingFrozenAt > 0n && m.data.atRiskPositions > 0) {
+      await processAtRisk(m.address as Address, { market: m.address, sourceId: m.data.sourceId });
+    }
+    const positions = await fetchPositions(rpc, { market: m.address as Address }, env.programId);
+    for (let i = 0; i < positions.length; i += SETTLE_BATCH) {
+      const chunk = positions.slice(i, i + SETTLE_BATCH);
+      const ixs = await Promise.all(
+        chunk.map((p) => settlePositionIx(protocol, { settler: operator, position: { address: p.address as Address, data: p.data } })),
+      );
+      await send(ixs, "settled", { market: m.address, sourceId: m.data.sourceId, count: chunk.length });
+    }
+  }
+
+  every(Number(process.env.RELAYER_INTERVAL_MS ?? 15_000), async () => {
+    const markets = await fetchAllMarkets(rpc, env.programId);
+    for (const m of markets) {
+      try {
+        if (needsSync(m.data.status)) await syncMarket(m);
+      } catch (e) {
+        log.warn("sync failed", { market: m.address, sourceId: m.data.sourceId, err: e as Error });
+      }
+    }
+    for (const m of await fetchAllMarkets(rpc, env.programId)) {
+      const late = secondsPastSettlingWindow(m.data, nowSecs());
+      if (late !== null) {
+        log.error("settling window missed", { market: m.address, sourceId: m.data.sourceId, openPositions: m.data.openPositions, secondsLate: late });
+      }
+      if (needsSettlement(m.data)) await settleMarket(m);
+    }
+  }, log, "tick");
+
+  startHealthFromEnv();
+  log.info("relayer running", { operator: operator.address });
+}
+
+main().catch((e) => {
+  log.error("fatal", { err: e as Error });
+  process.exit(1);
+});
