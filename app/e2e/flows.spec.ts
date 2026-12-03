@@ -80,3 +80,13 @@ test("docs navigation works and the theme choice survives a reload", async ({ pa
   await page.reload();
   await expect(page.getByRole("switch", { name: "Dark mode" })).toHaveAttribute("aria-checked", flipped);
 });
+
+test("docs search finds a section by its content and opens it", async ({ page }) => {
+  await page.goto("/docs");
+  await page.getByRole("button", { name: /Search the docs/ }).click();
+  await page.getByRole("textbox", { name: "Search the docs" }).fill("bankruptcy price");
+  await page.getByRole("dialog", { name: "Search documentation" }).getByRole("link", { name: /Liquidation price/ }).first().click();
+  await expect(page).toHaveURL(/\/docs\/liquidation#liquidation-price$/);
+  await expect(page.getByRole("heading", { level: 2, name: "Liquidation price" })).toBeInViewport();
+});
+
