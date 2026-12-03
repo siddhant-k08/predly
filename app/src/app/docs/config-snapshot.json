@@ -1,0 +1,74 @@
+{
+  "cluster": "devnet",
+  "programId": "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni",
+  "usdcMint": "CpALifqX3q5z43LEx3ckFLZqJ8Lx9GXR4NHuRSko5f8U",
+  "lpMint": "4nKdgk1vf6RrsThkjMgwPEXro9mfPUumwkQ4xhiGE8Av",
+  "pool": "3pJx2bSXnNRstGaagkF3qrzT7ynJu1pJBVq2cpFf1kMe",
+  "vault": "7FLLuuqTf7axsRdzLQBgf6ASDMbq3Du8nQy59CsfxDMd",
+  "operator": "A1ZGdYwQGP6uf3n42M4jQRMnqu5X5xJ6XQpzQE4hTdhg",
+  "sponsor": "6dntzpZhbUvKdM7ddzdjCpiSVqTKdh5aQXSHNTKTbHCK",
+  "priceSigner": "EHLqpjwcF4HL2JkvAhbVhWugRTMP6agn9j2LT7jL9MSR",
+  "markNotionalUsd": 500,
+  "maxSpread": 0.04,
+  "maxMarkDiscount": 0.03,
+  "quoteTtlSecs": 20,
+  "slippageBps": 100,
+  "sources": [
+    "Kalshi"
+  ],
+  "features": {
+    "reduce": true,
+    "lpQuote": true,
+    "trading": true
+  },
+  "params": {
+    "admin": "3Sh78xdVUyVwBrqKzb4PGhiofVRxsW2sHYp2AmZtwN69",
+    "operator": "A1ZGdYwQGP6uf3n42M4jQRMnqu5X5xJ6XQpzQE4hTdhg",
+    "priceSigner": "EHLqpjwcF4HL2JkvAhbVhWugRTMP6agn9j2LT7jL9MSR",
+    "usdcMint": "CpALifqX3q5z43LEx3ckFLZqJ8Lx9GXR4NHuRSko5f8U",
+    "treasury": "JE3HuFzduKriTgfSVJ27V2tecV1wtTXWZn1jRKqqZoGe",
+    "maxLeverageBps": 40000,
+    "entryMarginBps": 2500,
+    "marginSteps": [
+      {
+        "withinSecs": 86400,
+        "marginBps": 3333
+      },
+      {
+        "withinSecs": 3600,
+        "marginBps": 5000
+      },
+      {
+        "withinSecs": 900,
+        "marginBps": 6666
+      }
+    ],
+    "oiMarginStartBps": 2500,
+    "oiMarginAddonBps": 2500,
+    "maintMarginBps": 2000,
+    "openFeeBps": 10,
+    "profitFeeBps": 1000,
+    "protocolShareBps": 3000,
+    "holdingFeeBpsPerDay": 5,
+    "marketCapBps": 500,
+    "maxPriceAgeSecs": 30,
+    "settleWindowSecs": 3600,
+    "closingWindowSecs": 600,
+    "liqFloor": 0,
+    "liqFloorEntryBps": 1500,
+    "liqTargetBps": 4000,
+    "liqPenaltyBps": 2500,
+    "liqMinRemainingBps": 1000,
+    "liqMinPartialValue": "10000000",
+    "liqPartial": true,
+    "insuranceFeeBps": 1000,
+    "insurancePenaltyBps": 5000,
+    "minMargin": "1000000",
+    "faucetDailyLimit": "1000000000",
+    "paused": false,
+    "sideCapBps": 0,
+    "minHoldSecs": 0,
+    "minOpenPrice": 20000,
+    "maxOpenPrice": 980000
+  }
+}

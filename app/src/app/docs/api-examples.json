@@ -1,0 +1,371 @@
+{
+ "markets": {
+  "path": "/markets",
+  "fetchedAt": "2026-12-03T21:52:19Z",
+  "body": [
+   {
+    "address": "4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY",
+    "source": 1,
+    "sourceId": "KXBTCD-26DEC0317-T54249.99",
+    "status": "Active",
+    "winningOutcome": 255,
+    "closeTs": "1796335200",
+    "reduceOnlyTs": "1796334900",
+    "settleDeadline": "0",
+    "createdTs": "1796316317",
+    "resolvedTs": "0",
+    "reserved": "3827203908",
+    "openInterest": "80000000",
+    "openPositions": 1,
+    "title": "BTC price on Dec 3, 2026 at 5pm EST?",
+    "yesLabel": "$54,250 or above",
+    "noLabel": "Not $54,250 or above",
+    "sourceStatus": "open",
+    "url": "https://kalshi.com/markets/kxbtcd/bitcoin-price-abovebelow/kxbtcd-26dec0317",
+    "apiUrl": "https://api.elections.kalshi.com/trade-api/v2/markets/KXBTCD-26DEC0317-T54249.99/orderbook",
+    "group": "KXBTCD-26DEC0317",
+    "priceTs": 1796334739,
+    "priceAgeSecs": 1,
+    "stale": false,
+    "paused": null,
+    "yes": {
+     "mark": "20953",
+     "rawMark": "20919",
+     "openPrice": "20953",
+     "closePrice": "20919",
+     "bestBid": 0.03,
+     "bestAsk": 0.040000000000000036,
+     "spread": 0.010000000000000037,
+     "bidDepthUsd": 819,
+     "tradable": true,
+     "openable": true,
+     "reason": null,
+     "maxOpenNotional": 1064,
+     "bids": [
+      [
+       0.03,
+       2197
+      ],
+      [
+       0.02,
+       32483
+      ]
+     ]
+    },
+    "no": {
+     "mark": "955446",
+     "rawMark": "960000",
+     "openPrice": "960000",
+     "closePrice": "955446",
+     "bestBid": 0.96,
+     "bestAsk": 0.97,
+     "spread": 0.010000000000000009,
+     "bidDepthUsd": 52817,
+     "tradable": true,
+     "openable": true,
+     "reason": null,
+     "maxOpenNotional": 38535,
+     "bids": [
+      [
+       0.96,
+       2208
+      ],
+      [
+       0.95,
+       594
+      ]
+     ]
+    },
+    "error": null
+   }
+  ]
+ },
+ "marks": {
+  "path": "/marks",
+  "fetchedAt": "2026-12-03T21:52:21Z",
+  "body": {
+   "4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY": {
+    "status": "Active",
+    "priceTs": 1796334739,
+    "stale": false,
+    "yes": {
+     "mark": "20953",
+     "index": "20919",
+     "tradable": true
+    },
+    "no": {
+     "mark": "955446",
+     "index": "960000",
+     "tradable": true
+    },
+    "source": {
+     "status": "open",
+     "result": null
+    }
+   }
+  }
+ },
+ "lpQuote": {
+  "path": "/lp/quote",
+  "fetchedAt": "2026-12-03T21:52:22Z",
+  "body": {
+   "depositPrice": "1003525098192",
+   "withdrawPrice": "1003525098192",
+   "bookPrice": "1004164244106",
+   "unrealized": "-128053207",
+   "openPositions": 2,
+   "unpriced": 0,
+   "free": "197208295471",
+   "scale": "1000000000000",
+   "legacy": false
+  }
+ },
+ "stats": {
+  "path": "/api/stats",
+  "fetchedAt": "2026-12-03T21:52:23Z",
+  "body": {
+   "volume": "11675000000",
+   "opens": 41,
+   "cuts": 3,
+   "closes": 18,
+   "reduces": 1,
+   "liquidations": 8,
+   "partialLiquidations": 20,
+   "settlements": 13,
+   "fees": "61316207",
+   "penalties": "72443690",
+   "traderPnl": "-830693607"
+  }
+ },
+ "positionsHistory": {
+  "path": "/api/positions/history?owner=FBLc4ManKT2XupAoW2fNE9YLDqiPv1FHWzkZhXtSFCcp&limit=2",
+  "fetchedAt": "2026-12-03T21:53:47Z",
+  "body": [
+   {
+    "position": "9p4jXxriRHuf4k7u1QkQbg1zYn2RDQj7RMkBYNvrV8nH",
+    "market": "4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY",
+    "status": "open",
+    "marginAdded": "0",
+    "outcome": 0,
+    "shares": "3907203907",
+    "entryPrice": "20475",
+    "notional": "80000000",
+    "marginIn": "40000000",
+    "openFee": "80000",
+    "leverageBps": 20000,
+    "openedAt": 1796329685,
+    "openSignature": "2Cq6soy9p6ZHU149FwZXS2yeP2v5P5EAeukBB8hJCCqtB3xvufwYRbedw76i2MsgVLmZyNiRMk8KDQ5BbE7XrYYc"
+   }
+  ]
+ },
+ "trades": {
+  "path": "/api/trades?limit=2",
+  "fetchedAt": "2026-12-03T21:52:24Z",
+  "body": [
+   {
+    "signature": "9VMNtgY2poSM2KpDF71XkHoyfzW8RjqvFVsPbjynWxPn63WdTpA9MNJBRZcVddTvcFXjqqphiQUuCfgdpN2MAfP",
+    "slot": 529151974,
+    "time": 1796331623,
+    "name": "PositionLiquidated",
+    "position": "Fjb9eHfSAeiMP4Jzxw8S2crqPqSvpDzdS6jeynxVEt6G",
+    "owner": "EJVTwGeHZ8pgxf5bXdXn7EX4KtKEoNHiXva7SAwRy5wK",
+    "market": "3daHppnbbniTR4BTaEeLpwSjyfVxFWyVAFyGMAFWoqm9",
+    "data": {
+     "position": "Fjb9eHfSAeiMP4Jzxw8S2crqPqSvpDzdS6jeynxVEt6G",
+     "owner": "EJVTwGeHZ8pgxf5bXdXn7EX4KtKEoNHiXva7SAwRy5wK",
+     "market": "3daHppnbbniTR4BTaEeLpwSjyfVxFWyVAFyGMAFWoqm9",
+     "outcome": 1,
+     "shares": "36748001",
+     "entryPrice": "940000",
+     "markPrice": "261490",
+     "margin": "27874534",
+     "equity": "2940093",
+     "bankruptcyPrice": "181484",
+     "full": true,
+     "sharesClosed": "36748001",
+     "sharesAfter": "0",
+     "marginAfter": "0",
+     "closePrice": "241488",
+     "penalty": "735024",
+     "returned": "2205069",
+     "shortfall": "0",
+     "profitFee": "0",
+     "holdingFee": "554",
+     "priceTs": "1796331622",
+     "ts": "1796331622",
+     "poolLpAssets": "201183813986",
+     "poolReserved": "3975518515"
+    }
+   }
+  ]
+ },
+ "events": {
+  "path": "/api/events?limit=2",
+  "fetchedAt": "2026-12-03T21:52:25Z",
+  "body": [
+   {
+    "signature": "35RMT7tGWBiRpeKP7nj3gTXGtQLAnQvsaPprg6CAAjLc9MKk2d1cJDCrgKaztqCwTShxeGLMTSMPdwPBDYTnzViK",
+    "slot": 529162754,
+    "time": 1796334214,
+    "name": "MarketCreated",
+    "position": null,
+    "owner": null,
+    "market": "7y95eVtpkLi5iXBZWtLfnEMTzWtv712tyVL5Z8LRPSW9",
+    "data": {
+     "market": "7y95eVtpkLi5iXBZWtLfnEMTzWtv712tyVL5Z8LRPSW9",
+     "marketId": "d469368ec3a823571d05923650d92dcbc3c45f7568c0f9b6331bd049856417b8",
+     "source": 1,
+     "sourceId": "KXSOLD-26DEC0417-T68.9999",
+     "closeTs": "1796421600",
+     "reduceOnlyTs": "1796421300",
+     "ts": "1796334214"
+    }
+   }
+  ]
+ },
+ "poolHistory": {
+  "path": "/api/pool/history",
+  "fetchedAt": "2026-12-03T21:53:48Z",
+  "body": [
+   {
+    "t": 1796329685,
+    "lpAssets": "201158512088",
+    "reserved": "3977723396",
+    "lpSupply": "200349505574",
+    "sharePrice": 1.004037
+   },
+   {
+    "t": 1796331623,
+    "lpAssets": "201183813986",
+    "reserved": "3975518515",
+    "lpSupply": "200349505574",
+    "sharePrice": 1.004164
+   }
+  ]
+ },
+ "history": {
+  "path": "/history?market=4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY",
+  "fetchedAt": "2026-12-03T21:53:46Z",
+  "body": [
+   {
+    "t": 1796326977160,
+    "yes": null,
+    "no": 0.98
+   },
+   {
+    "t": 1796326992901,
+    "yes": null,
+    "no": 0.98
+   }
+  ]
+ },
+ "health": {
+  "path": "/health",
+  "fetchedAt": "2026-12-03T21:52:18Z",
+  "body": {
+   "ok": true,
+   "cluster": "devnet",
+   "programId": "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni",
+   "operator": "A1ZGdYwQGP6uf3n42M4jQRMnqu5X5xJ6XQpzQE4hTdhg",
+   "sponsor": "6dntzpZhbUvKdM7ddzdjCpiSVqTKdh5aQXSHNTKTbHCK",
+   "priceSigner": "EHLqpjwcF4HL2JkvAhbVhWugRTMP6agn9j2LT7jL9MSR",
+   "markets": 61,
+   "time": 1796334739
+  }
+ },
+ "status": {
+  "path": "/status",
+  "fetchedAt": "2026-12-03T21:52:17Z",
+  "body": {
+   "ok": true,
+   "children": [
+    {
+     "name": "price",
+     "running": true,
+     "pid": 60,
+     "healthy": true,
+     "work": [],
+     "upSecs": 7770,
+     "restarts": 0,
+     "lastExit": null
+    }
+   ],
+   "wallets": [
+    {
+     "label": "operator",
+     "address": "A1ZGdYwQGP6uf3n42M4jQRMnqu5X5xJ6XQpzQE4hTdhg",
+     "sol": "1.920",
+     "low": false,
+     "error": null
+    }
+   ],
+   "alerts": [],
+   "time": 1796334738
+  }
+ },
+ "quote": {
+  "path": "/quote?market=4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY&outcome=0",
+  "fetchedAt": "2026-12-03T21:53:45Z",
+  "body": {
+   "market": "4PTwcqop3QohqT2BPXPZ8HqxUN4ecZ1FyaY3tityXTVY",
+   "outcome": 0,
+   "priceTs": 1796334823,
+   "mark": null,
+   "rawMark": null,
+   "openPrice": null,
+   "closePrice": null,
+   "bestBid": null,
+   "bestAsk": 0.010000000000000009,
+   "spread": null,
+   "bidDepthUsd": 0,
+   "tradable": false,
+   "openable": false,
+   "reason": "book holds $0 of bids, needs $500",
+   "maxOpenNotional": null,
+   "bids": []
+  }
+ },
+ "config": {
+  "path": "/config",
+  "fetchedAt": "2026-12-03T21:52:19Z",
+  "body": {
+   "cluster": "devnet",
+   "rpcUrl": "https://api.devnet.solana.com",
+   "programId": "K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni",
+   "usdcMint": "CpALifqX3q5z43LEx3ckFLZqJ8Lx9GXR4NHuRSko5f8U",
+   "lpMint": "4nKdgk1vf6RrsThkjMgwPEXro9mfPUumwkQ4xhiGE8Av",
+   "pool": "3pJx2bSXnNRstGaagkF3qrzT7ynJu1pJBVq2cpFf1kMe",
+   "vault": "7FLLuuqTf7axsRdzLQBgf6ASDMbq3Du8nQy59CsfxDMd",
+   "operator": "A1ZGdYwQGP6uf3n42M4jQRMnqu5X5xJ6XQpzQE4hTdhg",
+   "sponsor": "6dntzpZhbUvKdM7ddzdjCpiSVqTKdh5aQXSHNTKTbHCK",
+   "priceSigner": "EHLqpjwcF4HL2JkvAhbVhWugRTMP6agn9j2LT7jL9MSR",
+   "markNotionalUsd": 500,
+   "maxSpread": 0.04,
+   "maxMarkDiscount": 0.03,
+   "quoteTtlSecs": 20,
+   "slippageBps": 100,
+   "sources": [
+    "Kalshi"
+   ],
+   "features": {
+    "reduce": true,
+    "lpQuote": true,
+    "trading": true
+   },
+   "dataRights": {
+    "paused": false,
+    "sources": [],
+    "reason": null
+   },
+   "params": {
+    "admin": "3Sh78xdVUyVwBrqKzb4PGhiofVRxsW2sHYp2AmZtwN69",
+    "maxLeverageBps": 40000,
+    "entryMarginBps": 2500,
+    "maintMarginBps": 2000,
+    "openFeeBps": 10,
+    "minMargin": "1000000",
+    "paused": false
+   }
+  }
+ }
+}

@@ -1,0 +1,456 @@
+{
+ "flat": {
+  "position": "6wJL2o27sVQvA5t2Mb5NAkoSBqxQaPnA9MKiNAuhfxa4",
+  "market": "3zhjUk92Wx1Riy1M2G7xTXYnzbaDEkZK3FY5PGLnNM4i",
+  "owner": "FBLc4ManKT2XupAoW2fNE9YLDqiPv1FHWzkZhXtSFCcp",
+  "events": [
+   {
+    "name": "PositionOpened",
+    "signature": "2kfdAodCmBzsQdV4BevpeBExBrNTWHjJKyocqy8i4oGbL5N69BD1PQDQ9uFtJ9hd2TXRnWGt1txxHVxJ8dyv1Vhs",
+    "slot": 528960033,
+    "time": 1796285524,
+    "data": {
+     "nonce": "1796285519462752",
+     "outcome": 0,
+     "shares": "2238805970",
+     "entryPrice": "670000",
+     "notional": "1500000000",
+     "marginIn": "500000000",
+     "margin": "498500000",
+     "openFee": "1500000",
+     "maxPayout": "738805971",
+     "leverageBps": 30000,
+     "priceTs": "1796285518",
+     "ts": "1796285524",
+     "poolLpAssets": "200052070026",
+     "poolReserved": "1316638036"
+    }
+   },
+   {
+    "name": "PositionClosed",
+    "signature": "58kYTU2gGtnM8hmoZWvSHuwdxTF3oeE1CyAVDvWSfs5ECT9SUHyM2VtHKG8iM1LmZi76wFoPqPvNayb8KgyG4e2",
+    "slot": 528960727,
+    "time": 1796285690,
+    "data": {
+     "outcome": 0,
+     "shares": "2238805970",
+     "entryPrice": "670000",
+     "exitPrice": "670000",
+     "margin": "498500000",
+     "pnl": "0",
+     "profitFee": "0",
+     "holdingFee": "1440",
+     "toTrader": "498498560",
+     "toProtocol": "0",
+     "priceTs": "1796285683",
+     "ts": "1796285690",
+     "poolLpAssets": "200052611322",
+     "poolReserved": "1227832065"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXCPIYOY-26NOV-T3.6",
+   "title": "CPI YoY in November",
+   "yes": "Above 3.6%",
+   "url": "https://kalshi.com/markets/kxcpiyoy/inflation/kxcpiyoy-26nov",
+   "closeTs": 1796909340,
+   "reduceOnlyTs": 1796822940,
+   "resolvedTs": 1796318737
+  }
+ },
+ "profit": {
+  "position": "Gk6apq9B7suu2dHWKAwYC2bSLHY3o8mZ8AvbKDndQUMp",
+  "market": "3daHppnbbniTR4BTaEeLpwSjyfVxFWyVAFyGMAFWoqm9",
+  "owner": "FBLc4ManKT2XupAoW2fNE9YLDqiPv1FHWzkZhXtSFCcp",
+  "events": [
+   {
+    "name": "PositionOpened",
+    "signature": "4qmgE1os6eQvvcDd1Y9fEG7WxXvQcHtGxxZ81BcVvCWw8izuRBbhvSqbRUTB2tvKvv27Lq9qWWz99VoeFxahLojn",
+    "slot": 529133016,
+    "time": 1796327074,
+    "data": {
+     "nonce": "1796327070582446",
+     "outcome": 0,
+     "shares": "1496669909",
+     "entryPrice": "40089",
+     "notional": "60000000",
+     "marginIn": "40000000",
+     "margin": "39940000",
+     "openFee": "60000",
+     "maxPayout": "1436669910",
+     "leverageBps": 15000,
+     "priceTs": "1796327067",
+     "ts": "1796327073",
+     "poolLpAssets": "201295222577",
+     "poolReserved": "1449435868"
+    }
+   },
+   {
+    "name": "MarginAdded",
+    "signature": "2w9EPSVwWdP8cbgk71P7zUcm7J5Jvyho9S6D6wPawF7PPuips9tpRWAFhvhT2f5Trfb18d24rWBm5TY9Cms19i2J",
+    "slot": 529143177,
+    "time": 1796329513,
+    "data": {
+     "amount": "100000000",
+     "holdingFee": "847",
+     "newMargin": "139939153",
+     "ts": "1796329513"
+    }
+   },
+   {
+    "name": "PositionClosed",
+    "signature": "3D8WsmvbmNPoqNA5NPtYb53KoV2FRN3nAc37NHEYJy9wpRy5FBCDw45xVNycnLHzP96RzxNAiCc4RmF2ggeFLDYY",
+    "slot": 529143459,
+    "time": 1796329580,
+    "data": {
+     "outcome": 0,
+     "shares": "1496669909",
+     "entryPrice": "40089",
+     "exitPrice": "290884",
+     "margin": "139939153",
+     "pnl": "375357329",
+     "profitFee": "37535733",
+     "holdingFee": "23",
+     "toTrader": "477760726",
+     "toProtocol": "11260719",
+     "priceTs": "1796329576",
+     "ts": "1796329580",
+     "poolLpAssets": "201203351798",
+     "poolReserved": "94418773"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXETHD-26DEC0317-T1609.99",
+   "title": "ETH price on Dec 3, 2026 at 5pm EST?",
+   "yes": "$1,610 or above",
+   "url": "https://kalshi.com/markets/kxethd/ethereum-price-abovebelow/kxethd-26dec0317",
+   "closeTs": 1796335200,
+   "reduceOnlyTs": 1796334900,
+   "resolvedTs": 1796335337
+  }
+ },
+ "journey": {
+  "position": "73WVLThTCTFN14SihNLtYVSvnpyKGHUZWz4vpjEUQqeN",
+  "market": "AuxRv8pwLJhrwP1tgconsTFeshW63rEuFzwjFKBqhVjr",
+  "owner": "FBLc4ManKT2XupAoW2fNE9YLDqiPv1FHWzkZhXtSFCcp",
+  "events": [
+   {
+    "name": "PositionOpened",
+    "signature": "21BSTDaHio5RXTnxtuerUodaVvVaNdTj5KnVxbaKvouqkT7CufPq3QF2wWAcztyv3Jw27DkdhTZDkXUKwew7XW4o",
+    "slot": 528993647,
+    "time": 1796293600,
+    "data": {
+     "nonce": "1796293594252811",
+     "outcome": 0,
+     "shares": "473181268",
+     "entryPrice": "845342",
+     "notional": "400000000",
+     "marginIn": "200000000",
+     "margin": "199600000",
+     "openFee": "400000",
+     "maxPayout": "73181269",
+     "leverageBps": 20000,
+     "priceTs": "1796293594",
+     "ts": "1796293600",
+     "poolLpAssets": "200154591370",
+     "poolReserved": "2561214570"
+    }
+   },
+   {
+    "name": "PositionLiquidated",
+    "signature": "5o6ZdgJZ5RPEFPYzHhis6oSkEk9fMa9wqzDsrFECj4wK24hmuSDDS1BXAV7eMn3mskeHig5opP57uYLDyxfAUXxD",
+    "slot": 528995877,
+    "time": 1796294137,
+    "data": {
+     "outcome": 0,
+     "shares": "473181268",
+     "entryPrice": "845342",
+     "markPrice": "550000",
+     "margin": "199600000",
+     "equity": "59848454",
+     "bankruptcyPrice": "423519",
+     "full": false,
+     "sharesClosed": "270975739",
+     "sharesAfter": "202205529",
+     "marginAfter": "110999917",
+     "closePrice": "518379",
+     "penalty": "8568323",
+     "returned": "0",
+     "shortfall": "0",
+     "profitFee": "0",
+     "holdingFee": "1243",
+     "priceTs": "1796294137",
+     "ts": "1796294137",
+     "poolLpAssets": "200285402714",
+     "poolReserved": "2535216408"
+    }
+   },
+   {
+    "name": "PositionLiquidated",
+    "signature": "2MLBc55fcvGuzXoxvhPhoHhGyWrB6ae6JbEgLVZbbsgwofUZuNkjpavqERuhygBGwESChoAADhw1VekmwQ9jzgKw",
+    "slot": 528998306,
+    "time": 1796294722,
+    "data": {
+     "outcome": 0,
+     "shares": "202205529",
+     "entryPrice": "845342",
+     "markPrice": "392440",
+     "margin": "110999917",
+     "equity": "19420050",
+     "bankruptcyPrice": "296399",
+     "full": false,
+     "sharesClosed": "138767218",
+     "sharesAfter": "63438311",
+     "marginAfter": "44819547",
+     "closePrice": "368429",
+     "penalty": "3331841",
+     "returned": "0",
+     "shortfall": "0",
+     "profitFee": "0",
+     "holdingFee": "578",
+     "priceTs": "1796294722",
+     "ts": "1796294722",
+     "poolLpAssets": "200382617805",
+     "poolReserved": "2502112202"
+    }
+   },
+   {
+    "name": "PositionDeleveraged",
+    "signature": "2exgWboN2dY7XmLQotdDsM9pzRMssFviuEYRFx1FV17itgJRCbrxwvt531wF2t5tRC3ov2Ca7cburGnmbQJYAUoK",
+    "slot": 529000751,
+    "time": 1796295310,
+    "data": {
+     "outcome": 0,
+     "markPrice": "396817",
+     "sharesBefore": "63438311",
+     "sharesAfter": "41242421",
+     "marginBefore": "44819547",
+     "marginAfter": "34863953",
+     "realizedPnl": "-9955412",
+     "profitFee": "0",
+     "holdingFee": "182",
+     "priceTs": "1796295307",
+     "ts": "1796295309",
+     "poolLpAssets": "200409074358",
+     "poolReserved": "2494411772"
+    }
+   },
+   {
+    "name": "PositionSettled",
+    "signature": "62DZLjBWYsJSSe7i4AqkQGDRkhzGuDu6DfGsACQ3W8zdYYrL7KiGmrNQB1xqNfvLdNec3Z72jzGuegrPDLXvytrr",
+    "slot": 529002676,
+    "time": 1796295773,
+    "data": {
+     "outcome": 0,
+     "won": false,
+     "voided": false,
+     "shares": "41242421",
+     "entryPrice": "845342",
+     "margin": "34863953",
+     "pnl": "-34863951",
+     "profitFee": "0",
+     "holdingFee": "2",
+     "payout": "0",
+     "toProtocol": "0",
+     "ts": "1796295773",
+     "poolLpAssets": "200443938311",
+     "poolReserved": "2488033301"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXBTCD-26DEC0306-T52899.99",
+   "title": "BTC price on Dec 3, 2026 at 6am EST?",
+   "yes": "$52,900 or above",
+   "url": "https://kalshi.com/markets/kxbtcd/bitcoin-price-abovebelow/kxbtcd-26dec0306",
+   "closeTs": 1796295600,
+   "reduceOnlyTs": 1796295300,
+   "resolvedTs": 1796295770
+  }
+ },
+ "win": {
+  "position": "6wUnYxovqr2L389WJC74WjRjbaax5NXh9qi84pM3YpwH",
+  "market": "7ZgEqLqr69yXq8a2q31C3EwHgVUKJaWy8iyddev1fdG",
+  "owner": "6AsCEQQ3hprYNXRGYARrRU9RTnyZw3xyvV5rHvbENA7U",
+  "events": [
+   {
+    "name": "PositionOpened",
+    "signature": "qqSgsxTA9ongLvUx8tfokAZHaDTj8GcyL9DiyVJ8ahaTjiiSVRVw9cLxdiZY9gGsu7qZqXRGfpSXjTEQ7ZEDwyN",
+    "slot": 529038145,
+    "time": 1796304292,
+    "data": {
+     "nonce": "1796304292031851",
+     "outcome": 0,
+     "shares": "76923076",
+     "entryPrice": "650000",
+     "notional": "50000000",
+     "marginIn": "50000000",
+     "margin": "49950000",
+     "openFee": "50000",
+     "maxPayout": "26923077",
+     "leverageBps": 10000,
+     "priceTs": "1796304289",
+     "ts": "1796304292",
+     "poolLpAssets": "200691323025",
+     "poolReserved": "3612430637"
+    }
+   },
+   {
+    "name": "PositionSettled",
+    "signature": "52Pehj8mDxgNQd52FxQwjU6NFA8nqDSmr87bDqZErTcjVRCzdt3tJmakh37HDpXziFPFvJsdwZYpFs7S2XzuV8fs",
+    "slot": 529047550,
+    "time": 1796306549,
+    "data": {
+     "outcome": 0,
+     "won": true,
+     "voided": false,
+     "shares": "76923076",
+     "entryPrice": "650000",
+     "margin": "49950000",
+     "pnl": "26923076",
+     "profitFee": "2692308",
+     "holdingFee": "651",
+     "payout": "74180117",
+     "toProtocol": "807692",
+     "ts": "1796306549",
+     "poolLpAssets": "200922115213",
+     "poolReserved": "2711257961"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXBTCD-26DEC0309-T51599.99",
+   "title": "BTC price on Dec 3, 2026 at 9am EST?",
+   "yes": "$51,600 or above",
+   "url": "https://kalshi.com/markets/kxbtcd/bitcoin-price-abovebelow/kxbtcd-26dec0309",
+   "closeTs": 1796306400,
+   "reduceOnlyTs": 1796306100,
+   "resolvedTs": 1796306545
+  }
+ },
+ "void": {
+  "position": "GJLNGFGyeik6TaE4P5JUUVx2xE926MJBP4j9Cm3BjzZ9",
+  "market": "7ipBAwLriCehxhD9QZPGykQ4PFftN94aC5qNZcqTwJG9",
+  "owner": "FBLc4ManKT2XupAoW2fNE9YLDqiPv1FHWzkZhXtSFCcp",
+  "events": [
+   {
+    "name": "PositionOpened",
+    "signature": "2XV2MvdJUpdu3Jge6qcYfSG6dLL7eRE3dFHMjNM5PaoqskMypVN6zG8kD3zN4GvZkNBjvNhU1MVtXDjtnEbipojk",
+    "slot": 528960479,
+    "time": 1796285630,
+    "data": {
+     "nonce": "1796285624768061",
+     "outcome": 1,
+     "shares": "1250000000",
+     "entryPrice": "480000",
+     "notional": "600000000",
+     "marginIn": "300000000",
+     "margin": "299400000",
+     "openFee": "600000",
+     "maxPayout": "650000000",
+     "leverageBps": 20000,
+     "priceTs": "1796285623",
+     "ts": "1796285630",
+     "poolLpAssets": "200052610026",
+     "poolReserved": "1966638036"
+    }
+   },
+   {
+    "name": "PositionSettled",
+    "signature": "3bTTsXgNBstMMriT3PXoWKiKZJG6zMpPyAhsSTgXSShS8PugudDmZJyH5WxTpW3GHbo6FkMU33GtVWfmbToGAhuE",
+    "slot": 529098300,
+    "time": 1796318739,
+    "data": {
+     "outcome": 1,
+     "won": false,
+     "voided": true,
+     "shares": "1250000000",
+     "entryPrice": "480000",
+     "margin": "299400000",
+     "pnl": "0",
+     "profitFee": "0",
+     "holdingFee": "0",
+     "payout": "300000000",
+     "toProtocol": "0",
+     "ts": "1796318739",
+     "poolLpAssets": "201269777308",
+     "poolReserved": "0"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXAAAGASM-26DEC31-3.50",
+   "title": "Gas prices in the US in Dec 2026?",
+   "yes": "Above 3.50",
+   "url": "https://kalshi.com/markets/kxaaagasm/us-gas-price/kxaaagasm-26dec31",
+   "closeTs": 1798693140,
+   "reduceOnlyTs": 1798606740,
+   "resolvedTs": 1796318739
+  }
+ },
+ "full": {
+  "position": "Fjb9eHfSAeiMP4Jzxw8S2crqPqSvpDzdS6jeynxVEt6G",
+  "market": "3daHppnbbniTR4BTaEeLpwSjyfVxFWyVAFyGMAFWoqm9",
+  "owner": "EJVTwGeHZ8pgxf5bXdXn7EX4KtKEoNHiXva7SAwRy5wK",
+  "events": [
+   {
+    "name": "PositionLiquidated",
+    "signature": "9VMNtgY2poSM2KpDF71XkHoyfzW8RjqvFVsPbjynWxPn63WdTpA9MNJBRZcVddTvcFXjqqphiQUuCfgdpN2MAfP",
+    "slot": 529151974,
+    "time": 1796331623,
+    "data": {
+     "outcome": 1,
+     "shares": "36748001",
+     "entryPrice": "940000",
+     "markPrice": "261490",
+     "margin": "27874534",
+     "equity": "2940093",
+     "bankruptcyPrice": "181484",
+     "full": true,
+     "sharesClosed": "36748001",
+     "sharesAfter": "0",
+     "marginAfter": "0",
+     "closePrice": "241488",
+     "penalty": "735024",
+     "returned": "2205069",
+     "shortfall": "0",
+     "profitFee": "0",
+     "holdingFee": "554",
+     "priceTs": "1796331622",
+     "ts": "1796331622",
+     "poolLpAssets": "201183813986",
+     "poolReserved": "3975518515"
+    }
+   }
+  ],
+  "source": {
+   "ticker": "KXETHD-26DEC0317-T1609.99",
+   "title": "ETH price on Dec 3, 2026 at 5pm EST?",
+   "yes": "$1,610 or above",
+   "url": "https://kalshi.com/markets/kxethd/ethereum-price-abovebelow/kxethd-26dec0317",
+   "closeTs": 1796335200,
+   "reduceOnlyTs": 1796334900,
+   "resolvedTs": 1796335337
+  }
+ },
+ "deposit": {
+  "owner": "EJVTwGeHZ8pgxf5bXdXn7EX4KtKEoNHiXva7SAwRy5wK",
+  "events": [
+   {
+    "name": "LpDeposited",
+    "signature": "3gjbapzzfKYmFmroVaMxhTZkZUdxA4m3Vyuyp5akxFiAoqmH2fazsPVNEhRfRi5w7q1EwHgKQV1odttmZurD2ogu",
+    "slot": 529132870,
+    "time": 1796327038,
+    "data": {
+     "amount": "50000000",
+     "shares": "49765106",
+     "lpAssets": "201320168576",
+     "lpSupply": "200374388127",
+     "ts": "1796327038"
+    }
+   }
+  ]
+ }
+}

@@ -1,40 +1,50 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Blocks, Inline } from "../blocks";
 import { DocsSearch } from "../docs-search";
-import { sectionId, topics, topicUrl } from "../topics";
-import { ArchitectureDiagram } from "../architecture-diagram";
+import { loadFacts } from "../load-facts";
+import { plain, sectionId } from "../model";
+import { searchIndex, topics, topicUrl } from "../topics";
 
 type Props = { params: Promise<{ topic?: string[] }> };
 
+const EXPLORE = ["trading", "liquidation", "lifecycle", "liquidity"];
+
 async function readTopic({ params }: Props) {
   const slug = ((await params).topic ?? []).join("/");
-  return topics.find(t => t.slug === slug) ?? notFound();
+  return topics.find((t) => t.slug === slug) ?? notFound();
 }
 
 export async function generateMetadata(props: Props) {
   const topic = await readTopic(props);
-  return { title: `${topic.label} · Leverage Markets Docs`, description: topic.intro };
+  return { title: `${topic.label} · Leverage Markets Docs`, description: plain(topic.body(await loadFacts()).intro) };
 }
 
 export default async function DocsPage(props: Props) {
   const topic = await readTopic(props);
+  const facts = await loadFacts();
+  const body = topic.body(facts);
   const index = topics.indexOf(topic);
   const number = (i: number) => String(i + 1).padStart(2, "0");
-  const navigation = [...new Set(topics.map(t => t.group))].map(group => <div key={group}>
+  const navigation = [...new Set(topics.map((t) => t.group))].map((group) => <div key={group}>
     <p>{group}</p>
     {topics.map((t, i) => t.group === group && <Link key={t.label} href={topicUrl(t)} aria-current={topic === t ? "page" : undefined}><span>{number(i)}</span>{t.label}</Link>)}
   </div>);
+  const explore = !index ? EXPLORE.map((slug) => topics.find((t) => t.slug === slug)!) : [];
   return <div className="doc-grid">
-      <nav aria-label="Documentation" className="doc-sidebar">{navigation}</nav>
-      <main id="doc-content" className="doc-article">
-        <details className="doc-mobile"><summary>Browse topics</summary><nav aria-label="Documentation topics">{navigation}</nav></details>
-        <div className="doc-crumb"><Link href="/docs">Docs</Link> / §{number(index)}</div>
-        <h1>{topic.title}</h1><p className="doc-lead">{topic.intro}</p>
-        {topic.slug === "architecture" && <ArchitectureDiagram />}
-        {topic.sections.map(s => <section key={s.title} id={sectionId(s.title)}><h2>{s.title}</h2><p>{s.body}</p></section>)}
-        {!index && <section id="explore"><h2>Explore the protocol</h2><div className="doc-cards">{topics.slice(1, 5).map((t, i) => <Link key={t.slug} href={topicUrl(t)}><small>§{number(i + 1)}</small><strong>{t.label}</strong><p>{t.intro}</p></Link>)}</div></section>}
-        <nav className="doc-pager" aria-label="Adjacent topics">{index > 0 && <Link href={topicUrl(topics[index - 1]!)}>← {topics[index - 1]!.label}</Link>}{index < topics.length - 1 && <Link className="doc-next" href={topicUrl(topics[index + 1]!)}>{topics[index + 1]!.label} →</Link>}</nav>
-      </main>
-      <aside className="doc-aside"><DocsSearch /><nav aria-label="On this page"><p>On this page</p>{topic.slug === "architecture" && <a href="#system-map">System diagram</a>}{topic.sections.map(s => <a key={s.title} href={`#${sectionId(s.title)}`}>{s.title}</a>)}{!index && <a href="#explore">Explore the protocol</a>}</nav></aside>
+    <nav aria-label="Documentation" className="doc-sidebar">{navigation}</nav>
+    <main id="doc-content" className="doc-article">
+      <details className="doc-mobile"><summary>Browse topics</summary><nav aria-label="Documentation topics">{navigation}</nav></details>
+      <div className="doc-crumb"><Link href="/docs">Docs</Link> / §{number(index)}</div>
+      <h1>{topic.title}</h1>
+      <p className="doc-lead"><Inline text={body.intro} /></p>
+      {body.sections.map((s) => <section key={s.title} id={sectionId(s.title)}><h2>{s.title}</h2><Blocks blocks={s.blocks} /></section>)}
+      {explore.length > 0 && <section id="explore"><h2>Explore the protocol</h2><div className="doc-cards">{explore.map((t) => <Link key={t.slug} href={topicUrl(t)}><small>§{number(topics.indexOf(t))}</small><strong>{t.label}</strong><p>{plain(t.body(facts).intro)}</p></Link>)}</div></section>}
+      <nav className="doc-pager" aria-label="Adjacent topics">{index > 0 && <Link href={topicUrl(topics[index - 1]!)}>← {topics[index - 1]!.label}</Link>}{index < topics.length - 1 && <Link className="doc-next" href={topicUrl(topics[index + 1]!)}>{topics[index + 1]!.label} →</Link>}</nav>
+    </main>
+    <aside className="doc-aside">
+      <DocsSearch entries={searchIndex(facts)} />
+      <nav aria-label="On this page"><p>On this page</p>{body.sections.map((s) => <a key={s.title} href={`#${sectionId(s.title)}`}>{s.title}</a>)}{explore.length > 0 && <a href="#explore">Explore the protocol</a>}</nav>
+    </aside>
   </div>;
 }

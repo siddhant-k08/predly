@@ -12,7 +12,7 @@
   background: var(--surface);
 }
 .docs :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.doc-network { background: linear-gradient(105deg,#101429,#334cff 80%,#465aff); color: white; text-align: center; padding: 9px; font-size: 13px; font-weight: 600; }
+.doc-network { background: #101728; color: #eef2fa; border-bottom: 1px solid var(--line); text-align: center; padding: 9px; font-size: 13px; font-weight: 600; }
 .doc-header { height: 65px; border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 24px; gap: 36px; font-size: 14px; font-weight: 550; }
 .doc-brand { font-size: 23px; font-weight: 700; letter-spacing: -.065em; }
 .doc-brand span { font-weight: 450; }
@@ -50,6 +50,10 @@
 .doc-dialog div { display:flex; gap:12px; border-bottom:1px solid var(--line); padding:6px 4px 12px; margin-bottom:8px; }
 .doc-dialog input { flex:1; min-width:0; }
 .doc-dialog a { display:block; padding:8px; border-radius:6px; }
+.doc-dialog a small { display:block; color:var(--soft); font-size:11.5px; }
+.doc-dialog a strong { display:block; font-weight:600; font-size:14px; }
+.doc-dialog a span { display:block; color:var(--soft); font-size:12.5px; line-height:1.45; margin-top:2px; }
+.doc-dialog p { padding:8px; color:var(--soft); font-size:14px; }
 .doc-dialog a:hover { background:var(--accent-wash); }
 @media (max-width: 980px) {
   .doc-grid { grid-template-columns:200px minmax(0,1fr); }
@@ -110,3 +114,31 @@
 .system-figure figcaption { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 12px; color: var(--soft); font-size: 12px; }
 .system-figure figcaption span { display: inline-flex; align-items: center; gap: 6px; }
 .system-figure figcaption i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--node); background: color-mix(in srgb, var(--node) 12%, var(--surface)); }
+
+.doc-article h3 { margin: 28px 0 8px; font-size: 16.5px; font-weight: 600; letter-spacing: -.01em; scroll-margin-top: 24px; }
+.doc-article p { margin: 12px 0; line-height: 1.65; }
+.doc-article ul, .doc-article ol { margin: 12px 0; padding-left: 1.35em; line-height: 1.65; }
+.doc-article ul { list-style: disc; }
+.doc-article ol { list-style: decimal; }
+.doc-article li + li { margin-top: 6px; }
+.doc-article li::marker { color: var(--soft); }
+.doc-article :is(p, li, td, figcaption, caption) a { color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.doc-article :is(p, li, td, h3, caption, figcaption) code { font-family: var(--font-geist-mono), monospace; font-size: .86em; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; overflow-wrap: anywhere; }
+.doc-article strong { font-weight: 600; }
+.doc-math, .doc-code pre { margin: 14px 0; padding: 14px 16px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-family: var(--font-geist-mono), monospace; font-size: 12.5px; line-height: 1.7; white-space: pre; tab-size: 2; }
+.doc-code { margin: 14px 0; }
+.doc-code pre { margin: 0; max-height: 26rem; }
+.doc-code figcaption { margin-bottom: 6px; color: var(--soft); font-size: 12.5px; }
+.doc-note { padding: 2px 0 2px 14px; border-left: 2px solid var(--line); color: var(--soft); font-size: 13.5px; }
+.doc-table { margin: 14px 0; overflow-x: auto; }
+.doc-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.doc-table th { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.doc-table td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); line-height: 1.5; vertical-align: top; }
+.doc-table :is(th, td):last-child { padding-right: 0; }
+.doc-table [data-align="r"] { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.doc-table caption { caption-side: bottom; padding-top: 8px; color: var(--soft); font-size: 12.5px; text-align: left; }
+.doc-table:focus-visible { outline-offset: 4px; }
+
+.doc-article .doc-cards p { margin: 0; }
+.doc-table td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+.doc-table table:has(th:nth-child(5)) { min-width: 640px; }
