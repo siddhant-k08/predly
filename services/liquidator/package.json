@@ -1,0 +1,16 @@
+{
+  "name": "@solpred/liquidator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@solana/kit": "^8.6.0",
+    "@solpred/common": "workspace:*",
+    "@solpred/sdk": "workspace:*"
+  }
+}
