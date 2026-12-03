@@ -54,14 +54,21 @@ export default function PortfolioPage() {
 
   const params = cfg?.params;
   const byMarket = new Map((markets ?? []).map((m) => [m.address, m]));
+  const open = positions.data;
   let marginTotal = 0n;
   let pnlTotal = 0n;
-  for (const p of positions.data ?? []) {
+  let priced = 0;
+  for (const p of open ?? []) {
     marginTotal += p.data.margin;
     const m = byMarket.get(p.data.market);
     const side = p.data.outcome === 0 ? m?.yes : m?.no;
-    if (params && side?.mark) pnlTotal += vaultMath.positionHealth(p.data, BigInt(side.mark), BigInt(Math.floor(now)), params).pnl;
+    if (params && side?.mark) {
+      pnlTotal += vaultMath.positionHealth(p.data, BigInt(side.mark), BigInt(Math.floor(now)), params).pnl;
+      priced++;
+    }
   }
+  const count = open?.length ?? 0;
+  const pnlReady = open !== undefined && params !== undefined && markets !== undefined;
   const closed = (history.data ?? []).filter((h) => h.status !== "open");
 
   return (
@@ -78,11 +85,26 @@ export default function PortfolioPage() {
             </Link>
           }
         />
-        <Stat label="Open positions" value={positions.data?.length ?? "…"} />
-        <Stat label="Margin at work" value={usd(marginTotal)} />
+        <Stat label="Open positions" value={open ? count : positions.error ? "—" : "…"} />
+        <Stat label="Margin at work" value={open ? usd(marginTotal) : positions.error ? "—" : "…"} />
         <Stat
           label="Unrealized P&L"
-          value={<span className={cn(pnlTotal > 0n && "text-yes", pnlTotal < 0n && "text-no")}>{signedUsd(pnlTotal)}</span>}
+          value={
+            !pnlReady ? (
+              positions.error ? "—" : "…"
+            ) : count > 0 && priced === 0 ? (
+              "—"
+            ) : (
+              <span className={cn(pnlTotal > 0n && "text-yes", pnlTotal < 0n && "text-no")}>{signedUsd(pnlTotal)}</span>
+            )
+          }
+          hint={
+            pnlReady && count > 0 && priced < count
+              ? priced === 0
+                ? "No live price for your positions"
+                : `${priced} of ${count} positions priced; the rest have no live price`
+              : undefined
+          }
         />
       </StatStrip>
 
@@ -150,12 +172,13 @@ export default function PortfolioPage() {
                 </thead>
                 <tbody>
                   {closed.map((h) => {
-                    const paidIn = BigInt(h.marginIn ?? "0") + BigInt(h.marginAdded);
+                    const paidIn = h.marginIn === undefined ? null : BigInt(h.marginIn) + BigInt(h.marginAdded);
+                    const sideName = h.outcome === 0 ? "YES" : h.outcome === 1 ? "NO" : "—";
                     const m = byMarket.get(h.market);
                     return (
                       <tr key={h.position} className="border-b border-border last:border-0">
                         <td className={cn(td, "max-w-[16rem] truncate")}>
-                          <span className={cn("mr-2 font-mono text-xs font-semibold", h.outcome === 0 ? "text-yes" : "text-no")}>{h.outcome === 0 ? "YES" : "NO"}</span>
+                          <span className={cn("mr-2 font-mono text-xs font-semibold", h.outcome === 0 ? "text-yes" : h.outcome === 1 ? "text-no" : "text-subtle")}>{sideName}</span>
                           {m?.title ?? h.market}
                         </td>
                         <td className={td}>
@@ -171,7 +194,7 @@ export default function PortfolioPage() {
                         <td className={cn(td, "whitespace-nowrap text-right font-mono tabular-nums")}>
                           {cents(h.entryPrice ?? null)} → {h.exitPrice ? cents(h.exitPrice) : "—"}
                         </td>
-                        <td className={cn(td, "text-right font-mono tabular-nums")}>{usd(paidIn)}</td>
+                        <td className={cn(td, "text-right font-mono tabular-nums")}>{paidIn === null ? "—" : usd(paidIn)}</td>
                         <td className={cn(td, "text-right font-mono tabular-nums")}>{usd(h.payout ?? "0")}</td>
                         <td className={cn(td, "whitespace-nowrap text-right text-xs text-muted-foreground")}>
                           {h.closeSignature ? (
