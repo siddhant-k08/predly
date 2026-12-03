@@ -97,6 +97,10 @@ pub fn handle_open_position(
     );
     require!(outcome < market.outcome_count, VaultError::InvalidOutcome);
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
+    require!(
+        config.max_open_price == 0 || (price >= config.min_open_price as u64 && price <= config.max_open_price as u64),
+        VaultError::OpenPriceOutOfRange
+    );
     require!(now <= expiry, VaultError::QuoteExpired);
     let quote = PriceQuote {
         program: crate::ID,

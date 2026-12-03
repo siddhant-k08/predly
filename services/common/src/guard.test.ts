@@ -69,3 +69,18 @@ test("rejects settings that would disable the guard by accident", () => {
   assert.throws(() => new MarkGuard({ samples: 0, maxMove: c(5), resetAfterSecs: 20 }), /SAMPLES/);
   assert.throws(() => new MarkGuard({ samples: 3, maxMove: 0n, resetAfterSecs: 20 }), /MAX_MARK_MOVE/);
 });
+
+test("a live mark is kept 1c away from 0 and 1, the edges only a result can reach", () => {
+  const g = new MarkGuard({ samples: 1, maxMove: 1_000_000n, resetAfterSecs: 60 });
+  assert.equal(g.update(2_000n, 0), 10_000n);
+  assert.equal(g.update(999_000n, 1_000), 990_000n);
+  assert.equal(g.update(550_000n, 2_000), 550_000n);
+  assert.equal(g.update(null, 3_000), null);
+  assert.equal(new MarkGuard({ samples: 1, maxMove: 1_000_000n, resetAfterSecs: 60, clamp: 0n }).update(2_000n, 0), 2_000n);
+  assert.throws(() => new MarkGuard({ samples: 1, maxMove: 1n, resetAfterSecs: 60, clamp: 500_000n }));
+});
+
+test("execution still uses the raw price when it is worse, so a clamped mark never pays out more on a close", () => {
+  assert.equal(executionPrice("close", { mark: 10_000n, rawMark: 2_000n }), 2_000n);
+  assert.equal(executionPrice("open", { mark: 990_000n, rawMark: 999_000n }), 999_000n);
+});

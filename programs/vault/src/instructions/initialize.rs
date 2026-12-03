@@ -36,6 +36,8 @@ pub struct ConfigParams {
     pub faucet_daily_limit: u64,
     pub side_cap_bps: u16,
     pub min_hold_secs: u32,
+    pub min_open_price: u32,
+    pub max_open_price: u32,
 }
 
 impl ConfigParams {
@@ -75,7 +77,11 @@ impl ConfigParams {
                     && (self.liq_penalty_bps as u64) < BPS))
             && self.min_margin > 0
             && self.side_cap_bps <= self.market_cap_bps
-            && self.min_hold_secs <= MAX_MIN_HOLD_SECS;
+            && self.min_hold_secs <= MAX_MIN_HOLD_SECS
+            && ((self.min_open_price == 0 && self.max_open_price == 0)
+                || (self.min_open_price > 0
+                    && self.min_open_price < self.max_open_price
+                    && (self.max_open_price as u64) < PRICE_SCALE));
         require!(valid, VaultError::InvalidConfig);
         Ok(())
     }
@@ -110,6 +116,8 @@ impl ConfigParams {
         config.faucet_daily_limit = self.faucet_daily_limit;
         config.side_cap_bps = self.side_cap_bps;
         config.min_hold_secs = self.min_hold_secs;
+        config.min_open_price = self.min_open_price;
+        config.max_open_price = self.max_open_price;
     }
 }
 

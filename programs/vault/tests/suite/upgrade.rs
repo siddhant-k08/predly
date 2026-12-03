@@ -3,7 +3,7 @@ use vault::{error::VaultError, Config};
 
 use crate::common::*;
 
-const NEW_CONFIG_BYTES: usize = 6;
+const NEW_CONFIG_BYTES: usize = 14;
 const NEW_MARKET_BYTES: usize = 16;
 
 fn shrink(env: &mut Env, addr: &anchor_lang::prelude::Pubkey, by: usize) {

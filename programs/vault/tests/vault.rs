@@ -57,3 +57,6 @@ mod upgrade;
 
 #[path = "suite/fuzz.rs"]
 mod fuzz;
+
+#[path = "suite/open_range.rs"]
+mod open_range;

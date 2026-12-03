@@ -1,8 +1,18 @@
+import { PRICE_SCALE } from "@solpred/sdk";
+
 export type GuardConfig = {
   samples: number;
   maxMove: bigint;
   resetAfterSecs: number;
+  clamp?: bigint;
 };
+
+export const DEFAULT_MARK_CLAMP = BigInt(Math.round(Number(process.env.MARK_CLAMP ?? 0.01) * Number(PRICE_SCALE)));
+
+export function clampLive(mark: bigint, clamp: bigint): bigint {
+  const hi = PRICE_SCALE - clamp;
+  return mark < clamp ? clamp : mark > hi ? hi : mark;
+}
 
 export function median(values: readonly bigint[]): bigint {
   if (values.length === 0) throw new Error("median of nothing");
@@ -19,6 +29,8 @@ export class MarkGuard {
   constructor(private readonly cfg: GuardConfig) {
     if (!Number.isInteger(cfg.samples) || cfg.samples < 1) throw new Error(`MARK_SMOOTHING_SAMPLES must be >= 1, got ${cfg.samples}`);
     if (cfg.maxMove <= 0n) throw new Error("MAX_MARK_MOVE must be positive");
+    const clamp = cfg.clamp ?? DEFAULT_MARK_CLAMP;
+    if (clamp < 0n || clamp * 2n >= PRICE_SCALE) throw new Error("MARK_CLAMP must be between 0 and 0.5");
   }
 
   update(raw: bigint | null, atMs: number): bigint | null {
@@ -41,7 +53,7 @@ export class MarkGuard {
       const cap = this.cfg.maxMove;
       this.guarded += step > cap ? cap : step < -cap ? -cap : step;
     }
-    return this.guarded;
+    return clampLive(this.guarded, this.cfg.clamp ?? DEFAULT_MARK_CLAMP);
   }
 }
 

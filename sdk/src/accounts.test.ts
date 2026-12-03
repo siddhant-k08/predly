@@ -6,7 +6,7 @@ import { getConfigDecoder, getConfigEncoder, getConfigSize } from "./generated";
 function encodedConfig(sideCapBps: number, minHoldSecs: number): Uint8Array {
   const blank = new Uint8Array(getConfigSize());
   const base = getConfigDecoder().decode(blank);
-  return new Uint8Array(getConfigEncoder().encode({ ...base, maxLeverageBps: 40_000, marketCapBps: 500, sideCapBps, minHoldSecs }));
+  return new Uint8Array(getConfigEncoder().encode({ ...base, maxLeverageBps: 40_000, marketCapBps: 500, sideCapBps, minHoldSecs, minOpenPrice: 20_000, maxOpenPrice: 980_000 }));
 }
 
 test("a config written by the current program reads its side cap and minimum hold", () => {
@@ -14,11 +14,11 @@ test("a config written by the current program reads its side cap and minimum hol
   assert.deepEqual([c.maxLeverageBps, c.marketCapBps, c.sideCapBps, c.minHoldSecs], [40_000, 500, 300, 60]);
 });
 
-test("a config written before the side cap and minimum hold existed reads them as off", () => {
+test("a config written before the side cap, minimum hold and open range existed reads them as off", () => {
   const full = encodedConfig(300, 60);
-  const old = full.slice(0, full.length - 6);
+  const old = full.slice(0, full.length - 14);
   const c = decodeConfigData(old);
-  assert.deepEqual([c.maxLeverageBps, c.marketCapBps, c.sideCapBps, c.minHoldSecs], [40_000, 500, 0, 0]);
+  assert.deepEqual([c.maxLeverageBps, c.marketCapBps, c.sideCapBps, c.minHoldSecs, c.minOpenPrice, c.maxOpenPrice], [40_000, 500, 0, 0, 0, 0]);
 });
 
 test("an LP instruction converts to the layout the program before P1-11 expects", async () => {

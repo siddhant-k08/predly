@@ -82,6 +82,8 @@ pub fn default_params(operator: Pubkey) -> ConfigParams {
         faucet_daily_limit: 1_000 * USD,
         side_cap_bps: 0,
         min_hold_secs: 0,
+        min_open_price: 0,
+        max_open_price: 0,
     }
 }
 

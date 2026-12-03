@@ -3735,6 +3735,11 @@
       "code": 6052,
       "name": "ConfigUpToDate",
       "msg": "The config account already has the current layout"
+    },
+    {
+      "code": 6053,
+      "name": "OpenPriceOutOfRange",
+      "msg": "New positions open only between the configured lowest and highest prices"
     }
   ],
   "types": [
@@ -3996,6 +4001,14 @@
           {
             "name": "min_hold_secs",
             "type": "u32"
+          },
+          {
+            "name": "min_open_price",
+            "type": "u32"
+          },
+          {
+            "name": "max_open_price",
+            "type": "u32"
           }
         ]
       }
@@ -4128,6 +4141,14 @@
           },
           {
             "name": "min_hold_secs",
+            "type": "u32"
+          },
+          {
+            "name": "min_open_price",
+            "type": "u32"
+          },
+          {
+            "name": "max_open_price",
             "type": "u32"
           }
         ]

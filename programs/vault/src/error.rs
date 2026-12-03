@@ -108,4 +108,6 @@ pub enum VaultError {
     ReduceLeavesTooLittle,
     #[msg("The config account already has the current layout")]
     ConfigUpToDate,
+    #[msg("New positions open only between the configured lowest and highest prices")]
+    OpenPriceOutOfRange,
 }

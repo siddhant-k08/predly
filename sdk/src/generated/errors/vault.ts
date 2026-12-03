@@ -60,6 +60,7 @@ export const VAULT_ERROR__LP_BELOW_MINIMUM = 0x17a1;
 export const VAULT_ERROR__LP_PRICE_OUT_OF_BAND = 0x17a2;
 export const VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE = 0x17a3;
 export const VAULT_ERROR__CONFIG_UP_TO_DATE = 0x17a4;
+export const VAULT_ERROR__OPEN_PRICE_OUT_OF_RANGE = 0x17a5;
 
 export type VaultError =
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
@@ -96,6 +97,7 @@ export type VaultError =
   | typeof VAULT_ERROR__NOT_AT_RISK
   | typeof VAULT_ERROR__NOT_LIQUIDATABLE
   | typeof VAULT_ERROR__NOT_REDUCE_ONLY
+  | typeof VAULT_ERROR__OPEN_PRICE_OUT_OF_RANGE
   | typeof VAULT_ERROR__OPEN_WOULD_BE_LIQUIDATABLE
   | typeof VAULT_ERROR__PAUSED
   | typeof VAULT_ERROR__POSITION_INSOLVENT
@@ -153,6 +155,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__NOT_AT_RISK]: `This position needs no closing processing (it is fully paid)`,
     [VAULT_ERROR__NOT_LIQUIDATABLE]: `Position is not liquidatable`,
     [VAULT_ERROR__NOT_REDUCE_ONLY]: `Market is not in its reduce-only phase`,
+    [VAULT_ERROR__OPEN_PRICE_OUT_OF_RANGE]: `New positions open only between the configured lowest and highest prices`,
     [VAULT_ERROR__OPEN_WOULD_BE_LIQUIDATABLE]: `This position would be liquidatable as soon as it opens: use less leverage`,
     [VAULT_ERROR__PAUSED]: `Protocol is paused: new positions are blocked`,
     [VAULT_ERROR__POSITION_INSOLVENT]: `Position equity is not positive: liquidate it instead`,

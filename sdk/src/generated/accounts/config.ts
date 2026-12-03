@@ -94,6 +94,8 @@ export type Config = {
   mintAuthorityBump: number;
   sideCapBps: number;
   minHoldSecs: number;
+  minOpenPrice: number;
+  maxOpenPrice: number;
 };
 
 export type ConfigArgs = {
@@ -132,6 +134,8 @@ export type ConfigArgs = {
   mintAuthorityBump: number;
   sideCapBps: number;
   minHoldSecs: number;
+  minOpenPrice: number;
+  maxOpenPrice: number;
 };
 
 export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
@@ -173,6 +177,8 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
       ["mintAuthorityBump", getU8Encoder()],
       ["sideCapBps", getU16Encoder()],
       ["minHoldSecs", getU32Encoder()],
+      ["minOpenPrice", getU32Encoder()],
+      ["maxOpenPrice", getU32Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
   );
@@ -216,6 +222,8 @@ export function getConfigDecoder(): FixedSizeDecoder<Config> {
     ["mintAuthorityBump", getU8Decoder()],
     ["sideCapBps", getU16Decoder()],
     ["minHoldSecs", getU32Decoder()],
+    ["minOpenPrice", getU32Decoder()],
+    ["maxOpenPrice", getU32Decoder()],
   ]);
 }
 
@@ -293,5 +301,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 268;
+  return 276;
 }

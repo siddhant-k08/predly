@@ -5,11 +5,14 @@ import {
   getEnv,
   loadKeypairSigner,
   REPO_ROOT,
+  workFail,
+  workOk,
 } from "@solpred/common";
 import { createRpc, loadProtocol } from "@solpred/sdk";
 import { CoSigner } from "./cosign";
 import { PriceHistory } from "./history";
 import { createServer } from "./server";
+import { stalePriceProblem } from "./stale";
 import { MarketTracker } from "./tracker";
 
 const log = createLogger("price");
@@ -50,6 +53,12 @@ async function main() {
     priceSigner: priceSigner.address,
   });
   await app.listen({ port: env.pricePort, host: "0.0.0.0" });
+  const staleAlertSecs = Number(process.env.STALE_ALERT_SECS ?? 300);
+  setInterval(() => {
+    const problem = stalePriceProblem(tracker.list(), Date.now() / 1000, staleAlertSecs);
+    if (problem) workFail("live prices", problem);
+    else workOk("live prices");
+  }, 60_000).unref();
   log.info("price service listening", {
     port: env.pricePort,
     cluster: env.cluster,

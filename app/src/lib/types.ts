@@ -71,6 +71,8 @@ export type ConfigParamsDto = {
   faucetDailyLimit: string;
   sideCapBps?: number;
   minHoldSecs?: number;
+  minOpenPrice?: number;
+  maxOpenPrice?: number;
   paused: boolean;
 };
 

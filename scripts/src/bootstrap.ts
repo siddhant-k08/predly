@@ -108,6 +108,8 @@ async function main() {
             faucetDailyLimit: 1_000n * USD,
             sideCapBps: 0,
             minHoldSecs: 0,
+            minOpenPrice: 20_000,
+            maxOpenPrice: 980_000,
           },
         },
         { programAddress: env.programId },

@@ -40,6 +40,8 @@ pub struct Config {
     pub mint_authority_bump: u8,
     pub side_cap_bps: u16,
     pub min_hold_secs: u32,
+    pub min_open_price: u32,
+    pub max_open_price: u32,
 }
 
 #[account]

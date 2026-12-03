@@ -57,6 +57,8 @@ export type ConfigParams = {
   faucetDailyLimit: bigint;
   sideCapBps: number;
   minHoldSecs: number;
+  minOpenPrice: number;
+  maxOpenPrice: number;
 };
 
 export type ConfigParamsArgs = {
@@ -89,6 +91,8 @@ export type ConfigParamsArgs = {
   faucetDailyLimit: number | bigint;
   sideCapBps: number;
   minHoldSecs: number;
+  minOpenPrice: number;
+  maxOpenPrice: number;
 };
 
 export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
@@ -122,6 +126,8 @@ export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
     ["faucetDailyLimit", getU64Encoder()],
     ["sideCapBps", getU16Encoder()],
     ["minHoldSecs", getU32Encoder()],
+    ["minOpenPrice", getU32Encoder()],
+    ["maxOpenPrice", getU32Encoder()],
   ]);
 }
 
@@ -156,6 +162,8 @@ export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
     ["faucetDailyLimit", getU64Decoder()],
     ["sideCapBps", getU16Decoder()],
     ["minHoldSecs", getU32Decoder()],
+    ["minOpenPrice", getU32Decoder()],
+    ["maxOpenPrice", getU32Decoder()],
   ]);
 }
 
