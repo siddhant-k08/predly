@@ -58,7 +58,6 @@ async function main() {
     if (!failingSince.has(position)) failingSince.set(position, Date.now());
   }
   const confirmer = new LiquidationConfirmer(env.liquidationConfirmTicks);
-  const maxAge = Math.min(env.quoteTtlSecs, protocol.configData.maxPriceAgeSecs - 5);
 
   every(5_000, async () => {
     const all = await fetchPositions(rpc, {}, env.programId);
@@ -84,11 +83,18 @@ async function main() {
   let serviceDown = false;
 
   every(1_000, async () => {
-    if (positions.size === 0) return;
+    if (positions.size === 0) {
+      if (serviceDown) {
+        workOk("price service reads");
+        serviceDown = false;
+      }
+      return;
+    }
     let marks: Marks;
     try {
       marks = await fetchJson<Marks>(`${env.priceServiceUrl}/marks`, { retries: 1, timeoutMs: 3_000 });
     } catch (e) {
+      workFail("price service reads", e);
       if (!serviceDown) {
         serviceDown = true;
         confirmer.clear();
@@ -96,11 +102,13 @@ async function main() {
       }
       return;
     }
+    workOk("price service reads");
     if (serviceDown) {
       serviceDown = false;
       log.info("liquidations resumed: price service answering");
     }
     const cfg = protocol.configData;
+    const maxAge = Math.min(env.quoteTtlSecs, cfg.maxPriceAgeSecs - 5);
     const now = nowSecs();
     const withPositions = new Set<string>();
     for (const pos of positions.values()) {
@@ -179,26 +187,26 @@ async function main() {
 
   async function liquidate(pos: Account<Position>, entry: MarkEntry, mark: bigint, priceTs: number, confirmedTicks: number) {
     const started = Date.now();
-    const fee = vaultMath.holdingFee(pos.data.notional, BigInt(protocol.configData.holdingFeeBpsPerDay), pos.data.lastFeeTs, BigInt(nowSecs()));
-    const ratio = vaultMath.marginRatioBps(pos.data.margin, pos.data.shares, pos.data.entryPrice, mark, fee);
-    const plan = vaultMath.liquidationAmounts(
-      pos.data.margin, pos.data.shares, pos.data.entryPrice, mark, fee, vaultMath.liquidationRuleOf(protocol.configData, pos.data.entryPrice),
-    );
-    log.info("liquidating", {
-      position: pos.address,
-      owner: pos.data.owner,
-      outcome: OUTCOME_NAMES[pos.data.outcome],
-      entry: pos.data.entryPrice,
-      mark,
-      marginRatioPct: Number(ratio) / 100,
-      full: plan.full,
-      sharesClosed: plan.closedShares,
-      closePrice: plan.closePrice,
-      returned: plan.toTrader,
-      tickAgeSecs: nowSecs() - priceTs,
-      confirmedTicks,
-    });
     try {
+      const fee = vaultMath.holdingFee(pos.data.notional, BigInt(protocol.configData.holdingFeeBpsPerDay), pos.data.lastFeeTs, BigInt(nowSecs()));
+      const ratio = vaultMath.marginRatioBps(pos.data.margin, pos.data.shares, pos.data.entryPrice, mark, fee);
+      const plan = vaultMath.liquidationAmounts(
+        pos.data.margin, pos.data.shares, pos.data.entryPrice, mark, fee, vaultMath.liquidationRuleOf(protocol.configData, pos.data.entryPrice),
+      );
+      log.info("liquidating", {
+        position: pos.address,
+        owner: pos.data.owner,
+        outcome: OUTCOME_NAMES[pos.data.outcome],
+        entry: pos.data.entryPrice,
+        mark,
+        marginRatioPct: Number(ratio) / 100,
+        full: plan.full,
+        sharesClosed: plan.closedShares,
+        closePrice: plan.closePrice,
+        returned: plan.toTrader,
+        tickAgeSecs: nowSecs() - priceTs,
+        confirmedTicks,
+      });
       const ix = await liquidateIx(protocol, {
         operator,
         position: { address: pos.address as Address, data: pos.data },
