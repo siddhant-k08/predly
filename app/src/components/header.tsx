@@ -1,14 +1,14 @@
 "use client";
 
 import { useConnect, useWallets, type UiWallet } from "@wallet-standard/react";
-import { Check, ChevronDown, Copy, Flame, KeyRound, LogOut, Wallet as WalletIcon } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, Flame, KeyRound, LogOut, Wallet as WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn, shortAddress, usd } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { Button, Dot } from "./ui";
-import { useWallet, walletIssue } from "./wallet";
+import { NETWORK_LABEL, SUGGESTED_WALLETS, useWallet, walletIssue } from "./wallet";
 
 const NAV = [
   { href: "/market", label: "Markets" },
@@ -178,13 +178,30 @@ function WalletMenu() {
                   </span>
                 </button>
               </li>
-              {wallets.length > 0 && <li className="eyebrow px-3 pb-1 pt-3">Browser wallets</li>}
+              <li className="eyebrow px-3 pb-1 pt-3">Browser wallets</li>
               {wallets.map((w) => (
                 <WalletOption key={w.name} wallet={w} onDone={() => setOpen(false)} />
               ))}
-              {wallets.length === 0 && (
-                <li className="px-3 py-2 text-xs text-muted-foreground">No browser wallet detected. The burner wallet works without one.</li>
-              )}
+              {SUGGESTED_WALLETS.filter((s) => !wallets.some((w) => w.name === s.name)).map((s) => (
+                <li key={s.name}>
+                  <a
+                    href={s.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    className="flex min-h-10 w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-sm transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>
+                      <span className="block font-medium">Get {s.name}</span>
+                      <span className="block text-xs text-muted-foreground">Not installed in this browser</span>
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                  </a>
+                </li>
+              ))}
+              <li className="px-3 pb-2 pt-1 text-xs leading-5 text-muted-foreground">
+                Set the wallet to {NETWORK_LABEL} first. {SUGGESTED_WALLETS.map((s) => s.network).join(" ")}
+              </li>
             </ul>
           )}
         </div>

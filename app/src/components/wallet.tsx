@@ -38,7 +38,7 @@ const STANDARD_KEY = "solpred:standard-wallet";
 const RECONNECT_TIMEOUT_MS = 5_000;
 export const SOLANA_CHAIN = (process.env.NEXT_PUBLIC_SOLANA_CHAIN ?? "solana:devnet") as `solana:${string}`;
 const NETWORK = SOLANA_CHAIN.slice("solana:".length);
-const NETWORK_LABEL = NETWORK.charAt(0).toUpperCase() + NETWORK.slice(1);
+export const NETWORK_LABEL = NETWORK.charAt(0).toUpperCase() + NETWORK.slice(1);
 
 export type AppWallet = {
   kind: "burner" | "standard";
@@ -137,9 +137,18 @@ function readStoredStandard(): StoredStandard | null {
   }
 }
 
+export const SUGGESTED_WALLETS = [
+  { name: "Solflare", url: "https://solflare.com/download", network: "In Solflare, open Settings, then Network, and pick Devnet." },
+  { name: "Phantom", url: "https://phantom.com/download", network: "In Phantom, open Settings, then Developer settings, turn on Testnet mode and pick Solana Devnet." },
+] as const;
+
+export function networkSteps(walletName: string): string {
+  return SUGGESTED_WALLETS.find((w) => w.name === walletName)?.network ?? `Switch it to ${NETWORK_LABEL} in the wallet's network settings.`;
+}
+
 export function walletIssue(wallet: UiWallet, account: UiWalletAccount): string | null {
   if (!account.chains.includes(SOLANA_CHAIN)) {
-    return `${wallet.name} is not on Solana ${NETWORK_LABEL}. Switch it to ${NETWORK_LABEL} in the wallet's network settings, then connect again.`;
+    return `${wallet.name} is not on Solana ${NETWORK_LABEL}. ${networkSteps(wallet.name)} Then connect again.`;
   }
   if (!account.features.includes("solana:signTransaction")) {
     return `${wallet.name} cannot sign Solana transactions with this account.`;
