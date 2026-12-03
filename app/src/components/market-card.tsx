@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { cents, cn, countdown, usd } from "@/lib/format";
 import { isResolved, phaseLabel } from "@/lib/phase";
+import { closedNote, formatReason, marketReason, steadySide, type Fails, type SideState } from "@/lib/steady";
 import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
 import { Badge, Dot, focusRing } from "./ui";
 
@@ -15,17 +16,10 @@ export function maxLeverageNow(m: MarketDto, params: ConfigParamsDto | undefined
 
 export function unavailableReason(m: MarketDto, now: number): string | null {
   if (isResolved(m)) return `Resolved ${m.winningOutcome === 0 ? "YES" : "NO"}`;
-  if (m.status !== "Active") return phaseLabel(m.status);
-  if (Number(m.reduceOnlyTs) <= now) return "Reduce-only";
-  if (m.stale) return "Price delayed";
+  const market = marketReason(m, now);
+  if (market) return market;
   if (m.yes?.openable || m.no?.openable) return null;
-  const r = m.yes?.reason ?? m.no?.reason ?? "";
-  const depth = /\$([\d,]+) of bids, needs \$([\d,]+)/.exec(r);
-  if (depth) return `Thin ${SOURCE_NAMES[m.source] ?? "source"} book: $${depth[1]} of bids, needs $${depth[2]}`;
-  const spread = /spread ([\d.]+)c > ([\d.]+)c/.exec(r);
-  if (spread) return `Spread ${Math.round(Number(spread[1]))}¢, max ${Math.round(Number(spread[2]))}¢`;
-  const text = r.replace(/(\d+(?:\.\d+)?)c\b/g, "$1¢");
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Waiting for a price";
+  return formatReason(m, m.yes?.reason ?? m.no?.reason);
 }
 
 export function StatusBadge({ m, params }: { m: MarketDto; params?: ConfigParamsDto }) {
@@ -137,7 +131,7 @@ export function MarketTable({ markets, now, params, caption }: { markets: Market
   );
 }
 
-function SideButton({ m, side }: { m: MarketDto; side: "yes" | "no" }) {
+function SideButton({ m, side, state }: { m: MarketDto; side: "yes" | "no"; state: SideState }) {
   const mark = side === "yes" ? m.yes : m.no;
   const label = side === "yes" ? "YES" : "NO";
   const price = mark?.mark ?? null;
@@ -148,9 +142,9 @@ function SideButton({ m, side }: { m: MarketDto; side: "yes" | "no" }) {
     </>
   );
   const base = "relative z-10 flex h-11 items-center justify-between rounded-md border px-3 transition-colors duration-150 ease-out-quart";
-  if (!mark?.openable) {
+  if (!state.open) {
     return (
-      <div className={cn(base, "border-border text-subtle")} title={mark?.reason ? `Not tradable: ${mark.reason}` : "Not tradable right now"}>
+      <div className={cn(base, "border-border text-subtle")} title={`${label} can't be opened: ${state.reason}`}>
         {body}
       </div>
     );
@@ -170,8 +164,11 @@ function SideButton({ m, side }: { m: MarketDto; side: "yes" | "no" }) {
   );
 }
 
-export function MarketCard({ m, now, params }: { m: MarketDto; now: number; params?: ConfigParamsDto }) {
+export function MarketCard({ m, now, params, fails }: { m: MarketDto; now: number; params?: ConfigParamsDto; fails: Fails }) {
   const lev = maxLeverageNow(m, params, now);
+  const yes = steadySide(fails, m, "yes", now);
+  const no = steadySide(fails, m, "no", now);
+  const note = closedNote(yes, no);
   return (
     <article className="group relative flex flex-col gap-4 border border-border bg-card p-4 transition-colors duration-150 ease-out-quart hover:border-border-strong">
       <div className="flex items-center justify-between gap-3 font-mono text-xs tabular-nums">
@@ -192,9 +189,14 @@ export function MarketCard({ m, now, params }: { m: MarketDto; now: number; para
         </h3>
         <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <SideButton m={m} side="yes" />
-        <SideButton m={m} side="no" />
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <SideButton m={m} side="yes" state={yes} />
+          <SideButton m={m} side="no" state={no} />
+        </div>
+        <p className="min-h-4 truncate text-xs leading-4 text-warning" title={note ?? undefined}>
+          {note}
+        </p>
       </div>
       <div className="flex items-center justify-between gap-3 text-xs text-subtle">
         <span>
@@ -206,11 +208,11 @@ export function MarketCard({ m, now, params }: { m: MarketDto; now: number; para
   );
 }
 
-export function MarketCardGrid({ markets, now, params }: { markets: MarketDto[]; now: number; params?: ConfigParamsDto }) {
+export function MarketCardGrid({ markets, now, params, fails }: { markets: MarketDto[]; now: number; params?: ConfigParamsDto; fails: Fails }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {markets.map((m) => (
-        <MarketCard key={m.address} m={m} now={now} params={params} />
+        <MarketCard key={m.address} m={m} now={now} params={params} fails={fails} />
       ))}
     </div>
   );

@@ -1,14 +1,23 @@
 "use client";
 
 import { ChevronDown, LineChart } from "lucide-react";
-import { MarketCardGrid, MarketTable, unavailableReason } from "@/components/market-card";
+import { useState } from "react";
+import { MarketCardGrid, MarketTable } from "@/components/market-card";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { liquidationRule } from "@/lib/liquidation";
 import { useMarkets, useNow, useServiceConfig } from "@/lib/hooks";
 import { isTrading } from "@/lib/phase";
+import { nextFails, steadySide, type Fails } from "@/lib/steady";
 import type { ConfigParamsDto, MarketDto } from "@/lib/types";
 
-const byClose = (a: MarketDto, b: MarketDto) => Number(a.closeTs) - Number(b.closeTs);
+const byClose = (a: MarketDto, b: MarketDto) => Number(a.closeTs) - Number(b.closeTs) || a.address.localeCompare(b.address);
+const NO_FAILS: Fails = new Map();
+
+function useSteadyFails(markets: MarketDto[] | undefined, updatedAt: number): Fails {
+  const [track, setTrack] = useState<{ at: number; fails: Fails | null }>({ at: 0, fails: null });
+  if (markets && updatedAt !== track.at) setTrack({ at: updatedAt, fails: nextFails(track.fails, markets, Date.now() / 1000) });
+  return track.fails ?? NO_FAILS;
+}
 
 function HowItWorks({ params, depthUsd, maxSpread }: { params?: ConfigParamsDto; depthUsd?: number; maxSpread?: number }) {
   const maxLev = params ? params.maxLeverageBps / 10_000 : 4;
@@ -53,7 +62,7 @@ function Group({
   markets,
   now,
   params,
-  cards = false,
+  fails,
 }: {
   id: string;
   title: string;
@@ -61,7 +70,7 @@ function Group({
   markets: MarketDto[];
   now: number;
   params?: ConfigParamsDto;
-  cards?: boolean;
+  fails?: Fails;
 }) {
   if (markets.length === 0) return null;
   return (
@@ -72,8 +81,8 @@ function Group({
         </h2>
         {note && <p className="text-xs text-subtle">{note}</p>}
       </div>
-      {cards ? (
-        <MarketCardGrid markets={markets} now={now} params={params} />
+      {fails ? (
+        <MarketCardGrid markets={markets} now={now} params={params} fails={fails} />
       ) : (
         <MarketTable markets={markets} now={now} params={params} caption={title} />
       )}
@@ -82,13 +91,13 @@ function Group({
 }
 
 export default function MarketsPage() {
-  const { data, isLoading, error, refetch } = useMarkets();
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useMarkets();
   const { data: cfg } = useServiceConfig();
   const now = useNow();
   const maxLev = cfg ? cfg.params.maxLeverageBps / 10_000 : null;
+  const fails = useSteadyFails(data, dataUpdatedAt);
   const live = (data ?? []).filter((m) => isTrading(m)).sort(byClose);
-  const open = live.filter((m) => !unavailableReason(m, now));
-  const waiting = live.filter((m) => unavailableReason(m, now));
+  const anyOpen = live.some((m) => steadySide(fails, m, "yes", now).open || steadySide(fails, m, "no", now).open);
   const done = (data ?? []).filter((m) => !isTrading(m)).sort(byClose).reverse();
 
   return (
@@ -126,21 +135,21 @@ export default function MarketsPage() {
         </Card>
       )}
 
-      {data && live.length > 0 && open.length === 0 && (
+      {data && live.length > 0 && !anyOpen && (
         <p className="border-l-2 border-warning bg-warning-soft px-4 py-3 text-sm">
           No market can be opened right now: every listed book is too thin or too wide. They open by themselves when the source book
           fills in.
         </p>
       )}
 
-      <Group id="group-open" title="Tradable now" markets={open} now={now} params={cfg?.params} cards />
       <Group
-        id="group-waiting"
-        title="Not tradable right now"
-        note={cfg ? `Needs $${cfg.markNotionalUsd} of bids and a spread up to ${Math.round(cfg.maxSpread * 100)}¢ on the source book` : undefined}
-        markets={waiting}
+        id="group-live"
+        title="Live markets"
+        note={cfg ? `A side opens with $${cfg.markNotionalUsd} of bids and a spread up to ${Math.round(cfg.maxSpread * 100)}¢ on the source book` : undefined}
+        markets={live}
         now={now}
         params={cfg?.params}
+        fails={fails}
       />
       <Group id="group-done" title="Closed and resolved" markets={done} now={now} params={cfg?.params} />
     </div>
