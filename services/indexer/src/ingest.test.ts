@@ -34,6 +34,7 @@ function logsFor(sig: string): string[] {
 
 function fakeRpc(signatures: string[], unreadable: (sig: string, call: number) => boolean) {
   const calls = new Map<string, number>();
+  const versions: unknown[] = [];
   const rows = signatures.map((signature, i) => ({ signature, slot: BigInt(10 + i), err: null, blockTime: BigInt(1_700_000_000 + i) }));
   const rpc = {
     getSignaturesForAddress: (_a: unknown, cfg: { until?: string }) => ({
@@ -43,8 +44,9 @@ function fakeRpc(signatures: string[], unreadable: (sig: string, call: number) =
         return stop >= 0 ? newestFirst.slice(0, stop) : newestFirst;
       },
     }),
-    getTransaction: (sig: string) => ({
+    getTransaction: (sig: string, cfg: { maxSupportedTransactionVersion?: unknown }) => ({
       send: async () => {
+        versions.push(cfg.maxSupportedTransactionVersion);
         const call = (calls.get(sig) ?? 0) + 1;
         calls.set(sig, call);
         if (unreadable(sig, call)) return null;
@@ -52,7 +54,7 @@ function fakeRpc(signatures: string[], unreadable: (sig: string, call: number) =
       },
     }),
   };
-  return { rpc: rpc as unknown as SolanaRpc, calls };
+  return { rpc: rpc as unknown as SolanaRpc, calls, versions };
 }
 
 async function indexed(db: Db) {
@@ -123,4 +125,12 @@ test("health reports queued transactions, and calls it a problem once one waits 
 test("retry delays double from 5 seconds up to 10 minutes", () => {
   assert.deepEqual([1, 2, 3, 4].map(nextRetryDelayMs), [5_000, 10_000, 20_000, 40_000]);
   assert.equal(nextRetryDelayMs(30), RETRY_MAX_MS);
+});
+
+test("transactions are requested up to version 1, so v1 transactions touching the vault are read", async () => {
+  const db = await freshDb();
+  const { rpc, versions } = fakeRpc(["A"], () => false);
+  await new Ingestor(rpc, db, VAULT_PROGRAM_ADDRESS, quiet, 1, 0).syncOnce(4_000_000);
+  assert.deepEqual(versions, [1]);
+  assert.deepEqual(await indexed(db), ["A"]);
 });

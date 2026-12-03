@@ -81,7 +81,7 @@ async function act(w: KeyPairSigner, path: string, body: Record<string, unknown>
 async function txEvents(signature: string) {
   for (let i = 0; i < 20; i++) {
     const tx = await rpc
-      .getTransaction(signature as Signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0, encoding: "json" })
+      .getTransaction(signature as Signature, { commitment: "confirmed", maxSupportedTransactionVersion: 1, encoding: "json" })
       .send();
     if (tx) return parseVaultEvents(tx.meta?.logMessages ?? [], env.programId);
     await sleep(500);

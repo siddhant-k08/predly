@@ -81,7 +81,8 @@ export class Ingestor {
       fresh.reverse();
       let events = 0;
       let queued = 0;
-      for (const s of fresh) {
+      // Event inserts and retry entries are idempotent. A crash replays at most one checkpoint.
+      for (const [i, s] of fresh.entries()) {
         if (!s.err) {
           const got = await this.indexTransaction(s.signature, s.slot, s.blockTime, this.fetchAttempts);
           if ("error" in got) {
@@ -91,7 +92,7 @@ export class Ingestor {
             events += got.events;
           }
         }
-        await this.setCursor(s.signature, s.slot);
+        if ((i + 1) % 100 === 0 || i + 1 === fresh.length) await this.setCursor(s.signature, s.slot);
       }
       if (fresh.length) this.log.info("indexed", { transactions: fresh.length, events, queued });
       await this.retryQueued(now);
@@ -139,7 +140,7 @@ export class Ingestor {
     let error = "not returned by the RPC";
     for (let attempt = 0; attempt < attempts && !tx; attempt++) {
       tx = await this.rpc
-        .getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0, encoding: "json" })
+        .getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 1, encoding: "json" })
         .send()
         .catch((e: unknown) => {
           error = e instanceof Error ? e.message : String(e);
