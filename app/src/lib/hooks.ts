@@ -106,13 +106,46 @@ export function useLpBalance(owner: Address | undefined) {
   return useTokenBalance(owner, cfg?.lpMint);
 }
 
+export const HISTORY_PAGE = 200;
+
 export function usePositionHistory(owner: Address | undefined) {
   return useQuery({
     queryKey: ["positionHistory", owner],
-    queryFn: () => getJson<PositionHistoryDto[]>(`${INDEXER_URL}/api/positions/history?owner=${owner}`),
+    queryFn: () => getJson<PositionHistoryDto[]>(`${INDEXER_URL}/api/positions/history?owner=${owner}&limit=${HISTORY_PAGE}`),
     enabled: !!owner,
     refetchInterval: 8_000,
   });
+}
+
+export function useEarlierHistory(owner: Address | undefined, firstPage: PositionHistoryDto[] | undefined) {
+  const [older, setOlder] = useState<PositionHistoryDto[]>([]);
+  const [status, setStatus] = useState<"idle" | "loading" | "end" | "error">("idle");
+  const [snapshot, setSnapshot] = useState<{ asOf: number; cursor: PositionHistoryDto } | null>(null);
+  useEffect(() => {
+    setOlder([]);
+    setStatus("idle");
+    setSnapshot(null);
+  }, [owner]);
+  const first = firstPage ?? [];
+  const known = new Set(first.map((h) => h.position));
+  const rows = [...first, ...older.filter((h) => !known.has(h.position))];
+  async function loadEarlier() {
+    const asOf = snapshot?.asOf ?? first[0]?.lastSlot;
+    const cursor = snapshot?.cursor ?? first.at(-1);
+    if (!owner || asOf === undefined || cursor?.lastSlot === undefined) return;
+    setStatus("loading");
+    try {
+      const page = await getJson<PositionHistoryDto[]>(
+        `${INDEXER_URL}/api/positions/history?owner=${owner}&limit=${HISTORY_PAGE}&before=${cursor.lastSlot}:${cursor.position}&asOf=${asOf}`,
+      );
+      setOlder((o) => [...o, ...page]);
+      setSnapshot({ asOf, cursor: page.at(-1) ?? cursor });
+      setStatus(page.length < HISTORY_PAGE ? "end" : "idle");
+    } catch {
+      setStatus("error");
+    }
+  }
+  return { rows, status, loadEarlier, mayHaveMore: first.length >= HISTORY_PAGE && status !== "end" };
 }
 
 export function usePoolHistory() {

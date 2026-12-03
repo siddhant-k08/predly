@@ -103,20 +103,29 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
     return query(where, params, Number(req.query.limit ?? 100));
   });
 
-  app.get<{ Querystring: { owner?: string; limit?: string } }>("/api/positions/history", async (req) => {
+  app.get<{ Querystring: { owner?: string; limit?: string; before?: string; asOf?: string } }>("/api/positions/history", async (req) => {
     if (!req.query.owner) return [];
     const names = POSITION_EVENTS.map(() => "?").join(",");
     const limit = Math.min(Math.max(Math.floor(Number(req.query.limit ?? 200)) || 200, 1), 500);
-    const recent = await db.all<{ position: string }>(
-      `select position, max(slot) as last_slot from events where owner = ? and position is not null and name in (${names}) group by position order by last_slot desc limit ${limit}`,
-      [req.query.owner, ...POSITION_EVENTS],
+    const asOf = req.query.asOf !== undefined && /^\d+$/.test(req.query.asOf) ? Number(req.query.asOf) : null;
+    const cursor = /^(\d+):([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(req.query.before ?? "");
+    const upTo = asOf === null ? "" : " and slot <= ?";
+    const after = cursor ? " having max(slot) < ? or (max(slot) = ? and position < ?)" : "";
+    const recent = await db.all<{ position: string; last_slot: number | string }>(
+      `select position, max(slot) as last_slot from events where owner = ? and position is not null and name in (${names})${upTo} group by position${after} order by last_slot desc, position desc limit ${limit}`,
+      [
+        req.query.owner,
+        ...POSITION_EVENTS,
+        ...(asOf === null ? [] : [asOf]),
+        ...(cursor ? [Number(cursor[1]), Number(cursor[1]), cursor[2]] : []),
+      ],
     );
     if (recent.length === 0) return [];
     const ids = recent.map((r) => r.position);
     const evs = (
       await db.all<EventRow>(
-        `select * from events where position in (${ids.map(() => "?").join(",")}) and name in (${names}) order by ${ORDER_ASC}`,
-        [...ids, ...POSITION_EVENTS],
+        `select * from events where position in (${ids.map(() => "?").join(",")}) and name in (${names})${upTo} order by ${ORDER_ASC}`,
+        [...ids, ...POSITION_EVENTS, ...(asOf === null ? [] : [asOf])],
       )
     ).map(toEv);
     const byPos = new Map<string, Record<string, any>>();
@@ -179,7 +188,10 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
       }
       byPos.set(e.position, row);
     }
-    return [...byPos.values()].reverse();
+    return recent.flatMap((r) => {
+      const row = byPos.get(r.position);
+      return row ? [{ ...row, lastSlot: Number(r.last_slot) }] : [];
+    });
   });
 
   app.get("/api/pool/history", async () => {

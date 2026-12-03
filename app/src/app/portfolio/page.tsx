@@ -8,7 +8,7 @@ import { Badge, Button, buttonClass, Card, CardHeader, EmptyState, ErrorState, f
 import { useWallet } from "@/components/wallet";
 import { explorerTx } from "@/lib/api";
 import { amount, cents, cn, COLLATERAL, dateTime, signedAmount } from "@/lib/format";
-import { useMarkets, useNow, usePositionHistory, usePositions, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
+import { useEarlierHistory, useMarkets, useNow, usePositionHistory, usePositions, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import type { PositionHistoryDto } from "@/lib/types";
 
 const STATUS_TONE: Record<PositionHistoryDto["status"], "yes" | "no" | "warning" | "neutral" | "primary"> = {
@@ -29,6 +29,7 @@ export default function PortfolioPage() {
   const { data: markets } = useMarkets();
   const positions = usePositions(wallet?.address);
   const history = usePositionHistory(wallet?.address);
+  const earlier = useEarlierHistory(wallet?.address, history.data);
   const { data: balance } = useUsdcBalance(wallet?.address);
   const now = useNow();
 
@@ -75,7 +76,7 @@ export default function PortfolioPage() {
   }
   const count = open?.length ?? 0;
   const pnlReady = open !== undefined && params !== undefined && markets !== undefined;
-  const closed = (history.data ?? []).filter((h) => h.status !== "open");
+  const closed = earlier.rows.filter((h) => h.status !== "open");
 
   return (
     <div className="space-y-8">
@@ -231,6 +232,15 @@ export default function PortfolioPage() {
               </table>
             </div>
           )}
+          {!history.isLoading && !history.error && earlier.mayHaveMore && (
+            <div className="space-y-2 border-t border-border p-4">
+              <Button variant="secondary" size="sm" loading={earlier.status === "loading"} onClick={() => void earlier.loadEarlier()}>
+                Load earlier positions
+              </Button>
+              {earlier.status === "error" && <p role="alert" className="text-xs text-destructive">Couldn&apos;t load earlier positions. Try again.</p>}
+            </div>
+          )}
+          {earlier.status === "end" && <p className="border-t border-border p-4 text-xs text-muted-foreground">That&apos;s the start of your history.</p>}
         </Card>
       </section>
     </div>

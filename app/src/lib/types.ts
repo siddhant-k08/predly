@@ -121,6 +121,7 @@ export type OpenQuote = BuiltTx & {
 
 export type PositionHistoryDto = {
   position: string;
+  lastSlot?: number;
   market: string;
   status: "open" | "closed" | "liquidated" | "won" | "lost" | "voided";
   outcome?: number;
