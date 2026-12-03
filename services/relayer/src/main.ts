@@ -48,8 +48,8 @@ async function main() {
   const operator = await loadKeypairSigner(env.operatorKeypair);
   const protocol = await loadProtocol(rpc, env.programId);
   if (protocol.operator !== operator.address) throw new Error("OPERATOR_KEYPAIR is not the program operator");
-  const sources = createSourceRegistry(env);
   const rights = dataRightsFrom();
+  const sources = createSourceRegistry(env, rights);
   const frozenSeen = new Set<string>();
 
   async function send(ixs: Instruction[], label: string, fields: Record<string, unknown>) {

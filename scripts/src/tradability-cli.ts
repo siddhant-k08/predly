@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { computeMarks, fetchJson, getEnv, KalshiAdapter, reduceOnlyLeadSecs, sleep, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
+import { assertSourceAllowed, computeMarks, dataRightsFrom, fetchJson, getEnv, KalshiAdapter, reduceOnlyLeadSecs, sleep, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
+import { SOURCE_KALSHI } from "@solpred/sdk";
 import {
   evaluateListingRule,
   pickUsuallyTradable,
@@ -40,6 +41,7 @@ export function toSnapshot(markets: MarketDto[], nowMs: number): Snapshot {
 }
 
 async function record(url: string, everySecs: number, out: string): Promise<void> {
+  assertSourceAllowed(dataRightsFrom(), SOURCE_KALSHI, "tradability record");
   mkdirSync(path.dirname(out), { recursive: true });
   console.log(`recording ${url}/markets every ${everySecs}s to ${out}`);
   for (;;) {
@@ -134,6 +136,7 @@ async function soonestCandidates(k: KalshiAdapter, series: string, leads: Reduce
 
 async function candidates(spec: string, polls: number, everySecs: number, threshold: number): Promise<void> {
   const env = getEnv();
+  assertSourceAllowed(dataRightsFrom(), SOURCE_KALSHI, "tradability candidates");
   const k = new KalshiAdapter(env.kalshiApiUrl);
   const leads: ReduceOnlyLeads = { reduceOnlyShortSecs: env.reduceOnlyShortSecs, reduceOnlyLongSecs: env.reduceOnlyLongSecs };
   const cfg = {

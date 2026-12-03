@@ -86,7 +86,7 @@ function LiveMarkets({
                 >
                   {m.title}
                 </Link>
-                <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>
+                {m.yesLabel && <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>}
               </div>
               <span className="text-right font-mono text-sm tabular-nums text-yes">{cents(m.yes?.mark)}</span>
               <span className="text-right font-mono text-sm tabular-nums text-no">{cents(m.no?.mark)}</span>

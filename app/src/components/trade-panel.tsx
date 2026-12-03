@@ -201,7 +201,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
           ]}
         />
         <p className="text-xs text-subtle">
-          {outcome === 0 ? `Pays 1 ${COLLATERAL} a share if ${market.yesLabel}.` : `Pays 1 ${COLLATERAL} a share if not ${market.yesLabel}.`}
+          {market.yesLabel ? (outcome === 0 ? `Pays 1 ${COLLATERAL} a share if ${market.yesLabel}.` : `Pays 1 ${COLLATERAL} a share if not ${market.yesLabel}.`) : `Pays 1 ${COLLATERAL} a share if ${outcome === 0 ? "YES" : "NO"} wins.`}
         </p>
       </fieldset>
 

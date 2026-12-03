@@ -28,6 +28,10 @@ export function sourcePaused(rights: DataRights | undefined, source: number): bo
   return rights?.paused.has(source) ?? false;
 }
 
+export function assertSourceAllowed(rights: DataRights, source: number, what: string): void {
+  if (sourcePaused(rights, source)) throw new Error(`${what} reads ${SOURCE_NAMES[source] ?? "source"} data, which is paused: ${rights.reason}`);
+}
+
 export function dataRightsJson(rights: DataRights) {
   return { paused: rights.sources.length > 0, sources: rights.sources, reason: rights.sources.length > 0 ? rights.reason : null };
 }

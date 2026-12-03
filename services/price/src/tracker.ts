@@ -1,3 +1,4 @@
+import { sourcePaused, type DataRights } from "@solpred/common";
 import { EventEmitter } from "node:events";
 import type { Address } from "@solana/kit";
 import {
@@ -51,6 +52,7 @@ export class MarketTracker extends EventEmitter {
     private readonly sources: Map<number, SourceAdapter>,
     private readonly history: PriceHistory,
     private readonly log: Logger,
+    private readonly rights?: DataRights,
   ) {
     super();
   }
@@ -82,12 +84,15 @@ export class MarketTracker extends EventEmitter {
     const accounts = await fetchAllMarkets(this.rpc, this.env.programId);
     const seen = new Set<string>();
     for (const acc of accounts) {
-      const adapter = this.sources.get(acc.data.source);
-      if (!adapter) continue;
+      const paused = sourcePaused(this.rights, acc.data.source);
+      const adapter = paused ? undefined : this.sources.get(acc.data.source);
+      if (!adapter && !paused) continue;
       seen.add(acc.address);
       const prev = this.markets.get(acc.address);
       const view: MarketView = prev ?? { address: acc.address, onchain: acc.data };
       view.onchain = acc.data;
+      this.markets.set(acc.address, view);
+      if (!adapter) continue;
       if (!prev && adapter.fetchHistory) void this.backfillHistory(view, adapter);
       const stale = !view.info || Date.now() - (view.infoAt ?? 0) > 60_000;
       if (stale) {
@@ -130,7 +135,7 @@ export class MarketTracker extends EventEmitter {
       maxOpenPrice: this.env.maxOpenPrice,
       maxMarkDiscount: this.env.maxMarkDiscount,
     };
-    const open = this.list().filter((v) => v.onchain.status === MarketStatus.Active);
+    const open = this.list().filter((v) => v.onchain.status === MarketStatus.Active && !sourcePaused(this.rights, v.onchain.source));
     await mapLimit(open, 4, async (view) => {
       const adapter = this.sources.get(view.onchain.source);
       if (!adapter) {

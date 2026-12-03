@@ -1,4 +1,4 @@
-import { beatFail, beatOk, beatStart, computeMarks, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, startHealthFromEnv, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
+import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
 import {
   createMarketIx,
   fetchAllMarkets,
@@ -121,6 +121,19 @@ async function main() {
     reduceOnlyShortSecs: Number(arg("reduce-only-short", String(env.reduceOnlyShortSecs))),
     reduceOnlyLongSecs: Number(arg("reduce-only-long", String(env.reduceOnlyLongSecs))),
   };
+  const rights = dataRightsFrom();
+  if (mode === "auto" && sourcePaused(rights, SOURCE_KALSHI)) {
+    const watch = Number(arg("watch", "0"));
+    console.log(`[${new Date().toISOString()}] Kalshi data is paused, so no markets are discovered or listed: ${rights.reason}`);
+    if (!watch) return;
+    startHealthFromEnv();
+    for (;;) {
+      beatStart("sync");
+      beatOk("sync");
+      await sleep(watch * 1000);
+    }
+  }
+  assertSourceAllowed(rights, SOURCE_KALSHI, "list-markets");
   const k = new KalshiAdapter(env.kalshiApiUrl);
 
   if (mode === "auto") {

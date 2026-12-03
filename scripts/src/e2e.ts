@@ -1,6 +1,6 @@
 import { generateKeyPairSigner, partiallySignTransaction, type Address, type KeyPairSigner, type Signature } from "@solana/kit";
 import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
-import { computeMarks, fetchJson, getEnv, KalshiAdapter, loadKeypairSigner, sleep } from "@solpred/common";
+import { computeMarks, fetchJson, getEnv, KalshiAdapter, loadKeypairSigner, sleep, assertSourceAllowed, dataRightsFrom } from "@solpred/common";
 import {
   adminMintIx,
   buildPartiallySigned,
@@ -107,6 +107,7 @@ async function txEvents(signature: string) {
 async function main() {
   const protocol = await loadProtocol(rpc, env.programId);
   const cfg = protocol.configData;
+  assertSourceAllowed(dataRightsFrom(), SOURCE_KALSHI, "e2e");
   const kalshi = new KalshiAdapter(env.kalshiApiUrl);
   const bal = async (w: KeyPairSigner) => fetchTokenBalance(rpc, await findAta(w.address, protocol.usdcMint));
 

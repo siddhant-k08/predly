@@ -104,9 +104,11 @@ export default function MarketPage() {
         </div>
         <h1 className="max-w-3xl text-2xl font-semibold tracking-tight">{m.title}</h1>
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
-          <p className="text-muted-foreground">
-            YES if <span className="text-foreground">{m.yesLabel}</span>
-          </p>
+          {m.yesLabel && (
+            <p className="text-muted-foreground">
+              YES if <span className="text-foreground">{m.yesLabel}</span>
+            </p>
+          )}
           {m.url?.startsWith("https://") && (
             <a href={m.url} target="_blank" rel="noreferrer" className={cn("link inline-flex items-center gap-1 rounded-sm text-xs", focusRing)}>
               View on {source} <ExternalLink className="h-3 w-3" aria-hidden />

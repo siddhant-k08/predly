@@ -4,6 +4,7 @@ import {
   createSourceRegistry,
   dataRightsFrom,
   getEnv,
+  sourcePaused,
   loadKeypairSigner,
   REPO_ROOT,
   workFail,
@@ -38,10 +39,10 @@ async function main() {
   const getProtocol = () => protocol;
 
   const history = new PriceHistory(path.join(REPO_ROOT, "data/price-history"));
-  const tracker = new MarketTracker(rpc, env, createSourceRegistry(env), history, log);
+  const rights = dataRightsFrom();
+  const tracker = new MarketTracker(rpc, env, createSourceRegistry(env, rights), history, log, rights);
   await tracker.start();
 
-  const rights = dataRightsFrom();
   const cosigner = new CoSigner(rpc, env, getProtocol, priceSigner, sponsor, tracker, log, path.join(REPO_ROOT, "data"), rights);
   const app = await createServer({
     env,
@@ -63,7 +64,7 @@ async function main() {
   }
   const staleAlertSecs = Number(process.env.STALE_ALERT_SECS ?? 300);
   setInterval(() => {
-    const problem = stalePriceProblem(tracker.list(), Date.now() / 1000, staleAlertSecs);
+    const problem = stalePriceProblem(tracker.list().filter((v) => !sourcePaused(rights, v.onchain.source)), Date.now() / 1000, staleAlertSecs);
     if (problem) workFail("live prices", problem);
     else workOk("live prices");
   }, 60_000).unref();

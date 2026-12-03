@@ -12,6 +12,7 @@ export type UptimeInput = {
   nowSecs: number;
   minActiveMarkets: number;
   maxHoursWithoutResult: number;
+  tradingPaused?: boolean;
 };
 
 export function uptimeProblems(i: UptimeInput): string[] {
@@ -31,7 +32,7 @@ export function uptimeProblems(i: UptimeInput): string[] {
     for (const a of i.status.alerts) out.push(`alert: ${a.text ?? a.key ?? "unnamed"}`);
   }
   if (!i.markets) out.push(`markets unreadable${i.marketsError ? `: ${i.marketsError}` : ""}`);
-  else {
+  else if (!i.tradingPaused) {
     const active = i.markets.filter((m) => m.status === "Active").length;
     if (active < i.minActiveMarkets) out.push(`only ${active} markets open (want ${i.minActiveMarkets})`);
     const resolved = i.markets.map((m) => Number(m.resolvedTs)).filter((t) => t > 0);
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
   const status = await getJson<SupervisorStatus>(`${backend}/status`);
   const markets = await getJson<MarketSummary[]>(`${backend}/markets`);
   const config = await getJson<{ dataRights?: { paused: boolean; sources: string[] } }>(`${backend}/config`);
+
   const pages = await Promise.all([app, `${app}/market`].map(async (url) => ({ url, status: await pageStatus(url) })));
   const problems = uptimeProblems({
     status: status.value,
@@ -78,12 +80,13 @@ async function main(): Promise<void> {
     nowSecs: Date.now() / 1000,
     minActiveMarkets: Number(process.env.MIN_ACTIVE_MARKETS ?? 3),
     maxHoursWithoutResult: Number(process.env.MAX_HOURS_WITHOUT_RESULT ?? 30),
+    tradingPaused: config.value?.dataRights?.paused === true,
   });
   const wallets = (status.value?.wallets ?? []).map((w) => `${w.label} ${w.sol ?? "?"} SOL`).join(", ");
   const active = markets.value?.filter((m) => m.status === "Active").length ?? "?";
   console.log(`backend ${backend}: ${status.value?.children.length ?? 0} services; ${active} markets open; ${wallets}`);
   const rights = config.value?.dataRights;
-  if (rights?.paused) console.log(`trading paused while source data rights are confirmed: ${rights.sources.join(", ")} (expected, not a failure)`);
+  if (rights?.paused) console.log(`trading paused while source data rights are confirmed: ${rights.sources.join(", ")}; open-market and recent-result checks are skipped`);
   if (problems.length) {
     for (const p of problems) console.log(`PROBLEM: ${p}`);
     process.exitCode = 1;

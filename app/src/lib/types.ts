@@ -32,8 +32,8 @@ export type MarketDto = {
   openInterest: string;
   openPositions: number;
   title: string;
-  yesLabel: string;
-  noLabel: string;
+  yesLabel: string | null;
+  noLabel: string | null;
   sourceStatus: string | null;
   url: string | null;
   apiUrl: string | null;

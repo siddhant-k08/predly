@@ -159,7 +159,7 @@ export function PositionCard({
           >
             {market?.title ?? d.market}
           </Link>
-          {market && <p className="text-xs text-muted-foreground">YES if {market.yesLabel}</p>}
+          {market?.yesLabel && <p className="text-xs text-muted-foreground">YES if {market.yesLabel}</p>}
         </div>
         <div className="text-right">
           <p className={cn("font-mono text-lg tabular-nums", health && health.pnl > 0n && "text-yes", health && health.pnl < 0n && "text-no")}>

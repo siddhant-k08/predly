@@ -93,8 +93,8 @@ function MarketRow({ m, now, params }: { m: MarketDto; now: number; params?: Con
           {m.title}
         </Link>
         <p className="mt-0.5 text-xs text-subtle">
-          <span className="text-muted-foreground">YES if {m.yesLabel}</span>
-          {reason && <span className={cn(reason === "Reduce-only" || reason === "Price delayed" ? "text-warning" : undefined)}> · {reason}</span>}
+          {m.yesLabel && <span className="text-muted-foreground">YES if {m.yesLabel}</span>}
+          {reason && <span className={cn(reason === "Reduce-only" || reason === "Price delayed" ? "text-warning" : undefined)}>{m.yesLabel ? " · " : ""}{reason}</span>}
           <span className="sm:hidden"> · {endsIn(m, now)}</span>
         </p>
       </td>
@@ -190,7 +190,7 @@ export function MarketCard({ m, now, params, fails }: { m: MarketDto; now: numbe
             {m.title}
           </Link>
         </h3>
-        <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>
+        {m.yesLabel && <p className="truncate text-xs text-muted-foreground">YES if {m.yesLabel}</p>}
       </div>
       <div className="space-y-2">
         <div className="grid grid-cols-2 gap-2">
