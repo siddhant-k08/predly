@@ -14,9 +14,29 @@ import { cn } from "@/lib/format";
 export const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
+type ButtonVariant = "primary" | "secondary" | "ghost" | "yes" | "no" | "outline";
+type ButtonSize = "sm" | "md" | "lg";
+
+export function buttonClass({ variant = "primary", size = "md" }: { variant?: ButtonVariant; size?: ButtonSize } = {}): string {
+  return cn(
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md",
+    "transition-colors duration-150 ease-out-quart disabled:pointer-events-none disabled:opacity-40",
+    focusRing,
+    size === "sm" && "h-8 px-3 text-xs font-medium",
+    size === "md" && "h-10 px-4 text-sm font-medium",
+    size === "lg" && "h-11 px-5 text-sm font-semibold",
+    variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/85",
+    variant === "secondary" && "border border-border bg-secondary text-secondary-foreground hover:border-border-strong hover:bg-accent",
+    variant === "outline" && "border border-border-strong bg-transparent hover:bg-accent",
+    variant === "ghost" && "text-muted-foreground hover:bg-accent hover:text-foreground",
+    variant === "yes" && "bg-yes text-yes-foreground hover:bg-yes/90",
+    variant === "no" && "bg-no text-no-foreground hover:bg-no/90",
+  );
+}
+
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost" | "yes" | "no" | "outline";
-  size?: "sm" | "md" | "lg";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
 };
 
@@ -27,21 +47,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium",
-        "transition-colors duration-150 ease-out-quart disabled:pointer-events-none disabled:opacity-40",
-        focusRing,
-        size === "sm" && "h-8 px-3 text-xs",
-        size === "md" && "h-10 px-4 text-sm",
-        size === "lg" && "h-11 px-5 text-sm font-semibold",
-        variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/85",
-        variant === "secondary" && "border border-border bg-secondary text-secondary-foreground hover:border-border-strong hover:bg-accent",
-        variant === "outline" && "border border-border-strong bg-transparent hover:bg-accent",
-        variant === "ghost" && "text-muted-foreground hover:bg-accent hover:text-foreground",
-        variant === "yes" && "bg-yes text-yes-foreground hover:bg-yes/90",
-        variant === "no" && "bg-no text-no-foreground hover:bg-no/90",
-        className,
-      )}
+      className={cn(buttonClass({ variant, size }), className)}
       {...props}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
