@@ -28,3 +28,5 @@ app/.next-build/
 
 app/AGENTS.md
 .vercel
+
+/deploy/aws/
