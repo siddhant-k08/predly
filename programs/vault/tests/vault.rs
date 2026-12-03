@@ -54,3 +54,6 @@ mod reduce;
 
 #[path = "suite/upgrade.rs"]
 mod upgrade;
+
+#[path = "suite/fuzz.rs"]
+mod fuzz;
