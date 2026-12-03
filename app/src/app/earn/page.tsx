@@ -1,6 +1,6 @@
 "use client";
 
-import { parseUsd, vaultMath } from "@solpred/sdk";
+import { BPS, parseUsd, vaultMath } from "@solpred/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { Flame } from "lucide-react";
 import { useId, useState } from "react";
@@ -10,7 +10,10 @@ import { Button, Card, CardHeader, ErrorState, focusRing, Input, Label, PageHead
 import { useWallet } from "@/components/wallet";
 import { runServerTx } from "@/lib/api";
 import { cn, signedUsd, usd } from "@/lib/format";
-import { useLpBalance, usePool, usePoolHistory, useServiceConfig, useStats, useUsdcBalance } from "@/lib/hooks";
+import { useLpBalance, useLpQuote, usePool, usePoolHistory, useServiceConfig, useStats, useUsdcBalance } from "@/lib/hooks";
+
+const SLIPPAGE_BPS = 50n;
+const lpUnits = (shares: bigint) => (Number(shares) / 1e6).toFixed(2);
 
 export default function EarnPage() {
   const id = useId();
@@ -29,8 +32,16 @@ export default function EarnPage() {
   const [error, setError] = useState<{ kind: "deposit" | "withdraw"; msg: string } | null>(null);
 
   const p = pool.data;
-  const sharePrice = p ? vaultMath.lpSharePrice(p.lpAssets, p.lpSupply) : null;
-  const myValue = p && lp !== undefined ? vaultMath.lpAssetsForShares(lp, p.lpAssets, p.lpSupply) : null;
+  const { data: quote } = useLpQuote();
+  const depositPrice = quote ? BigInt(quote.depositPrice) : null;
+  const withdrawPrice = quote ? BigInt(quote.withdrawPrice) : null;
+  const sharePrice = depositPrice !== null ? (depositPrice * 1_000_000n) / vaultMath.LP_PRICE_SCALE : p ? vaultMath.lpSharePrice(p.lpAssets, p.lpSupply) : null;
+  const myValue =
+    lp !== undefined && withdrawPrice !== null
+      ? vaultMath.lpUsdcAtPrice(lp, withdrawPrice)
+      : p && lp !== undefined
+        ? vaultMath.lpAssetsForShares(lp, p.lpAssets, p.lpSupply)
+        : null;
   const maxWithdraw = myValue !== null && p ? (myValue < p.free ? myValue : p.free) : null;
 
   async function run(kind: "deposit" | "withdraw") {
@@ -40,16 +51,24 @@ export default function EarnPage() {
     try {
       if (kind === "deposit") {
         const amount = parseUsd(deposit);
-        const { signature } = await runServerTx(wallet.sign, "/tx/lp-deposit", { owner: wallet.address, amount: amount.toString() }, { onPending: () => toast(PENDING_TOAST) });
-        toast({ kind: "success", title: `Deposited ${usd(amount)}`, signature });
+        if (depositPrice === null) throw new Error("Waiting for the pool's share price");
+        const minShares = (vaultMath.lpSharesAtPrice(amount, depositPrice) * (BPS - SLIPPAGE_BPS)) / BPS;
+        const { built, signature } = await runServerTx<{ txId: string; transaction: string; preview: { shares: string } }>(
+          wallet.sign, "/tx/lp-deposit", { owner: wallet.address, amount: amount.toString(), minShares: minShares.toString() }, { onPending: () => toast(PENDING_TOAST) },
+        );
+        toast({ kind: "success", title: `Deposited ${usd(amount)}`, body: `Received ${lpUnits(BigInt(built.preview.shares))} LP shares.`, signature });
         setDeposit("");
       } else {
         const amount = parseUsd(withdraw);
-        let shares = (amount * (p.lpSupply + 1_000_000n)) / (p.lpAssets + 1_000_000n);
+        if (withdrawPrice === null) throw new Error("Waiting for the pool's share price");
+        let shares = vaultMath.lpSharesAtPrice(amount, withdrawPrice);
         if (lp !== undefined && shares > lp) shares = lp;
         if (shares <= 0n) throw new Error("Amount is too small");
-        const { signature } = await runServerTx(wallet.sign, "/tx/lp-withdraw", { owner: wallet.address, shares: shares.toString() }, { onPending: () => toast(PENDING_TOAST) });
-        toast({ kind: "success", title: `Withdrew about ${usd(vaultMath.lpAssetsForShares(shares, p.lpAssets, p.lpSupply))}`, signature });
+        const minUsdc = (vaultMath.lpUsdcAtPrice(shares, withdrawPrice) * (BPS - SLIPPAGE_BPS)) / BPS;
+        const { built, signature } = await runServerTx<{ txId: string; transaction: string; preview: { amount: string } }>(
+          wallet.sign, "/tx/lp-withdraw", { owner: wallet.address, shares: shares.toString(), minUsdc: minUsdc.toString() }, { onPending: () => toast(PENDING_TOAST) },
+        );
+        toast({ kind: "success", title: `Withdrew ${usd(BigInt(built.preview.amount))}`, body: `Burned ${lpUnits(shares)} LP shares.`, signature });
         setWithdraw("");
       }
     } catch (e) {
@@ -84,7 +103,7 @@ export default function EarnPage() {
           <Stat label="Pool size" value={usd(p.lpAssets, 0)} hint="USDC owned by LPs" />
           <Stat label="Reserved" value={usd(p.reserved, 0)} hint="max payout of open positions" />
           <Stat label="Free liquidity" value={usd(p.free, 0)} hint="can be withdrawn" />
-          <Stat label="Share price" value={sharePrice === null ? "—" : `$${(Number(sharePrice) / 1e6).toFixed(4)}`} hint={`${p.openPositions} open positions`} />
+          <Stat label="Share price" value={sharePrice === null ? "—" : `$${(Number(sharePrice) / 1e6).toFixed(4)}`} hint={quote ? `includes ${quote.openPositions} open positions at live prices` : `${p.openPositions} open positions`} />
         </StatStrip>
       )}
 

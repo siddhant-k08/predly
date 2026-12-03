@@ -17,7 +17,7 @@ use solana_message::{Message, VersionedMessage};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
 use vault::{
-    error::VaultError, instructions::market::market_id_for, quote::PriceQuote, QUOTE_CLOSE, QUOTE_OPEN, ConfigParams, MarginStep, Market, MarketRisk, Pool,
+    error::VaultError, instructions::market::market_id_for, quote::PriceQuote, QUOTE_CLOSE, QUOTE_LP_DEPOSIT, QUOTE_LP_WITHDRAW, QUOTE_OPEN, ConfigParams, LP_PRICE_SCALE, VIRTUAL_LP_ASSETS, VIRTUAL_LP_SHARES, MarginStep, Market, MarketRisk, Pool,
     Position, SourcePhase, CONFIG_SEED, FAUCET_SEED, INSURANCE_SEED, LP_MINT_SEED, MARKET_RISK_SEED, MARKET_SEED, TRADER_SEED, MINT_AUTHORITY_SEED, POOL_SEED,
     POSITION_SEED, PRICE_SCALE, SOURCE_MANUAL, VAULT_SEED,
 };
@@ -659,10 +659,54 @@ impl Env {
         self.send(&[ix], &operator, &[])
     }
 
+    pub fn lp_supply(&self) -> u64 {
+        let acc = self.svm.get_account(&self.lp_mint).expect("lp mint");
+        anchor_spl::token::Mint::try_deserialize(&mut acc.data.as_slice()).unwrap().supply
+    }
+
+    pub fn book_lp_price(&self) -> u64 {
+        let pool = self.pool_state();
+        vault::math::mul_div_floor(pool.lp_assets + VIRTUAL_LP_ASSETS, LP_PRICE_SCALE, self.lp_supply() + VIRTUAL_LP_SHARES).unwrap()
+    }
+
+    pub fn lp_quote(&self, owner: &Pubkey, action: u8, size: u64, share_price: u64, price_ts: i64) -> PriceQuote {
+        PriceQuote {
+            program: vault::ID,
+            action,
+            owner: *owner,
+            market: self.pool,
+            position: Pubkey::default(),
+            outcome: 0,
+            price: share_price,
+            max_size: size,
+            price_ts,
+            expiry: self.now() + QUOTE_TTL,
+        }
+    }
+
+    pub fn ixs_lp_deposit_at(&self, owner: &Pubkey, amount: u64, min_shares: u64, quote: Option<PriceQuote>) -> Vec<Instruction> {
+        let (price, ts, expiry) = quote.as_ref().map_or((0, 0, 0), |q| (q.price, q.price_ts, q.expiry));
+        let mut ixs: Vec<Instruction> = quote.iter().map(|q| Self::ix_quote(&test_price_signer(), q)).collect();
+        ixs.push(self.ix_lp_deposit_with(owner, owner, amount, min_shares, price, ts, expiry));
+        ixs
+    }
+
+    pub fn ixs_lp_withdraw_at(&self, owner: &Pubkey, shares: u64, min_usdc: u64, quote: Option<PriceQuote>) -> Vec<Instruction> {
+        let (price, ts, expiry) = quote.as_ref().map_or((0, 0, 0), |q| (q.price, q.price_ts, q.expiry));
+        let mut ixs: Vec<Instruction> = quote.iter().map(|q| Self::ix_quote(&test_price_signer(), q)).collect();
+        ixs.push(self.ix_lp_withdraw_with(owner, shares, min_usdc, price, ts, expiry));
+        ixs
+    }
+
     pub fn ix_lp_deposit(&self, payer: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
+        self.ix_lp_deposit_with(payer, owner, amount, 0, 0, 0, 0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn ix_lp_deposit_with(&self, payer: &Pubkey, owner: &Pubkey, amount: u64, min_shares: u64, share_price: u64, price_ts: i64, expiry: i64) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,
-            &vault::instruction::LpDeposit { amount }.data(),
+            &vault::instruction::LpDeposit { amount, min_shares, share_price, price_ts, expiry }.data(),
             vault::accounts::LpDeposit {
                 payer: *payer,
                 owner: *owner,
@@ -676,15 +720,20 @@ impl Env {
                 token_program: anchor_spl::token::ID,
                 associated_token_program: anchor_spl::associated_token::ID,
                 system_program: anchor_lang::system_program::ID,
+                instructions: solana_sdk_ids::sysvar::instructions::ID,
             }
             .to_account_metas(None),
         )
     }
 
     pub fn ix_lp_withdraw(&self, owner: &Pubkey, shares: u64) -> Instruction {
+        self.ix_lp_withdraw_with(owner, shares, 0, 0, 0, 0)
+    }
+
+    pub fn ix_lp_withdraw_with(&self, owner: &Pubkey, shares: u64, min_usdc: u64, share_price: u64, price_ts: i64, expiry: i64) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,
-            &vault::instruction::LpWithdraw { shares }.data(),
+            &vault::instruction::LpWithdraw { shares, min_usdc, share_price, price_ts, expiry }.data(),
             vault::accounts::LpWithdraw {
                 owner: *owner,
                 config: self.config,
@@ -695,6 +744,7 @@ impl Env {
                 owner_lp: ata(owner, &self.lp_mint),
                 owner_usdc: ata(owner, &self.usdc_mint),
                 token_program: anchor_spl::token::ID,
+                instructions: solana_sdk_ids::sysvar::instructions::ID,
             }
             .to_account_metas(None),
         )
@@ -980,13 +1030,15 @@ impl Env {
 
 
     pub fn lp_deposit(&mut self, lp: &Keypair, amount: u64) -> TxResult {
-        let ix = self.ix_lp_deposit(&lp.pubkey(), &lp.pubkey(), amount);
-        self.send(&[ix], lp, &[])
+        let q = self.lp_quote(&lp.pubkey(), QUOTE_LP_DEPOSIT, amount, self.book_lp_price(), self.now());
+        let ixs = self.ixs_lp_deposit_at(&lp.pubkey(), amount, 0, Some(q));
+        self.send(&ixs, lp, &[])
     }
 
     pub fn lp_withdraw(&mut self, lp: &Keypair, shares: u64) -> TxResult {
-        let ix = self.ix_lp_withdraw(&lp.pubkey(), shares);
-        self.send(&[ix], lp, &[])
+        let q = self.lp_quote(&lp.pubkey(), QUOTE_LP_WITHDRAW, shares, self.book_lp_price(), self.now());
+        let ixs = self.ixs_lp_withdraw_at(&lp.pubkey(), shares, 0, Some(q));
+        self.send(&ixs, lp, &[])
     }
 
     pub fn create_market_reduce_only(&mut self, source_id: &str, close_in: i64, reduce_only_before: i64) -> Pubkey {

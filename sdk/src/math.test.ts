@@ -18,7 +18,11 @@ import {
   liqFloorFor,
   liqFloorOf,
   lpAssetsForShares,
+  lpPriceBand,
+  lpQuotePrice,
+  lpSharesAtPrice,
   lpSharesForDeposit,
+  lpUsdcAtPrice,
   maxOpenLeverageBps,
   mulDivCeil,
   openAmounts,
@@ -327,4 +331,14 @@ test("needs closing golden values match the program (P1-08)", () => {
     [[99_000_000n, 100_000n, 900_000n, 250_000_000n, 400_000n], false],
   ];
   for (const [[m, f, h, s, e], want] of cases) assert.equal(needsClosing(m, f, h, s, e), want);
+});
+
+test("LP share price band and conversions match the program's golden values", () => {
+  const [low, high] = lpPriceBand(100_000n * USD, 20_000n * USD, 5_000n * USD, 95_000n * USD);
+  assert.deepEqual([low, high], [842_106_925_190n, 1_105_262_049_874n]);
+  assert.equal(lpSharesAtPrice(1_000n * USD, low), 1_187_497_656n);
+  assert.equal(lpUsdcAtPrice(1_000n * USD, high), 1_105_262_049n);
+  assert.equal(lpPriceBand(1_000n, 2_000n, 0n, 95_000n * USD)[0], 10_526_204n);
+  assert.throws(() => lpSharesAtPrice(1n, 0n));
+  assert.equal(lpQuotePrice(100_000n * USD, 95_000n * USD), lpPriceBand(100_000n * USD, 0n, 0n, 95_000n * USD)[0]);
 });

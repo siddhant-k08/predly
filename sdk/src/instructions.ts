@@ -282,9 +282,11 @@ export async function adminMintIx(
   );
 }
 
+export type LpQuoteArgs = { sharePrice: bigint; priceTs: bigint; expiry: bigint };
+
 export async function lpDepositIx(
   p: Protocol,
-  a: { payer: TransactionSigner; owner: TransactionSigner; amount: bigint },
+  a: { payer: TransactionSigner; owner: TransactionSigner; amount: bigint; minShares?: bigint; quote?: LpQuoteArgs },
 ): Promise<Instruction> {
   return getLpDepositInstructionAsync(
     {
@@ -298,6 +300,10 @@ export async function lpDepositIx(
       ownerUsdc: await findAta(a.owner.address, p.usdcMint),
       ownerLp: await findAta(a.owner.address, p.lpMint),
       amount: a.amount,
+      minShares: a.minShares ?? 0n,
+      sharePrice: a.quote?.sharePrice ?? 0n,
+      priceTs: a.quote?.priceTs ?? 0n,
+      expiry: a.quote?.expiry ?? 0n,
     },
     cfg(p),
   );
@@ -305,7 +311,7 @@ export async function lpDepositIx(
 
 export async function lpWithdrawIx(
   p: Protocol,
-  a: { owner: TransactionSigner; shares: bigint },
+  a: { owner: TransactionSigner; shares: bigint; minUsdc?: bigint; quote?: LpQuoteArgs },
 ): Promise<Instruction> {
   return getLpWithdrawInstructionAsync(
     {
@@ -318,6 +324,10 @@ export async function lpWithdrawIx(
       ownerLp: await findAta(a.owner.address, p.lpMint),
       ownerUsdc: await findAta(a.owner.address, p.usdcMint),
       shares: a.shares,
+      minUsdc: a.minUsdc ?? 0n,
+      sharePrice: a.quote?.sharePrice ?? 0n,
+      priceTs: a.quote?.priceTs ?? 0n,
+      expiry: a.quote?.expiry ?? 0n,
     },
     cfg(p),
   );

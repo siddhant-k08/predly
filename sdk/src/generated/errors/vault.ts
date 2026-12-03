@@ -56,6 +56,8 @@ export const VAULT_ERROR__NOT_AT_RISK = 0x179d;
 export const VAULT_ERROR__NEEDS_CLOSING_PROCESSING = 0x179e;
 export const VAULT_ERROR__SIDE_CAP_EXCEEDED = 0x179f;
 export const VAULT_ERROR__HOLD_TIME_NOT_MET = 0x17a0;
+export const VAULT_ERROR__LP_BELOW_MINIMUM = 0x17a1;
+export const VAULT_ERROR__LP_PRICE_OUT_OF_BAND = 0x17a2;
 
 export type VaultError =
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
@@ -76,6 +78,8 @@ export type VaultError =
   | typeof VAULT_ERROR__INVALID_REDUCE_ONLY_TIME
   | typeof VAULT_ERROR__INVALID_SOURCE_ID
   | typeof VAULT_ERROR__LEVERAGE_TOO_HIGH
+  | typeof VAULT_ERROR__LP_BELOW_MINIMUM
+  | typeof VAULT_ERROR__LP_PRICE_OUT_OF_BAND
   | typeof VAULT_ERROR__MARGIN_TOO_LOW
   | typeof VAULT_ERROR__MARKET_ALREADY_RESOLVED
   | typeof VAULT_ERROR__MARKET_CAP_EXCEEDED
@@ -129,6 +133,8 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__INVALID_REDUCE_ONLY_TIME]: `Reduce-only time must be in the future and not after the close`,
     [VAULT_ERROR__INVALID_SOURCE_ID]: `Source id is empty or too long`,
     [VAULT_ERROR__LEVERAGE_TOO_HIGH]: `Leverage is outside the allowed range`,
+    [VAULT_ERROR__LP_BELOW_MINIMUM]: `The LP amount out is below the signed minimum`,
+    [VAULT_ERROR__LP_PRICE_OUT_OF_BAND]: `The quoted LP share price is outside what the pool's books allow`,
     [VAULT_ERROR__MARGIN_TOO_LOW]: `Margin is below the minimum`,
     [VAULT_ERROR__MARKET_ALREADY_RESOLVED]: `Market is already resolved or voided`,
     [VAULT_ERROR__MARKET_CAP_EXCEEDED]: `Per-market exposure cap exceeded`,

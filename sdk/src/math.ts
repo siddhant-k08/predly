@@ -518,6 +518,40 @@ export function lpSharesForDeposit(amount: bigint, lpAssets: bigint, lpSupply: b
   return mulDivFloor(amount, lpSupply + VIRTUAL_LP_SHARES, lpAssets + VIRTUAL_LP_ASSETS);
 }
 
+export function lpFeeIncome(holdingFee: bigint, profitFee: bigint, toProtocol: bigint): bigint {
+  return holdingFee + (profitFee > toProtocol ? profitFee - toProtocol : 0n);
+}
+
+export function insuranceShare(lpFees: bigint, feeBps: bigint, penalty = 0n, penaltyBps = 0n): bigint {
+  return mulDivFloor(lpFees, feeBps, BPS) + mulDivFloor(penalty, penaltyBps, BPS);
+}
+
+export function poolValueOnClose(c: CloseAmounts, insuranceFeeBps: bigint): bigint {
+  return c.lpDelta - insuranceShare(lpFeeIncome(c.holdingFee, c.profitFee, c.toProtocol), insuranceFeeBps);
+}
+
+export const LP_PRICE_SCALE = 1_000_000_000_000n;
+
+export function lpPriceBand(lpAssets: bigint, reserved: bigint, totalMargin: bigint, lpSupply: bigint): [bigint, bigint] {
+  const supply = lpSupply + VIRTUAL_LP_SHARES;
+  const low = (lpAssets > reserved ? lpAssets - reserved : 0n) + VIRTUAL_LP_ASSETS;
+  const high = lpAssets + totalMargin + VIRTUAL_LP_ASSETS;
+  return [mulDivFloor(low, LP_PRICE_SCALE, supply), mulDivCeil(high, LP_PRICE_SCALE, supply)];
+}
+
+export function lpQuotePrice(nav: bigint, lpSupply: bigint): bigint {
+  return mulDivFloor((nav > 0n ? nav : 0n) + VIRTUAL_LP_ASSETS, LP_PRICE_SCALE, lpSupply + VIRTUAL_LP_SHARES);
+}
+
+export function lpSharesAtPrice(amount: bigint, sharePrice: bigint): bigint {
+  if (sharePrice <= 0n) throw new Error("share price must be positive");
+  return mulDivFloor(amount, LP_PRICE_SCALE, sharePrice);
+}
+
+export function lpUsdcAtPrice(shares: bigint, sharePrice: bigint): bigint {
+  return mulDivFloor(shares, sharePrice, LP_PRICE_SCALE);
+}
+
 export function lpAssetsForShares(shares: bigint, lpAssets: bigint, lpSupply: bigint): bigint {
   return mulDivFloor(shares, lpAssets + VIRTUAL_LP_ASSETS, lpSupply + VIRTUAL_LP_SHARES);
 }

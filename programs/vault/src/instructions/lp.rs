@@ -9,10 +9,55 @@ use crate::{
     constants::*,
     error::VaultError,
     events::{LpDeposited, LpWithdrawn},
-    math::{lp_assets_for_shares, lp_shares_for_deposit},
+    math::{lp_price_band, lp_shares_at_price, lp_usdc_at_price},
     ops::{pay_from_vault, pay_into_vault},
+    quote::{verify_quote, PriceQuote},
     state::*,
 };
+
+pub struct LpQuote {
+    pub action: u8,
+    pub size: u64,
+    pub price: u64,
+    pub price_ts: i64,
+    pub expiry: i64,
+}
+
+fn lp_share_price(
+    instructions: &AccountInfo,
+    config: &Config,
+    pool: &Account<Pool>,
+    lp_supply: u64,
+    owner: Pubkey,
+    q: &LpQuote,
+) -> Result<u64> {
+    let (low, high) = lp_price_band(pool.lp_assets, pool.reserved, pool.total_margin, lp_supply)?;
+    if q.price == 0 {
+        return Ok(if q.action == QUOTE_LP_DEPOSIT { high } else { low });
+    }
+    let now = Clock::get()?.unix_timestamp;
+    require!(
+        q.price_ts <= now.saturating_add(MAX_FUTURE_PRICE_SKEW_SECS)
+            && now.saturating_sub(q.price_ts) <= config.max_price_age_secs as i64,
+        VaultError::StalePrice
+    );
+    require!(now <= q.expiry, VaultError::QuoteExpired);
+    let quote = PriceQuote {
+        program: crate::ID,
+        action: q.action,
+        owner,
+        market: pool.key(),
+        position: Pubkey::default(),
+        outcome: 0,
+        price: q.price,
+        max_size: q.size,
+        price_ts: q.price_ts,
+        expiry: q.expiry,
+    };
+    verify_quote(instructions, &config.price_signer, &quote)?;
+    require!(q.price >= low && q.price <= high, VaultError::LpPriceOutOfBand);
+    Ok(q.price)
+}
 
 
 #[derive(Accounts)]
@@ -57,16 +102,25 @@ pub struct LpDeposit<'info> {
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+    /// CHECK: the instructions sysvar, where the signed share price's Ed25519 check is read (P1-11).
+    #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
-pub fn handle_lp_deposit(ctx: Context<LpDeposit>, amount: u64) -> Result<()> {
+pub fn handle_lp_deposit(ctx: Context<LpDeposit>, amount: u64, min_shares: u64, quote: LpQuote) -> Result<()> {
     require!(amount > 0, VaultError::InvalidAmount);
-    let shares = lp_shares_for_deposit(
-        amount,
-        ctx.accounts.pool.lp_assets,
+    require!(quote.action == QUOTE_LP_DEPOSIT && quote.size == amount, VaultError::QuoteMismatch);
+    let share_price = lp_share_price(
+        &ctx.accounts.instructions,
+        &ctx.accounts.config,
+        &ctx.accounts.pool,
         ctx.accounts.lp_mint.supply,
+        ctx.accounts.owner.key(),
+        &quote,
     )?;
+    let shares = lp_shares_at_price(amount, share_price)?;
     require!(shares > 0, VaultError::InvalidAmount);
+    require!(shares >= min_shares, VaultError::LpBelowMinimum);
 
     pay_into_vault(
         &ctx.accounts.owner_usdc,
@@ -146,13 +200,26 @@ pub struct LpWithdraw<'info> {
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
 
     pub token_program: Program<'info, Token>,
+    /// CHECK: the instructions sysvar, where the signed share price's Ed25519 check is read (P1-11).
+    #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
-pub fn handle_lp_withdraw(ctx: Context<LpWithdraw>, shares: u64) -> Result<()> {
+pub fn handle_lp_withdraw(ctx: Context<LpWithdraw>, shares: u64, min_usdc: u64, quote: LpQuote) -> Result<()> {
     require!(shares > 0, VaultError::InvalidAmount);
+    require!(quote.action == QUOTE_LP_WITHDRAW && quote.size == shares, VaultError::QuoteMismatch);
+    let share_price = lp_share_price(
+        &ctx.accounts.instructions,
+        &ctx.accounts.config,
+        &ctx.accounts.pool,
+        ctx.accounts.lp_mint.supply,
+        ctx.accounts.owner.key(),
+        &quote,
+    )?;
     let pool = &ctx.accounts.pool;
-    let amount = lp_assets_for_shares(shares, pool.lp_assets, ctx.accounts.lp_mint.supply)?;
+    let amount = lp_usdc_at_price(shares, share_price)?;
     require!(amount > 0, VaultError::InvalidAmount);
+    require!(amount >= min_usdc, VaultError::LpBelowMinimum);
     let free = pool
         .lp_assets
         .checked_sub(pool.reserved)

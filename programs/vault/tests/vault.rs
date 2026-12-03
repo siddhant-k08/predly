@@ -42,3 +42,6 @@ mod closing;
 
 #[path = "suite/side_caps.rs"]
 mod side_caps;
+
+#[path = "suite/lp_price.rs"]
+mod lp_price;

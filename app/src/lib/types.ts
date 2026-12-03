@@ -188,3 +188,14 @@ export type SignedPriceDto = {
   signature: string;
   at: number;
 };
+
+export type LpQuoteDto = {
+  depositPrice: string;
+  withdrawPrice: string;
+  bookPrice: string;
+  unrealized: string;
+  openPositions: number;
+  unpriced: number;
+  free: string;
+  scale: string;
+};

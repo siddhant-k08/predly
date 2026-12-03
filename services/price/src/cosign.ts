@@ -42,7 +42,11 @@ import {
   newPositionNonce,
   openPositionIx,
   QUOTE_CLOSE,
+  QUOTE_LP_DEPOSIT,
+  QUOTE_LP_WITHDRAW,
   QUOTE_OPEN,
+  fetchPositions,
+  loadPool,
   signQuote,
   sizedPrice,
   sizeQuote,
@@ -55,6 +59,7 @@ import {
   TransactionExpiredError,
   TransactionUnconfirmedError,
   vaultMath,
+  type Position,
   type Protocol,
   type SolanaRpc,
 } from "@solpred/sdk";
@@ -115,6 +120,10 @@ const WATCH_FOR_MS = 5 * 60_000;
 
 export type SubmitResult = { txId: string; signature: string; status: "confirmed" | "pending" };
 export type TxStatus = { txId: string; status: SubmissionStatus | "unsubmitted"; signature?: string; error?: string | null };
+
+function fmtUnits(units: bigint): string {
+  return (Number(units) / 1e6).toFixed(2);
+}
 
 function metaOf(p: Pending): SubmissionMeta {
   return {
@@ -425,20 +434,88 @@ export class CoSigner {
     return this.build("faucet", input.owner, [instruction], {});
   }
 
-  async buildLpDeposit(input: { owner: Address; amount: bigint }) {
+  private valuationPrice(d: Position, worst: "trader-loses" | "trader-wins"): { price: bigint; live: boolean } {
+    const view = this.tracker.get(d.market);
+    const m = view?.onchain;
+    if (m && (m.status === MarketStatus.Settling || m.status === MarketStatus.Settled))
+      return { price: m.winningOutcome === d.outcome ? PRICE_SCALE : 0n, live: true };
+    if (m && m.status === MarketStatus.Voided) return { price: d.entryPrice, live: true };
+    const fresh = view?.marks && !priceFreshness(view.marks.priceTs, this.env.quoteTtlSecs).stale;
+    const side = fresh ? (d.outcome === 0 ? view.marks?.yes : view.marks?.no) : undefined;
+    if (side?.mark != null) return { price: side.mark, live: true };
+    return { price: worst === "trader-loses" ? 0n : PRICE_SCALE, live: false };
+  }
+
+  async poolValue(direction: "deposit" | "withdraw") {
+    const cfg = this.protocol.configData;
+    const pool = await loadPool(this.rpc, this.protocol.programAddress);
+    const positions = await fetchPositions(this.rpc, {}, this.protocol.programAddress);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    let adjustment = 0n;
+    let unpriced = 0;
+    for (const { data: d } of positions) {
+      const v = this.valuationPrice(d, direction === "deposit" ? "trader-loses" : "trader-wins");
+      if (!v.live) unpriced += 1;
+      const fee = vaultMath.holdingFee(d.notional, BigInt(cfg.holdingFeeBpsPerDay), d.lastFeeTs, now);
+      const c = vaultMath.closeAmounts(d.margin, d.shares, d.entryPrice, v.price, fee, BigInt(cfg.profitFeeBps), BigInt(cfg.protocolShareBps));
+      adjustment += vaultMath.poolValueOnClose(c, BigInt(cfg.insuranceFeeBps));
+    }
+    const nav = pool.lpAssets + adjustment;
+    const [low, high] = vaultMath.lpPriceBand(pool.lpAssets, pool.reserved, pool.totalMargin, pool.lpSupply);
+    const raw = vaultMath.lpQuotePrice(nav, pool.lpSupply);
+    const sharePrice = raw < low ? low : raw > high ? high : raw;
+    return { sharePrice, nav, adjustment, unpriced, openPositions: positions.length, low, high, lpAssets: pool.lpAssets, lpSupply: pool.lpSupply, free: pool.free };
+  }
+
+  private async lpQuote(action: number, owner: Address, size: bigint, sharePrice: bigint) {
+    const nowSecs = BigInt(Math.floor(Date.now() / 1000));
+    const quote = { sharePrice, priceTs: nowSecs, expiry: nowSecs + BigInt(this.env.quoteTtlSecs) };
+    const ix = await signQuote(this.priceSigner, {
+      program: this.protocol.programAddress,
+      action,
+      owner,
+      market: this.protocol.pool,
+      position: "11111111111111111111111111111111" as Address,
+      outcome: 0,
+      price: sharePrice,
+      maxSize: size,
+      priceTs: quote.priceTs,
+      expiry: quote.expiry,
+    });
+    return { ix, quote };
+  }
+
+  async buildLpDeposit(input: { owner: Address; amount: bigint; minShares?: bigint }) {
     if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
+    const v = await this.poolValue("deposit");
+    const shares = vaultMath.lpSharesAtPrice(input.amount, v.sharePrice);
+    if (shares <= 0n) throw new HttpError(400, "Amount is too small");
+    if (input.minShares !== undefined && shares < input.minShares)
+      throw new HttpError(409, `The pool's share price moved: this deposit now gets ${fmtUnits(shares)} LP, under your minimum of ${fmtUnits(input.minShares)}. Review the new amount and try again.`, { shares: shares.toString() });
+    const { ix, quote } = await this.lpQuote(QUOTE_LP_DEPOSIT, input.owner, input.amount, v.sharePrice);
     const instruction = await lpDepositIx(this.protocol, {
       payer: this.noop(this.sponsor.address),
       owner: this.noop(input.owner),
       amount: input.amount,
+      minShares: input.minShares ?? shares,
+      quote,
     });
-    return this.build("lp_deposit", input.owner, [instruction], {});
+    const built = await this.build("lp_deposit", input.owner, [ix, instruction], {});
+    return { ...built, preview: { sharePrice: v.sharePrice, shares, minShares: input.minShares ?? shares, unpriced: v.unpriced, openPositions: v.openPositions } };
   }
 
-  async buildLpWithdraw(input: { owner: Address; shares: bigint }) {
+  async buildLpWithdraw(input: { owner: Address; shares: bigint; minUsdc?: bigint }) {
     if (input.shares <= 0n) throw new HttpError(400, "Shares must be positive");
-    const instruction = await lpWithdrawIx(this.protocol, { owner: this.noop(input.owner), shares: input.shares });
-    return this.build("lp_withdraw", input.owner, [instruction], {});
+    const v = await this.poolValue("withdraw");
+    const amount = vaultMath.lpUsdcAtPrice(input.shares, v.sharePrice);
+    if (amount <= 0n) throw new HttpError(400, "Amount is too small");
+    if (amount > v.free) throw new HttpError(409, `The pool has ${fmtUnits(v.free)} USDC free right now; the rest backs open positions' payouts.`);
+    if (input.minUsdc !== undefined && amount < input.minUsdc)
+      throw new HttpError(409, `The pool's share price moved: this withdrawal now pays ${fmtUnits(amount)} USDC, under your minimum of ${fmtUnits(input.minUsdc)}. Review the new amount and try again.`, { amount: amount.toString() });
+    const { ix, quote } = await this.lpQuote(QUOTE_LP_WITHDRAW, input.owner, input.shares, v.sharePrice);
+    const instruction = await lpWithdrawIx(this.protocol, { owner: this.noop(input.owner), shares: input.shares, minUsdc: input.minUsdc ?? amount, quote });
+    const built = await this.build("lp_withdraw", input.owner, [ix, instruction], {});
+    return { ...built, preview: { sharePrice: v.sharePrice, amount, minUsdc: input.minUsdc ?? amount, unpriced: v.unpriced, openPositions: v.openPositions } };
   }
 
   async submit(input: { txId: string; transaction: string }): Promise<SubmitResult> {

@@ -1,7 +1,7 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
 import { executionPrice, maxOpenNotionalUsd, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
-import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, type Protocol } from "@solpred/sdk";
+import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, vaultMath, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
 import type { PriceHistory } from "./history";
@@ -229,11 +229,33 @@ export async function createServer(deps: {
   app.post<{ Body: Body }>("/tx/faucet", async (req) =>
     cosigner.buildFaucet({ owner: addr(req.body?.owner, "owner"), amount: big(req.body?.amount, "amount") }),
   );
+  app.get("/lp/quote", async () => {
+    const [deposit, withdraw] = await Promise.all([cosigner.poolValue("deposit"), cosigner.poolValue("withdraw")]);
+    return {
+      depositPrice: deposit.sharePrice,
+      withdrawPrice: withdraw.sharePrice,
+      bookPrice: vaultMath.lpQuotePrice(deposit.lpAssets, deposit.lpSupply),
+      unrealized: deposit.adjustment,
+      openPositions: deposit.openPositions,
+      unpriced: deposit.unpriced,
+      free: deposit.free,
+      scale: vaultMath.LP_PRICE_SCALE,
+    };
+  });
+
   app.post<{ Body: Body }>("/tx/lp-deposit", async (req) =>
-    cosigner.buildLpDeposit({ owner: addr(req.body?.owner, "owner"), amount: big(req.body?.amount, "amount") }),
+    cosigner.buildLpDeposit({
+      owner: addr(req.body?.owner, "owner"),
+      amount: big(req.body?.amount, "amount"),
+      minShares: req.body?.minShares === undefined ? undefined : big(req.body.minShares, "minShares"),
+    }),
   );
   app.post<{ Body: Body }>("/tx/lp-withdraw", async (req) =>
-    cosigner.buildLpWithdraw({ owner: addr(req.body?.owner, "owner"), shares: big(req.body?.shares, "shares") }),
+    cosigner.buildLpWithdraw({
+      owner: addr(req.body?.owner, "owner"),
+      shares: big(req.body?.shares, "shares"),
+      minUsdc: req.body?.minUsdc === undefined ? undefined : big(req.body.minUsdc, "minUsdc"),
+    }),
   );
   app.post<{ Body: Body }>("/tx/submit", async (req, reply) => {
     const txId = req.body?.txId;

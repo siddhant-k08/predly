@@ -89,12 +89,28 @@ pub mod vault {
     }
 
 
-    pub fn lp_deposit(ctx: Context<LpDeposit>, amount: u64) -> Result<()> {
-        instructions::lp::handle_lp_deposit(ctx, amount)
+    pub fn lp_deposit(
+        ctx: Context<LpDeposit>,
+        amount: u64,
+        min_shares: u64,
+        share_price: u64,
+        price_ts: i64,
+        expiry: i64,
+    ) -> Result<()> {
+        let quote = instructions::lp::LpQuote { action: QUOTE_LP_DEPOSIT, size: amount, price: share_price, price_ts, expiry };
+        instructions::lp::handle_lp_deposit(ctx, amount, min_shares, quote)
     }
 
-    pub fn lp_withdraw(ctx: Context<LpWithdraw>, shares: u64) -> Result<()> {
-        instructions::lp::handle_lp_withdraw(ctx, shares)
+    pub fn lp_withdraw(
+        ctx: Context<LpWithdraw>,
+        shares: u64,
+        min_usdc: u64,
+        share_price: u64,
+        price_ts: i64,
+        expiry: i64,
+    ) -> Result<()> {
+        let quote = instructions::lp::LpQuote { action: QUOTE_LP_WITHDRAW, size: shares, price: share_price, price_ts, expiry };
+        instructions::lp::handle_lp_withdraw(ctx, shares, min_usdc, quote)
     }
 
 

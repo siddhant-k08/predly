@@ -4,6 +4,8 @@ import {
   fixEncoderSize,
   getBytesDecoder,
   getBytesEncoder,
+  getI64Decoder,
+  getI64Encoder,
   getStructDecoder,
   getStructEncoder,
   getU64Decoder,
@@ -56,6 +58,8 @@ export type LpWithdrawInstruction<
   TAccountOwnerUsdc extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  TAccountInstructions extends string | AccountMeta<string> =
+    "Sysvar1nstructions1111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -89,6 +93,9 @@ export type LpWithdrawInstruction<
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
+      TAccountInstructions extends string
+        ? ReadonlyAccount<TAccountInstructions>
+        : TAccountInstructions,
       ...TRemainingAccounts,
     ]
   >;
@@ -96,15 +103,29 @@ export type LpWithdrawInstruction<
 export type LpWithdrawInstructionData = {
   discriminator: ReadonlyUint8Array;
   shares: bigint;
+  minUsdc: bigint;
+  sharePrice: bigint;
+  priceTs: bigint;
+  expiry: bigint;
 };
 
-export type LpWithdrawInstructionDataArgs = { shares: number | bigint };
+export type LpWithdrawInstructionDataArgs = {
+  shares: number | bigint;
+  minUsdc: number | bigint;
+  sharePrice: number | bigint;
+  priceTs: number | bigint;
+  expiry: number | bigint;
+};
 
 export function getLpWithdrawInstructionDataEncoder(): FixedSizeEncoder<LpWithdrawInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["shares", getU64Encoder()],
+      ["minUsdc", getU64Encoder()],
+      ["sharePrice", getU64Encoder()],
+      ["priceTs", getI64Encoder()],
+      ["expiry", getI64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: LP_WITHDRAW_DISCRIMINATOR }),
   );
@@ -114,6 +135,10 @@ export function getLpWithdrawInstructionDataDecoder(): FixedSizeDecoder<LpWithdr
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["shares", getU64Decoder()],
+    ["minUsdc", getU64Decoder()],
+    ["sharePrice", getU64Decoder()],
+    ["priceTs", getI64Decoder()],
+    ["expiry", getI64Decoder()],
   ]);
 }
 
@@ -138,6 +163,8 @@ export type LpWithdrawAsyncInput<
   TAccountOwnerUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput =
+    InstructionAccountInput,
 > = {
   owner: TAccountOwner;
   config?: TAccountConfig;
@@ -148,7 +175,12 @@ export type LpWithdrawAsyncInput<
   ownerLp: TAccountOwnerLp;
   ownerUsdc: TAccountOwnerUsdc;
   tokenProgram?: TAccountTokenProgram;
+  instructions?: TAccountInstructions;
   shares: LpWithdrawInstructionDataArgs["shares"];
+  minUsdc: LpWithdrawInstructionDataArgs["minUsdc"];
+  sharePrice: LpWithdrawInstructionDataArgs["sharePrice"];
+  priceTs: LpWithdrawInstructionDataArgs["priceTs"];
+  expiry: LpWithdrawInstructionDataArgs["expiry"];
 };
 
 export async function getLpWithdrawInstructionAsync<
@@ -161,6 +193,7 @@ export async function getLpWithdrawInstructionAsync<
   TAccountOwnerLp extends InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LpWithdrawAsyncInput<
@@ -172,7 +205,8 @@ export async function getLpWithdrawInstructionAsync<
     TAccountUsdcMint,
     TAccountOwnerLp,
     TAccountOwnerUsdc,
-    TAccountTokenProgram
+    TAccountTokenProgram,
+    TAccountInstructions
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -215,6 +249,10 @@ export async function getLpWithdrawInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >
 > {
@@ -252,6 +290,11 @@ export async function getLpWithdrawInstructionAsync<
       isSigner: false,
       isWritable: false,
     },
+    instructions: {
+      value: input.instructions ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -270,6 +313,10 @@ export async function getLpWithdrawInstructionAsync<
     accounts.tokenProgram.value =
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
   }
+  if (!accounts.instructions.value) {
+    accounts.instructions.value =
+      "Sysvar1nstructions1111111111111111111111111" as Address<"Sysvar1nstructions1111111111111111111111111">;
+  }
 
   return Object.freeze({
     accounts: [
@@ -282,6 +329,7 @@ export async function getLpWithdrawInstructionAsync<
       getAccountMeta("ownerLp", accounts.ownerLp),
       getAccountMeta("ownerUsdc", accounts.ownerUsdc),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
+      getAccountMeta("instructions", accounts.instructions),
     ],
     data: getLpWithdrawInstructionDataEncoder().encode(
       args as LpWithdrawInstructionDataArgs,
@@ -324,6 +372,10 @@ export async function getLpWithdrawInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >);
 }
@@ -339,6 +391,8 @@ export type LpWithdrawInput<
   TAccountOwnerUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput =
+    InstructionAccountInput,
 > = {
   owner: TAccountOwner;
   config: TAccountConfig;
@@ -349,7 +403,12 @@ export type LpWithdrawInput<
   ownerLp: TAccountOwnerLp;
   ownerUsdc: TAccountOwnerUsdc;
   tokenProgram?: TAccountTokenProgram;
+  instructions?: TAccountInstructions;
   shares: LpWithdrawInstructionDataArgs["shares"];
+  minUsdc: LpWithdrawInstructionDataArgs["minUsdc"];
+  sharePrice: LpWithdrawInstructionDataArgs["sharePrice"];
+  priceTs: LpWithdrawInstructionDataArgs["priceTs"];
+  expiry: LpWithdrawInstructionDataArgs["expiry"];
 };
 
 export function getLpWithdrawInstruction<
@@ -362,6 +421,7 @@ export function getLpWithdrawInstruction<
   TAccountOwnerLp extends InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LpWithdrawInput<
@@ -373,7 +433,8 @@ export function getLpWithdrawInstruction<
     TAccountUsdcMint,
     TAccountOwnerLp,
     TAccountOwnerUsdc,
-    TAccountTokenProgram
+    TAccountTokenProgram,
+    TAccountInstructions
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -415,6 +476,10 @@ export function getLpWithdrawInstruction<
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountInstructions,
+    InstructionAccountInputAddress<TAccountInstructions>
   >
 > {
   const programAddressInput = config?.programAddress ?? VAULT_PROGRAM_ADDRESS;
@@ -451,6 +516,11 @@ export function getLpWithdrawInstruction<
       isSigner: false,
       isWritable: false,
     },
+    instructions: {
+      value: input.instructions ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -462,6 +532,10 @@ export function getLpWithdrawInstruction<
   if (!accounts.tokenProgram.value) {
     accounts.tokenProgram.value =
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
+  }
+  if (!accounts.instructions.value) {
+    accounts.instructions.value =
+      "Sysvar1nstructions1111111111111111111111111" as Address<"Sysvar1nstructions1111111111111111111111111">;
   }
 
   return Object.freeze({
@@ -475,6 +549,7 @@ export function getLpWithdrawInstruction<
       getAccountMeta("ownerLp", accounts.ownerLp),
       getAccountMeta("ownerUsdc", accounts.ownerUsdc),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
+      getAccountMeta("instructions", accounts.instructions),
     ],
     data: getLpWithdrawInstructionDataEncoder().encode(
       args as LpWithdrawInstructionDataArgs,
@@ -517,6 +592,10 @@ export function getLpWithdrawInstruction<
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >);
 }
@@ -536,6 +615,7 @@ export type ParsedLpWithdrawInstruction<
     ownerLp: TAccountMetas[6];
     ownerUsdc: TAccountMetas[7];
     tokenProgram: TAccountMetas[8];
+    instructions: TAccountMetas[9];
   };
   data: LpWithdrawInstructionData;
 };
@@ -548,12 +628,12 @@ export function parseLpWithdrawInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedLpWithdrawInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 9) {
+  if (instruction.accounts.length < 10) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 9,
+        expectedAccountMetas: 10,
       },
     );
   }
@@ -575,6 +655,7 @@ export function parseLpWithdrawInstruction<
       ownerLp: getNextAccount(),
       ownerUsdc: getNextAccount(),
       tokenProgram: getNextAccount(),
+      instructions: getNextAccount(),
     },
     data: getLpWithdrawInstructionDataDecoder().decode(instruction.data),
   };

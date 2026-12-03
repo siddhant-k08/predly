@@ -5,6 +5,8 @@ import {
   getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
+  getI64Decoder,
+  getI64Encoder,
   getProgramDerivedAddress,
   getStructDecoder,
   getStructEncoder,
@@ -65,6 +67,8 @@ export type LpDepositInstruction<
     "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   TAccountSystemProgram extends string | AccountMeta<string> =
     "11111111111111111111111111111111",
+  TAccountInstructions extends string | AccountMeta<string> =
+    "Sysvar1nstructions1111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -108,6 +112,9 @@ export type LpDepositInstruction<
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
+      TAccountInstructions extends string
+        ? ReadonlyAccount<TAccountInstructions>
+        : TAccountInstructions,
       ...TRemainingAccounts,
     ]
   >;
@@ -115,15 +122,29 @@ export type LpDepositInstruction<
 export type LpDepositInstructionData = {
   discriminator: ReadonlyUint8Array;
   amount: bigint;
+  minShares: bigint;
+  sharePrice: bigint;
+  priceTs: bigint;
+  expiry: bigint;
 };
 
-export type LpDepositInstructionDataArgs = { amount: number | bigint };
+export type LpDepositInstructionDataArgs = {
+  amount: number | bigint;
+  minShares: number | bigint;
+  sharePrice: number | bigint;
+  priceTs: number | bigint;
+  expiry: number | bigint;
+};
 
 export function getLpDepositInstructionDataEncoder(): FixedSizeEncoder<LpDepositInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["amount", getU64Encoder()],
+      ["minShares", getU64Encoder()],
+      ["sharePrice", getU64Encoder()],
+      ["priceTs", getI64Encoder()],
+      ["expiry", getI64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: LP_DEPOSIT_DISCRIMINATOR }),
   );
@@ -133,6 +154,10 @@ export function getLpDepositInstructionDataDecoder(): FixedSizeDecoder<LpDeposit
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["amount", getU64Decoder()],
+    ["minShares", getU64Decoder()],
+    ["sharePrice", getU64Decoder()],
+    ["priceTs", getI64Decoder()],
+    ["expiry", getI64Decoder()],
   ]);
 }
 
@@ -162,6 +187,8 @@ export type LpDepositAsyncInput<
     InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput =
+    InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   owner: TAccountOwner;
@@ -175,7 +202,12 @@ export type LpDepositAsyncInput<
   tokenProgram?: TAccountTokenProgram;
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
+  instructions?: TAccountInstructions;
   amount: LpDepositInstructionDataArgs["amount"];
+  minShares: LpDepositInstructionDataArgs["minShares"];
+  sharePrice: LpDepositInstructionDataArgs["sharePrice"];
+  priceTs: LpDepositInstructionDataArgs["priceTs"];
+  expiry: LpDepositInstructionDataArgs["expiry"];
 };
 
 export async function getLpDepositInstructionAsync<
@@ -191,6 +223,7 @@ export async function getLpDepositInstructionAsync<
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LpDepositAsyncInput<
@@ -205,7 +238,8 @@ export async function getLpDepositInstructionAsync<
     TAccountOwnerLp,
     TAccountTokenProgram,
     TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountSystemProgram,
+    TAccountInstructions
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -260,6 +294,10 @@ export async function getLpDepositInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >
 > {
@@ -305,6 +343,11 @@ export async function getLpDepositInstructionAsync<
     },
     systemProgram: {
       value: input.systemProgram ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
+    instructions: {
+      value: input.instructions ?? null,
       isSigner: false,
       isWritable: false,
     },
@@ -360,6 +403,10 @@ export async function getLpDepositInstructionAsync<
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
   }
+  if (!accounts.instructions.value) {
+    accounts.instructions.value =
+      "Sysvar1nstructions1111111111111111111111111" as Address<"Sysvar1nstructions1111111111111111111111111">;
+  }
 
   return Object.freeze({
     accounts: [
@@ -375,6 +422,7 @@ export async function getLpDepositInstructionAsync<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("instructions", accounts.instructions),
     ],
     data: getLpDepositInstructionDataEncoder().encode(
       args as LpDepositInstructionDataArgs,
@@ -429,6 +477,10 @@ export async function getLpDepositInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >);
 }
@@ -449,6 +501,8 @@ export type LpDepositInput<
     InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput =
+    InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   owner: TAccountOwner;
@@ -462,7 +516,12 @@ export type LpDepositInput<
   tokenProgram?: TAccountTokenProgram;
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
+  instructions?: TAccountInstructions;
   amount: LpDepositInstructionDataArgs["amount"];
+  minShares: LpDepositInstructionDataArgs["minShares"];
+  sharePrice: LpDepositInstructionDataArgs["sharePrice"];
+  priceTs: LpDepositInstructionDataArgs["priceTs"];
+  expiry: LpDepositInstructionDataArgs["expiry"];
 };
 
 export function getLpDepositInstruction<
@@ -478,6 +537,7 @@ export function getLpDepositInstruction<
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountInstructions extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LpDepositInput<
@@ -492,7 +552,8 @@ export function getLpDepositInstruction<
     TAccountOwnerLp,
     TAccountTokenProgram,
     TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountSystemProgram,
+    TAccountInstructions
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -546,6 +607,10 @@ export function getLpDepositInstruction<
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
     InstructionAccountInputAddress<TAccountSystemProgram>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountInstructions,
+    InstructionAccountInputAddress<TAccountInstructions>
   >
 > {
   const programAddressInput = config?.programAddress ?? VAULT_PROGRAM_ADDRESS;
@@ -593,6 +658,11 @@ export function getLpDepositInstruction<
       isSigner: false,
       isWritable: false,
     },
+    instructions: {
+      value: input.instructions ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -613,6 +683,10 @@ export function getLpDepositInstruction<
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
   }
+  if (!accounts.instructions.value) {
+    accounts.instructions.value =
+      "Sysvar1nstructions1111111111111111111111111" as Address<"Sysvar1nstructions1111111111111111111111111">;
+  }
 
   return Object.freeze({
     accounts: [
@@ -628,6 +702,7 @@ export function getLpDepositInstruction<
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("instructions", accounts.instructions),
     ],
     data: getLpDepositInstructionDataEncoder().encode(
       args as LpDepositInstructionDataArgs,
@@ -682,6 +757,10 @@ export function getLpDepositInstruction<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountInstructions,
+      InstructionAccountInputAddress<TAccountInstructions>
     >
   >);
 }
@@ -704,6 +783,7 @@ export type ParsedLpDepositInstruction<
     tokenProgram: TAccountMetas[9];
     associatedTokenProgram: TAccountMetas[10];
     systemProgram: TAccountMetas[11];
+    instructions: TAccountMetas[12];
   };
   data: LpDepositInstructionData;
 };
@@ -716,12 +796,12 @@ export function parseLpDepositInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedLpDepositInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 12) {
+  if (instruction.accounts.length < 13) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 12,
+        expectedAccountMetas: 13,
       },
     );
   }
@@ -746,6 +826,7 @@ export function parseLpDepositInstruction<
       tokenProgram: getNextAccount(),
       associatedTokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
+      instructions: getNextAccount(),
     },
     data: getLpDepositInstructionDataDecoder().decode(instruction.data),
   };

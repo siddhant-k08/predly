@@ -560,6 +560,30 @@ pub fn lp_shares_for_deposit(amount: u64, lp_assets: u64, lp_supply: u64) -> Res
     mul_div_floor(amount, supply, assets)
 }
 
+pub fn lp_price_band(lp_assets: u64, reserved: u64, total_margin: u64, lp_supply: u64) -> Result<(u64, u64)> {
+    let supply = lp_supply
+        .checked_add(VIRTUAL_LP_SHARES)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    let low = lp_assets
+        .saturating_sub(reserved)
+        .checked_add(VIRTUAL_LP_ASSETS)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    let high = lp_assets
+        .checked_add(total_margin)
+        .and_then(|v| v.checked_add(VIRTUAL_LP_ASSETS))
+        .ok_or(error!(VaultError::MathOverflow))?;
+    Ok((mul_div_floor(low, LP_PRICE_SCALE, supply)?, mul_div_ceil(high, LP_PRICE_SCALE, supply)?))
+}
+
+pub fn lp_shares_at_price(amount: u64, share_price: u64) -> Result<u64> {
+    require!(share_price > 0, VaultError::InvalidPrice);
+    mul_div_floor(amount, LP_PRICE_SCALE, share_price)
+}
+
+pub fn lp_usdc_at_price(shares: u64, share_price: u64) -> Result<u64> {
+    mul_div_floor(shares, share_price, LP_PRICE_SCALE)
+}
+
 pub fn lp_assets_for_shares(shares: u64, lp_assets: u64, lp_supply: u64) -> Result<u64> {
     let supply = lp_supply
         .checked_add(VIRTUAL_LP_SHARES)
@@ -813,6 +837,16 @@ mod tests {
         assert!(check_price(400_000, 1_061, 1_000, 30).is_err());
         assert!(check_price(PRICE_SCALE, 1_000, 1_000, 30).is_ok());
         assert!(check_price(PRICE_SCALE + 1, 1_000, 1_000, 30).is_err());
+    }
+
+    #[test]
+    fn lp_price_band_golden_values() {
+        let (low, high) = lp_price_band(100_000 * 1_000_000, 20_000 * 1_000_000, 5_000 * 1_000_000, 95_000 * 1_000_000).unwrap();
+        assert_eq!((low, high), (842_106_925_190, 1_105_262_049_874));
+        assert_eq!(lp_shares_at_price(1_000 * 1_000_000, low).unwrap(), 1_187_497_656);
+        assert_eq!(lp_usdc_at_price(1_000 * 1_000_000, high).unwrap(), 1_105_262_049);
+        assert_eq!(lp_price_band(1_000, 2_000, 0, 95_000 * 1_000_000).unwrap().0, 10_526_204);
+        assert!(lp_shares_at_price(1, 0).is_err());
     }
 
     #[test]

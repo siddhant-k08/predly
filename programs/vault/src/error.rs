@@ -100,4 +100,8 @@ pub enum VaultError {
     SideCapExceeded,
     #[msg("This position must be held for the minimum time before it can be closed")]
     HoldTimeNotMet,
+    #[msg("The LP amount out is below the signed minimum")]
+    LpBelowMinimum,
+    #[msg("The quoted LP share price is outside what the pool's books allow")]
+    LpPriceOutOfBand,
 }

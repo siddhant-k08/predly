@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { getJson, INDEXER_URL, PRICE_URL } from "./api";
 import type {
+  LpQuoteDto,
   MarketDto,
   PoolHistoryPoint,
   PositionHistoryDto,
@@ -155,4 +156,12 @@ export function useNow(ms = 1_000): number {
     return () => clearInterval(id);
   }, [ms]);
   return now;
+}
+
+export function useLpQuote() {
+  return useQuery({
+    queryKey: ["pool", "quote"],
+    queryFn: () => getJson<LpQuoteDto>(`${PRICE_URL}/lp/quote`),
+    refetchInterval: 10_000,
+  });
 }

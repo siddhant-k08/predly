@@ -1685,12 +1685,32 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
       "args": [
         {
           "name": "amount",
           "type": "u64"
+        },
+        {
+          "name": "min_shares",
+          "type": "u64"
+        },
+        {
+          "name": "share_price",
+          "type": "u64"
+        },
+        {
+          "name": "price_ts",
+          "type": "i64"
+        },
+        {
+          "name": "expiry",
+          "type": "i64"
         }
       ]
     },
@@ -1777,12 +1797,32 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
       "args": [
         {
           "name": "shares",
           "type": "u64"
+        },
+        {
+          "name": "min_usdc",
+          "type": "u64"
+        },
+        {
+          "name": "share_price",
+          "type": "u64"
+        },
+        {
+          "name": "price_ts",
+          "type": "i64"
+        },
+        {
+          "name": "expiry",
+          "type": "i64"
         }
       ]
     },
@@ -3448,6 +3488,16 @@
       "code": 6048,
       "name": "HoldTimeNotMet",
       "msg": "This position must be held for the minimum time before it can be closed"
+    },
+    {
+      "code": 6049,
+      "name": "LpBelowMinimum",
+      "msg": "The LP amount out is below the signed minimum"
+    },
+    {
+      "code": 6050,
+      "name": "LpPriceOutOfBand",
+      "msg": "The quoted LP share price is outside what the pool's books allow"
     }
   ],
   "types": [
