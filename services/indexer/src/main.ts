@@ -14,9 +14,10 @@ async function main() {
   const ingestor = new Ingestor(rpc, db, env.programId, log);
 
   await ingestor.syncOnce();
-  every(Number(process.env.INDEXER_POLL_MS ?? 2_000), async () => {
+  const pollMs = Number(process.env.INDEXER_POLL_MS ?? 2_000);
+  every(pollMs, async () => {
     await ingestor.syncOnce();
-  }, log, "sync");
+  }, log, "sync", pollMs);
 
   const app = await createApi(db);
   await app.listen({ port: env.indexerPort, host: "0.0.0.0" });
