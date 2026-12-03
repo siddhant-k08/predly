@@ -35,6 +35,6 @@ export default async function DocsPage(props: Props) {
         {!index && <section id="explore"><h2>Explore the protocol</h2><div className="doc-cards">{topics.slice(1, 5).map((t, i) => <Link key={t.slug} href={topicUrl(t)}><small>§{number(i + 1)}</small><strong>{t.label}</strong><p>{t.intro}</p></Link>)}</div></section>}
         <nav className="doc-pager" aria-label="Adjacent topics">{index > 0 && <Link href={topicUrl(topics[index - 1]!)}>← {topics[index - 1]!.label}</Link>}{index < topics.length - 1 && <Link className="doc-next" href={topicUrl(topics[index + 1]!)}>{topics[index + 1]!.label} →</Link>}</nav>
       </main>
-      <aside className="doc-aside"><DocsSearch /><nav aria-label="On this page"><p>On this page</p>{topic.slug === "architecture" && <a href="#system-map">System map</a>}{topic.sections.map(s => <a key={s.title} href={`#${sectionId(s.title)}`}>{s.title}</a>)}{!index && <a href="#explore">Explore the protocol</a>}</nav></aside>
+      <aside className="doc-aside"><DocsSearch /><nav aria-label="On this page"><p>On this page</p>{topic.slug === "architecture" && <a href="#system-map">System diagram</a>}{topic.sections.map(s => <a key={s.title} href={`#${sectionId(s.title)}`}>{s.title}</a>)}{!index && <a href="#explore">Explore the protocol</a>}</nav></aside>
   </div>;
 }
