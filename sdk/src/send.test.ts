@@ -75,9 +75,13 @@ test("a confirmation is still found when status checks fail for a while", async 
 
 test("a send that got no answer may still land, so it is followed instead of failed", async () => {
   const tx = await signedTx();
+  let sent = 0;
   const { rpc, calls } = fakeRpc({
-    send: (call) => (call === 1 ? new TypeError("fetch failed") : undefined),
-    status: (call) => (call >= 3 ? confirmed : null),
+    send: (call) => {
+      sent = call;
+      return call === 1 ? new TypeError("fetch failed") : undefined;
+    },
+    status: () => (sent >= 2 ? confirmed : null),
   });
   assert.equal(await sendAndConfirm(rpc, tx, fast), getSignatureFromTransaction(tx));
   assert.ok(calls.send >= 2, "it was sent again");
