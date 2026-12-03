@@ -1,0 +1,31 @@
+{
+  "name": "@solpred/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@solana/kit": "^8.6.0",
+    "@solana/react": "^8.6.0",
+    "@solpred/sdk": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "@wallet-standard/react": "^1.0.3",
+    "lucide-react": "^1.86.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "swr": "^2.5.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,158 @@
+"use client";
+
+import { address, type Address } from "@solana/kit";
+import {
+  createRpc,
+  fetchPositions,
+  fetchTokenBalance,
+  findAta,
+  loadPool,
+} from "@solpred/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { getJson, INDEXER_URL, PRICE_URL } from "./api";
+import type {
+  MarketDto,
+  PoolHistoryPoint,
+  PositionHistoryDto,
+  PricePoint,
+  ServiceConfig,
+  SignedPriceDto,
+  StatsDto,
+  TradeEventDto,
+} from "./types";
+
+export function useServiceConfig() {
+  return useQuery({
+    queryKey: ["config"],
+    queryFn: () => getJson<ServiceConfig>(`${PRICE_URL}/config`),
+    staleTime: 60_000,
+    retry: 2,
+  });
+}
+
+export function useRpc() {
+  const { data } = useServiceConfig();
+  const url = process.env.NEXT_PUBLIC_RPC_URL ?? data?.rpcUrl;
+  return useMemo(() => (url ? createRpc(url) : null), [url]);
+}
+
+export function useMarkets() {
+  return useQuery({
+    queryKey: ["markets"],
+    queryFn: () => getJson<MarketDto[]>(`${PRICE_URL}/markets`),
+    refetchInterval: 3_000,
+  });
+}
+
+export function useMarket(addr: string | undefined) {
+  return useQuery({
+    queryKey: ["market", addr],
+    queryFn: () => getJson<MarketDto>(`${PRICE_URL}/markets/${addr}`),
+    enabled: !!addr,
+    refetchInterval: 2_000,
+  });
+}
+
+export function usePriceHistory(addr: string | undefined) {
+  return useQuery({
+    queryKey: ["history", addr],
+    queryFn: () => getJson<PricePoint[]>(`${PRICE_URL}/history?market=${addr}`),
+    enabled: !!addr,
+    refetchInterval: 15_000,
+  });
+}
+
+export function usePositions(owner: Address | undefined) {
+  const rpc = useRpc();
+  const { data: cfg } = useServiceConfig();
+  return useQuery({
+    queryKey: ["positions", owner],
+    queryFn: () => fetchPositions(rpc!, { owner }, address(cfg!.programId)),
+    enabled: !!owner && !!rpc && !!cfg,
+    refetchInterval: 4_000,
+  });
+}
+
+export function usePool() {
+  const rpc = useRpc();
+  const { data: cfg } = useServiceConfig();
+  return useQuery({
+    queryKey: ["pool"],
+    queryFn: () => loadPool(rpc!, address(cfg!.programId)),
+    enabled: !!rpc && !!cfg,
+    refetchInterval: 5_000,
+  });
+}
+
+export function useTokenBalance(owner: Address | undefined, mint: string | undefined) {
+  const rpc = useRpc();
+  return useQuery({
+    queryKey: ["balance", owner, mint],
+    queryFn: async () => fetchTokenBalance(rpc!, await findAta(owner!, address(mint!))),
+    enabled: !!owner && !!mint && !!rpc,
+    refetchInterval: 5_000,
+  });
+}
+
+export function useUsdcBalance(owner: Address | undefined) {
+  const { data: cfg } = useServiceConfig();
+  return useTokenBalance(owner, cfg?.usdcMint);
+}
+
+export function useLpBalance(owner: Address | undefined) {
+  const { data: cfg } = useServiceConfig();
+  return useTokenBalance(owner, cfg?.lpMint);
+}
+
+export function usePositionHistory(owner: Address | undefined) {
+  return useQuery({
+    queryKey: ["positionHistory", owner],
+    queryFn: () => getJson<PositionHistoryDto[]>(`${INDEXER_URL}/api/positions/history?owner=${owner}`),
+    enabled: !!owner,
+    refetchInterval: 8_000,
+  });
+}
+
+export function usePoolHistory() {
+  return useQuery({
+    queryKey: ["poolHistory"],
+    queryFn: () => getJson<PoolHistoryPoint[]>(`${INDEXER_URL}/api/pool/history`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useStats() {
+  return useQuery({
+    queryKey: ["stats"],
+    queryFn: () => getJson<StatsDto>(`${INDEXER_URL}/api/stats`),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useTrades(market: string | undefined) {
+  return useQuery({
+    queryKey: ["trades", market],
+    queryFn: () => getJson<TradeEventDto[]>(`${INDEXER_URL}/api/trades?market=${market}&limit=25`),
+    enabled: !!market,
+    refetchInterval: 6_000,
+  });
+}
+
+export function useSignedPrices(market: string | undefined) {
+  return useQuery({
+    queryKey: ["signedPrices", market],
+    queryFn: () => getJson<SignedPriceDto[]>(`${PRICE_URL}/signed-prices?market=${market}`),
+    enabled: !!market,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useNow(ms = 1_000): number {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now() / 1000), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
