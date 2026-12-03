@@ -166,6 +166,7 @@ export function PositionCard({
             {health ? signedAmount(health.pnl) : "—"}
           </p>
           <p className="eyebrow">Unrealized P&amp;L, {COLLATERAL}</p>
+          {health && market?.stale && <p className="text-xs text-warning">Stale price from {dateTime(market.priceTs)}</p>}
         </div>
       </div>
 

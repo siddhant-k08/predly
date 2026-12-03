@@ -58,14 +58,20 @@ export default function PortfolioPage() {
   let marginTotal = 0n;
   let pnlTotal = 0n;
   let priced = 0;
+  let stale = 0;
+  let staleFrom: number | null = null;
   for (const p of open ?? []) {
     marginTotal += p.data.margin;
     const m = byMarket.get(p.data.market);
     const side = p.data.outcome === 0 ? m?.yes : m?.no;
-    if (params && side?.mark) {
-      pnlTotal += vaultMath.positionHealth(p.data, BigInt(side.mark), BigInt(Math.floor(now)), params).pnl;
-      priced++;
+    if (!params || !side?.mark) continue;
+    if (m?.stale) {
+      stale++;
+      if (m.priceTs !== null) staleFrom = staleFrom === null ? m.priceTs : Math.min(staleFrom, m.priceTs);
+      continue;
     }
+    pnlTotal += vaultMath.positionHealth(p.data, BigInt(side.mark), BigInt(Math.floor(now)), params).pnl;
+    priced++;
   }
   const count = open?.length ?? 0;
   const pnlReady = open !== undefined && params !== undefined && markets !== undefined;
@@ -103,8 +109,10 @@ export default function PortfolioPage() {
               ? "Prices are paused"
               : pnlReady && count > 0 && priced < count
                 ? priced === 0
-                  ? "No live price for your positions"
-                  : `${priced} of ${count} positions priced; the rest have no live price`
+                  ? stale > 0
+                    ? `Only stale prices, the oldest from ${dateTime(staleFrom)}`
+                    : "No live price for your positions"
+                  : `${priced} of ${count} positions at live prices; ${stale > 0 ? `${stale} left out with a stale price from ${dateTime(staleFrom)}` : "the rest have no live price"}`
                 : COLLATERAL
           }
         />
