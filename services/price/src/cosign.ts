@@ -90,6 +90,7 @@ type Pending = {
   market?: Address;
   outcome?: number;
   price?: bigint;
+  basePrice?: bigint;
   priceTs?: number;
   position?: Address;
 };
@@ -332,7 +333,7 @@ export class CoSigner {
       priceTs: BigInt(priceTs),
       expiry,
     });
-    const built = await this.build("open", owner, [quote, instruction], { market, outcome, price, priceTs, position });
+    const built = await this.build("open", owner, [quote, instruction], { market, outcome, price, basePrice: base, priceTs, position });
     return {
       ...built,
       price,
@@ -397,6 +398,7 @@ export class CoSigner {
       market: pos.data.market,
       outcome: pos.data.outcome,
       price,
+      basePrice: base,
       priceTs,
       position: input.position,
     });
@@ -573,10 +575,11 @@ export class CoSigner {
         const floor = PRICE_SCALE / 200n;
         return rel > floor ? rel : floor;
       })();
-      const diff = current > p.price ? current - p.price : p.price - current;
+      const quotedBase = p.basePrice ?? p.price;
+      const diff = current > quotedBase ? current - quotedBase : quotedBase - current;
       if (diff > tolerance) {
         this.pending.delete(p.id);
-        throw new HttpError(409, `Price moved from ${Number(p.price) / 1e6} to ${Number(current) / 1e6}; request a new quote`, {
+        throw new HttpError(409, `Price moved from ${Number(quotedBase) / 1e6} to ${Number(current) / 1e6}; request a new quote`, {
           quoted: p.price.toString(),
           current: current.toString(),
         });
