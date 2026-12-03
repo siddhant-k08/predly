@@ -1,0 +1,168 @@
+name: Random sequences
+
+on:
+  pull_request:
+    paths:
+      - "programs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/random-sequences.yml"
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of seeds"
+        default: "16"
+      steps:
+        description: "Steps per seed"
+        default: "2000"
+      start:
+        description: "First seed (empty: a new range each day)"
+        default: ""
+      replay:
+        description: "Replay only these seeds, as seed:steps,seed:steps"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: random-sequences-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AGAVE_VERSION: v3.0.13
+  AGAVE_SHA256: 5dfd42a8f4a2c6319c4dcf4790582aa28573825fe1cb8475c70e497ffa0aabd6
+  PLATFORM_TOOLS_VERSION: v1.57
+  PLATFORM_TOOLS_SHA256: b0f7af104adf726fff2a6a09ea2eb2f2d2965c92295f4d7388c08d140e0c2b00
+  CARGO_TERM_COLOR: never
+
+jobs:
+  random-sequences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Choose seeds
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_SEEDS: ${{ inputs.seeds }}
+          IN_STEPS: ${{ inputs.steps }}
+          IN_START: ${{ inputs.start }}
+          IN_REPLAY: ${{ inputs.replay }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            start=1; seeds=4; steps=300
+          else
+            start="${IN_START:-}"
+            [ -n "$start" ] || start=$(( $(date -u +%Y%m%d) * 1000 ))
+            seeds="${IN_SEEDS:-16}"
+            steps="${IN_STEPS:-2000}"
+          fi
+          case "$start$seeds$steps" in *[!0-9]*) echo "seeds, steps and start must be whole numbers"; exit 1;; esac
+          case "${IN_REPLAY:-}" in *[!0-9:,]*) echo "replay takes seed:steps pairs separated by commas"; exit 1;; esac
+          {
+            echo "start=$start"
+            echo "seeds=$seeds"
+            echo "steps=$steps"
+            echo "replay=${IN_REPLAY:-}"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "${IN_REPLAY:-}" ]; then
+            echo "Replaying seeds $IN_REPLAY only" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Seeds $start to $((start + seeds - 1)), $steps steps each, plus the saved regression seeds" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Restore verified toolchain downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/toolchain-downloads
+          key: solana-${{ env.AGAVE_VERSION }}-${{ env.AGAVE_SHA256 }}-platform-tools-${{ env.PLATFORM_TOOLS_VERSION }}-${{ env.PLATFORM_TOOLS_SHA256 }}
+
+      - name: Install the pinned Solana toolchain
+        run: |
+          set -euo pipefail
+          d="$HOME/toolchain-downloads"
+          mkdir -p "$d"
+          fetch() {
+            if [ -s "$d/$2" ] && echo "$3  $d/$2" | sha256sum -c --quiet -; then
+              echo "$2: cached copy matches $3"
+              return
+            fi
+            rm -f "$d/$2"
+            curl -fsSL --retry 3 -o "$d/$2" "$1"
+            echo "$3  $d/$2" | sha256sum -c -
+          }
+          fetch "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" agave.tar.bz2 "$AGAVE_SHA256"
+          fetch "https://github.com/anza-xyz/platform-tools/releases/download/$PLATFORM_TOOLS_VERSION/platform-tools-linux-x86_64.tar.bz2" platform-tools.tar.bz2 "$PLATFORM_TOOLS_SHA256"
+          tar -xjf "$d/agave.tar.bz2" -C "$HOME"
+          tools="$HOME/.cache/solana/$PLATFORM_TOOLS_VERSION/platform-tools"
+          mkdir -p "$tools"
+          tar -xjf "$d/platform-tools.tar.bz2" -C "$tools"
+          echo "$HOME/solana-release/bin" >> "$GITHUB_PATH"
+          "$HOME/solana-release/bin/cargo-build-sbf" --version
+
+      - name: Restore Rust build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ env.PLATFORM_TOOLS_VERSION }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Build the program
+        run: cargo-build-sbf --arch v3 --tools-version "$PLATFORM_TOOLS_VERSION" --manifest-path programs/vault/Cargo.toml --sbf-out-dir target/deploy
+
+      - name: Run the random sequences
+        env:
+          FUZZ_SEED_START: ${{ steps.plan.outputs.start }}
+          FUZZ_SEEDS: ${{ steps.plan.outputs.seeds }}
+          FUZZ_STEPS: ${{ steps.plan.outputs.steps }}
+          REPLAY: ${{ steps.plan.outputs.replay }}
+          FUZZ_FAILURES: ${{ runner.temp }}/failing-seeds.txt
+        run: |
+          set -euo pipefail
+          if [ -n "$REPLAY" ]; then export FUZZ_REPLAY="$REPLAY"; fi
+          cargo test -p vault --test vault fuzz:: -- --nocapture 2>&1 | tee "$RUNNER_TEMP/random-sequences.log"
+
+      - name: Record failing seeds
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/failing-seeds.txt"
+          {
+            echo "### Failing seeds"
+            if [ -s "$f" ]; then
+              echo "Replay locally:"
+              echo '```'
+              echo "FUZZ_REPLAY=$(awk '{printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2}' "$f") cargo test -p vault --test vault random_sequences -- --nocapture"
+              echo '```'
+              echo "To replay them on every run, append these lines to programs/vault/tests/fuzz-regressions.txt:"
+              echo '```'
+              cat "$f"
+              echo '```'
+            else
+              echo "The run failed before any seed was recorded; see the log in the artifact."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload failing seeds and the log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: random-sequences-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/failing-seeds.txt
+            ${{ runner.temp }}/random-sequences.log
+          if-no-files-found: ignore
+          retention-days: 30

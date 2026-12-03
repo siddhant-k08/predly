@@ -291,24 +291,57 @@ impl Run {
     }
 }
 
-fn steps() -> u64 {
-    std::env::var("FUZZ_STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(300)
+fn env_u64(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
 }
 
-fn seeds() -> u64 {
-    std::env::var("FUZZ_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(4)
+fn parse_cases(text: &str, default_steps: u64) -> Vec<(u64, u64)> {
+    text.split([',', '\n'])
+        .filter_map(|item| {
+            let mut parts = item.split(|c: char| c == ':' || c.is_whitespace()).filter(|p| !p.is_empty());
+            let seed = parts.next()?.parse().ok()?;
+            let steps = parts.next().and_then(|s| s.parse().ok()).unwrap_or(default_steps);
+            Some((seed, steps))
+        })
+        .collect()
+}
+
+fn cases() -> Vec<(u64, u64)> {
+    let steps = env_u64("FUZZ_STEPS", 300);
+    if let Ok(replay) = std::env::var("FUZZ_REPLAY") {
+        return parse_cases(&replay, steps);
+    }
+    let saved = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fuzz-regressions.txt")).unwrap_or_default();
+    let mut out = parse_cases(&saved, steps);
+    let start = env_u64("FUZZ_SEED_START", 1);
+    out.extend((start..start.saturating_add(env_u64("FUZZ_SEEDS", 4))).map(|seed| (seed, steps)));
+    out
+}
+
+#[test]
+fn saved_and_replayed_seeds_parse_with_their_step_counts() {
+    assert_eq!(parse_cases("7 900\n12\n\n", 300), vec![(7, 900), (12, 300)]);
+    assert_eq!(parse_cases("5:40,6", 300), vec![(5, 40), (6, 300)]);
+    assert!(parse_cases("", 300).is_empty());
 }
 
 #[test]
 fn random_sequences_keep_every_invariant_and_pay_every_winner() {
     let mut paid = 0;
-    for seed in 1..=seeds() {
-        let mut run = Run::new(seed);
-        for _ in 0..steps() {
-            run.step();
+    let mut failed: Vec<(u64, u64)> = Vec::new();
+    for (seed, steps) in cases() {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut run = Run::new(seed);
+            for _ in 0..steps {
+                run.step();
+            }
+            run.wind_down();
+            run.winners_paid
+        }));
+        match outcome {
+            Ok(n) => paid += n,
+            Err(_) => failed.push((seed, steps)),
         }
-        run.wind_down();
-        paid += run.winners_paid;
     }
     TALLY.with(|t| {
         for (what, (done, refused)) in t.borrow().iter() {
@@ -316,5 +349,16 @@ fn random_sequences_keep_every_invariant_and_pay_every_winner() {
         }
     });
     println!("{:>16}: {paid:>6} paid exactly the settlement formula", "winners");
+    if !failed.is_empty() {
+        if let Ok(path) = std::env::var("FUZZ_FAILURES") {
+            let lines: String = failed.iter().map(|(seed, steps)| format!("{seed} {steps}\n")).collect();
+            std::fs::write(&path, lines).expect("write FUZZ_FAILURES");
+        }
+        let list = failed.iter().map(|(seed, steps)| format!("{seed}:{steps}")).collect::<Vec<_>>().join(",");
+        panic!(
+            "{} seed(s) failed: {list}. Replay: FUZZ_REPLAY={list} cargo test -p vault --test vault random_sequences -- --nocapture",
+            failed.len()
+        );
+    }
     assert!(paid > 0, "the run settled at least one winner");
 }

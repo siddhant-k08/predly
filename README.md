@@ -57,7 +57,16 @@ pnpm typecheck          # every package
 pnpm e2e                # REAL data, against a running stack: cross-checks the mark with Kalshi's book, trades, closes, LP, indexer, invariant
 pnpm e2e --wait-resolution      # ...then follows a live market to Kalshi's result: real liquidation (4x pair) + resolution + settlement
 pnpm e2e:simulated      # deterministic bot test with a simulated source (needs ENABLE_TEST_SOURCE=1 pnpm dev:local)
+FUZZ_SEEDS=16 FUZZ_STEPS=2000 cargo test -p vault --test vault random_sequences -- --nocapture   # a longer random-sequence run
+FUZZ_REPLAY=7:2000 cargo test -p vault --test vault random_sequences -- --nocapture             # replay one seed
 ```
+
+The random-sequence test drives every instruction in seeded random order and checks the vault invariants after each
+transaction. CI (`.github/workflows/random-sequences.yml`) runs seeds 1 to 4 for 300 steps on pull requests that touch
+the program, and 16 new seeds for 2,000 steps every night, on the toolchain that built the deployed program: Agave
+3.0.13 and platform-tools v1.57, both pinned and checked against their SHA-256 digests before use. A failing seed is
+listed in the job summary and saved as an artifact; append its line to `programs/vault/tests/fuzz-regressions.txt` to
+replay it on every run.
 
 ## Devnet
 
