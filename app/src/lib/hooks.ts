@@ -118,34 +118,38 @@ export function usePositionHistory(owner: Address | undefined) {
 }
 
 export function useEarlierHistory(owner: Address | undefined, firstPage: PositionHistoryDto[] | undefined) {
-  const [older, setOlder] = useState<PositionHistoryDto[]>([]);
+  // The history view is keyed by wallet. Requests from an unmounted view
+  // cannot update the next wallet's pages.
+  const [pages, setPages] = useState<PositionHistoryDto[][] | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "end" | "error">("idle");
-  const [snapshot, setSnapshot] = useState<{ asOf: number; cursor: PositionHistoryDto } | null>(null);
-  useEffect(() => {
-    setOlder([]);
-    setStatus("idle");
-    setSnapshot(null);
-  }, [owner]);
-  const first = firstPage ?? [];
-  const known = new Set(first.map((h) => h.position));
-  const rows = [...first, ...older.filter((h) => !known.has(h.position))];
+  const first = pages?.[0] ?? firstPage ?? [];
+  const rows = pages?.flat() ?? first;
+
   async function loadEarlier() {
-    const asOf = snapshot?.asOf ?? first[0]?.lastSlot;
-    const cursor = snapshot?.cursor ?? first.at(-1);
-    if (!owner || asOf === undefined || cursor?.lastSlot === undefined) return;
+    const asOf = first[0]?.lastSlot;
+    const cursor = rows.at(-1);
+    if (!owner || asOf === undefined || cursor?.lastSlot === undefined || status === "loading") return;
+    // Freeze page one before starting the request, including when it fails
+    // and is retried while the live first-page query continues polling.
+    setPages(pages ?? [first]);
     setStatus("loading");
     try {
       const page = await getJson<PositionHistoryDto[]>(
         `${INDEXER_URL}/api/positions/history?owner=${owner}&limit=${HISTORY_PAGE}&before=${cursor.lastSlot}:${cursor.position}&asOf=${asOf}`,
       );
-      setOlder((o) => [...o, ...page]);
-      setSnapshot({ asOf, cursor: page.at(-1) ?? cursor });
+      setPages([...(pages ?? [first]), page]);
       setStatus(page.length < HISTORY_PAGE ? "end" : "idle");
     } catch {
       setStatus("error");
     }
   }
-  return { rows, status, loadEarlier, mayHaveMore: first.length >= HISTORY_PAGE && status !== "end" };
+
+  function showLatest() {
+    setPages(null);
+    setStatus("idle");
+  }
+
+  return { rows, status, loadEarlier, pinned: pages !== null, showLatest, mayHaveMore: first.length >= HISTORY_PAGE && status !== "end" };
 }
 
 export function usePoolHistory() {

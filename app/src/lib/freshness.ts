@@ -12,3 +12,17 @@ export function marketFreshness(market: MarketDto | undefined, ttlSecs: number |
     message: (action) => stalePriceMessage(source, f.ageSecs, action),
   };
 }
+
+/** Advance the server-reported age by time spent in the browser cache. */
+export function stalePortfolioMark(
+  market: Pick<MarketDto, "priceTs" | "priceAgeSecs" | "stale">,
+  ttlSecs: number,
+  receivedAtMs: number,
+  nowSecs: number,
+  refreshFailed: boolean,
+): boolean {
+  if (refreshFailed || market.stale || market.priceTs == null) return true;
+  if (market.priceAgeSecs == null) return priceFreshness(market.priceTs, ttlSecs, nowSecs).stale;
+  const cachedSecs = Math.max(0, Math.floor(nowSecs - receivedAtMs / 1000));
+  return market.priceAgeSecs + cachedSecs > ttlSecs;
+}
