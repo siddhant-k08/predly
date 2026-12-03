@@ -13,11 +13,13 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   verifySignature,
   type Address,
+  type Blockhash,
   type Instruction,
   type KeyPairSigner,
   type SignatureBytes,
 } from "@solana/kit";
 import { executionPrice, type Env, type Logger } from "@solpred/common";
+import { checkWalletChanges } from "./wallet-changes";
 import {
   addMarginIx,
   closePositionIx,
@@ -70,6 +72,7 @@ type Pending = {
   kind: Kind;
   owner: Address;
   digest: string;
+  message: Uint8Array;
   createdAt: number;
   lastValidBlockHeight: bigint;
   quoted: boolean;
@@ -168,6 +171,7 @@ export class CoSigner {
       kind,
       owner,
       digest: await messageDigest(tx),
+      message: new Uint8Array(tx.messageBytes),
       createdAt: Date.now(),
       lastValidBlockHeight: bh.lastValidBlockHeight,
       quoted: kind === "open" || kind === "close",
@@ -404,8 +408,23 @@ export class CoSigner {
     } catch {
       throw new HttpError(400, "Malformed transaction");
     }
-    if ((await messageDigest(tx)) !== p.digest)
-      throw new HttpError(400, "Transaction differs from the one we built (did the wallet modify it?)");
+    let lastValidBlockHeight = p.lastValidBlockHeight;
+    if ((await messageDigest(tx)) !== p.digest) {
+      const change = checkWalletChanges(p.message, new Uint8Array(tx.messageBytes));
+      if (!change.ok) throw new HttpError(400, `The wallet changed the transaction in a way we cannot accept: ${change.reason}`);
+      if (change.blockhashChanged) {
+        const { value: valid } = await this.rpc.isBlockhashValid(change.blockhash as Blockhash, { commitment: "confirmed" }).send();
+        if (!valid) throw new HttpError(409, "The wallet used an expired blockhash; try again");
+        lastValidBlockHeight = (await this.rpc.getBlockHeight({ commitment: "confirmed" }).send()) + 150n;
+      }
+      this.log.info("accepted wallet changes", {
+        kind: p.kind,
+        owner: p.owner,
+        added: change.added,
+        blockhashChanged: change.blockhashChanged,
+        priorityFeeLamports: change.priorityFeeLamports.toString(),
+      });
+    }
 
     const ownerSig = tx.signatures[p.owner];
     if (!ownerSig) throw new HttpError(400, "Missing the owner's signature");
@@ -450,7 +469,7 @@ export class CoSigner {
 
     let signature: string;
     try {
-      signature = await sendAndConfirm(this.rpc, signed, { lastValidBlockHeight: p.lastValidBlockHeight });
+      signature = await sendAndConfirm(this.rpc, signed, { lastValidBlockHeight });
     } catch (e) {
       const err = toTransactionError(e);
       this.log.warn("submit failed", { kind: p.kind, owner: p.owner, err: err.message, code: err.programErrorCode });
