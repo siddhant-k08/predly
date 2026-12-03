@@ -10,6 +10,7 @@
     "tradability": "tsx src/tradability-cli.ts",
     "upgrade-config": "tsx src/upgrade-config.ts",
     "set-config": "tsx src/set-config.ts",
+    "reconcile-reserves": "tsx src/reconcile-reserves.ts",
     "status": "tsx src/status.ts",
     "e2e": "tsx src/e2e.ts",
     "typecheck": "tsc -p tsconfig.json",

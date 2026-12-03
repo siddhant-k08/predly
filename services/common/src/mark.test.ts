@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { averageSellPrice, sharesForProceeds, sortedBids } from "@solpred/sdk";
-import { computeMarks, computeOutcomeMark } from "./mark";
+import { averageSellPrice, maxSharesWithin, sharesForProceeds, sizedPrice, sizeQuote, sortedBids } from "@solpred/sdk";
+import { computeMarks, computeOutcomeMark, maxOpenNotionalUsd } from "./mark";
 import { mapKalshiStatus } from "./sources/kalshi";
 import { kalshiSlug } from "./sources/kalshi";
 import { ManualAdapter } from "./sources/manual";
@@ -102,4 +102,28 @@ test("the $500 mark is the SDK's reference sale price, and the sorted bids ride 
   const ref = sharesForProceeds(sortedBids(yes), 500)!;
   assert.equal(m.mark, BigInt(Math.floor(averageSellPrice(sortedBids(yes), ref, 0) * 1e6 + 1e-6)));
   assert.deepEqual(m.bids?.map((l) => l.price), [0.5, 0.49, 0.47, 0.4]);
+});
+
+test("large quotes when the $500 reference stays flat but the deeper bids disappear", () => {
+  const top = { price: 0.58, size: 1_200 };
+  const deepBids = [top, { price: 0.57, size: 2_500 }, { price: 0.56, size: 4_000 }, { price: 0.54, size: 6_000 }, { price: 0.5, size: 10_000 }];
+  const noBids = [{ price: 0.41, size: 3_000 }];
+  const [deep] = computeMarks(deepBids, noBids, cfg);
+  const [thin] = computeMarks([top], noBids, cfg);
+  assert.equal(deep.mark, 580_000n);
+  assert.equal(thin.mark, 580_000n);
+  assert.equal(deep.openable && thin.openable, true);
+  assert.equal(maxOpenNotionalUsd(deep, deep.mark, cfg), 9_162);
+  assert.equal(maxOpenNotionalUsd(thin, thin.mark, cfg), 696);
+  assert.equal(sizeQuote(thin.bids!, 500, 5_000, 0.03)!.withinDepth, false);
+  const closeAt = (m: typeof deep, shares: number) => sizedPrice("close", m.mark!, sizeQuote(m.bids!, 500, shares, 0.03)!.impact);
+  assert.equal(closeAt(deep, 800), 580_000n);
+  assert.equal(closeAt(thin, 800), 580_000n);
+  assert.equal(closeAt(deep, 5_000), 569_800n);
+  assert.equal(closeAt(thin, 5_000), 557_200n);
+  const largest = Math.round(maxSharesWithin(deep.bids!, 0.03));
+  assert.equal(largest, 15_020);
+  assert.equal(closeAt(deep, largest), 550_000n);
+  assert.equal(closeAt(thin, largest), 552_396n);
+  assert.ok(closeAt(thin, 1_000_000) >= 550_000n);
 });
