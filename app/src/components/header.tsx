@@ -50,7 +50,7 @@ function WalletOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void
 }
 
 function WalletMenu() {
-  const { wallet, selectBurner, disconnect, exportBurner, ready } = useWallet();
+  const { wallet, selectBurner, disconnect, exportBurner, ready, reconnecting, issue } = useWallet();
   const wallets = useWallets().filter(
     (w) =>
       w.features.includes("standard:connect") &&
@@ -76,7 +76,7 @@ function WalletMenu() {
     };
   }, [open]);
 
-  if (!ready) return <div className="h-10 w-32 animate-pulse rounded-md bg-muted" aria-hidden />;
+  if (!ready || reconnecting) return <div className="h-10 w-32 animate-pulse rounded-md bg-muted" aria-hidden />;
 
   return (
     <div ref={ref} className="relative">
@@ -154,6 +154,11 @@ function WalletMenu() {
             </ul>
           ) : (
             <ul className="space-y-1">
+              {issue && (
+                <li role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {issue}
+                </li>
+              )}
               <li>
                 <button
                   type="button"
@@ -191,6 +196,7 @@ function WalletMenu() {
 export function Header() {
   const pathname = usePathname();
   const { data: cfg } = useServiceConfig();
+  const { issue, clearIssue } = useWallet();
   const links = (
     <>
       {NAV.map((n) => {
@@ -234,6 +240,20 @@ export function Header() {
       <nav aria-label="Main" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 md:hidden">
         {links}
       </nav>
+      {issue && (
+        <div role="alert" className="border-t border-border bg-destructive/10">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 text-sm text-destructive md:px-6">
+            <span>{issue}</span>
+            <button
+              type="button"
+              onClick={clearIssue}
+              className="flex h-10 shrink-0 items-center rounded-md px-3 text-sm font-medium hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
