@@ -1,0 +1,190 @@
+import cors from "@fastify/cors";
+import Fastify from "fastify";
+import type { Db } from "./db";
+
+type EventRow = {
+  signature: string;
+  seq: number;
+  slot: number | string;
+  block_time: number | string | null;
+  name: string;
+  position: string | null;
+  owner: string | null;
+  market: string | null;
+  data: string;
+};
+
+type Ev = {
+  signature: string;
+  slot: number;
+  time: number | null;
+  name: string;
+  position: string | null;
+  owner: string | null;
+  market: string | null;
+  data: Record<string, any>;
+};
+
+function toEv(r: EventRow): Ev {
+  return {
+    signature: r.signature,
+    slot: Number(r.slot),
+    time: r.block_time === null ? null : Number(r.block_time),
+    name: r.name,
+    position: r.position,
+    owner: r.owner,
+    market: r.market,
+    data: JSON.parse(r.data) as Record<string, any>,
+  };
+}
+
+const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
+const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
+
+export async function createApi(db: Db) {
+  const app = Fastify({ logger: false });
+  await app.register(cors, { origin: true });
+
+  const query = async (where: string[], params: unknown[], limit = 200) => {
+    const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by slot desc, seq desc limit ${Math.min(Math.max(limit, 1), 2000)}`;
+    return (await db.all<EventRow>(sql, params)).map(toEv);
+  };
+
+  app.get("/health", async () => {
+    const [c] = await db.all<{ n: number | string }>("select count(*) as n from events");
+    const [cur] = await db.all<{ last_slot: number | string | null }>("select last_slot from cursor where id = 1");
+    return { ok: true, db: db.kind, events: Number(c?.n ?? 0), lastSlot: cur?.last_slot ? Number(cur.last_slot) : null };
+  });
+
+  app.get<{ Querystring: { owner?: string; market?: string; position?: string; name?: string; limit?: string } }>(
+    "/api/events",
+    async (req) => {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      for (const k of ["owner", "market", "position", "name"] as const) {
+        if (req.query[k]) {
+          where.push(`${k} = ?`);
+          params.push(req.query[k]);
+        }
+      }
+      return query(where, params, Number(req.query.limit ?? 200));
+    },
+  );
+
+  app.get<{ Querystring: { market?: string; limit?: string } }>("/api/trades", async (req) => {
+    const where = [`name in (${POSITION_EVENTS.map(() => "?").join(",")})`];
+    const params: unknown[] = [...POSITION_EVENTS];
+    if (req.query.market) {
+      where.push("market = ?");
+      params.push(req.query.market);
+    }
+    return query(where, params, Number(req.query.limit ?? 100));
+  });
+
+  app.get<{ Querystring: { owner?: string } }>("/api/positions/history", async (req) => {
+    if (!req.query.owner) return [];
+    const evs = (await query([`owner = ?`, `name in (${POSITION_EVENTS.map(() => "?").join(",")})`], [req.query.owner, ...POSITION_EVENTS], 2000)).reverse();
+    const byPos = new Map<string, Record<string, any>>();
+    for (const e of evs) {
+      if (!e.position) continue;
+      const row = byPos.get(e.position) ?? { position: e.position, market: e.market, status: "open", marginAdded: "0" };
+      const d = e.data;
+      switch (e.name) {
+        case "PositionOpened":
+          Object.assign(row, {
+            outcome: d.outcome, shares: d.shares, entryPrice: d.entryPrice, notional: d.notional,
+            marginIn: d.marginIn, openFee: d.openFee, leverageBps: d.leverageBps,
+            openedAt: e.time, openSignature: e.signature,
+          });
+          break;
+        case "MarginAdded":
+          row.marginAdded = (BigInt(row.marginAdded) + BigInt(d.amount)).toString();
+          break;
+        case "PositionDeleveraged":
+          Object.assign(row, {
+            cutAt: e.time, cutPrice: d.markPrice, sharesAfterCut: d.sharesAfter,
+            cutPnl: d.realizedPnl, cutFees: (BigInt(d.profitFee) + BigInt(d.holdingFee)).toString(),
+            cutSignature: e.signature,
+          });
+          break;
+        case "PositionClosed":
+          Object.assign(row, { status: "closed", exitPrice: d.exitPrice, pnl: d.pnl, payout: d.toTrader, profitFee: d.profitFee, holdingFee: d.holdingFee, closedAt: e.time, closeSignature: e.signature });
+          break;
+        case "PositionLiquidated":
+          if (d.full === false) {
+            Object.assign(row, {
+              partialLiquidations: (row.partialLiquidations ?? 0) + 1,
+              lastPartialPrice: d.markPrice, lastPartialClosePrice: d.closePrice, sharesAfterPartial: d.sharesAfter,
+              penalties: (BigInt(row.penalties ?? "0") + BigInt(d.penalty)).toString(),
+            });
+          } else {
+            Object.assign(row, {
+              status: "liquidated", exitPrice: d.markPrice, closePrice: d.closePrice ?? null, payout: d.returned ?? "0",
+              penalties: (BigInt(row.penalties ?? "0") + BigInt(d.penalty ?? "0")).toString(),
+              closedAt: e.time, closeSignature: e.signature,
+            });
+          }
+          break;
+        case "PositionSettled":
+          Object.assign(row, {
+            status: d.voided ? "voided" : d.won ? "won" : "lost",
+            exitPrice: d.voided ? null : d.won ? "1000000" : "0",
+            pnl: d.pnl, payout: d.payout, profitFee: d.profitFee, holdingFee: d.holdingFee,
+            closedAt: e.time, closeSignature: e.signature,
+          });
+          break;
+      }
+      byPos.set(e.position, row);
+    }
+    return [...byPos.values()].reverse();
+  });
+
+  app.get("/api/pool/history", async () => {
+    const rows = (await db.all<EventRow>(
+      `select * from events where name in (${POOL_EVENTS.map(() => "?").join(",")}) order by slot asc, seq asc`,
+      POOL_EVENTS,
+    )).map(toEv);
+    let lpAssets = 0n;
+    let reserved = 0n;
+    let supply = 0n;
+    const out: { t: number | null; lpAssets: string; reserved: string; lpSupply: string; sharePrice: number }[] = [];
+    for (const e of rows) {
+      const d = e.data;
+      if (e.name === "LpDeposited" || e.name === "LpWithdrawn") {
+        lpAssets = BigInt(d.lpAssets);
+        supply = BigInt(d.lpSupply);
+      } else {
+        lpAssets = BigInt(d.poolLpAssets);
+        reserved = BigInt(d.poolReserved);
+      }
+      const price = supply > 0n ? Number(((lpAssets + 1_000_000n) * 1_000_000n) / (supply + 1_000_000n)) / 1e6 : 1;
+      out.push({ t: e.time, lpAssets: lpAssets.toString(), reserved: reserved.toString(), lpSupply: supply.toString(), sharePrice: price });
+    }
+    return out;
+  });
+
+  app.get("/api/stats", async () => {
+    const rows = (await db.all<EventRow>("select * from events")).map(toEv);
+    let volume = 0n, opens = 0, cuts = 0, closes = 0, liquidations = 0, partialLiquidations = 0, settlements = 0;
+    let fees = 0n, penalties = 0n, traderPnl = 0n;
+    for (const e of rows) {
+      const d = e.data;
+      if (e.name === "PositionOpened") { opens++; volume += BigInt(d.notional); fees += BigInt(d.openFee); }
+      if (e.name === "PositionDeleveraged") { cuts++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.realizedPnl); }
+      if (e.name === "PositionClosed") { closes++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
+      if (e.name === "PositionLiquidated") {
+        if (d.full === false) partialLiquidations++;
+        else liquidations++;
+        penalties += BigInt(d.penalty ?? "0");
+        traderPnl += BigInt(d.returned ?? "0") + BigInt(d.marginAfter ?? "0") - BigInt(d.margin);
+      }
+      if (e.name === "PositionSettled") { settlements++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
+    }
+    return {
+      volume: volume.toString(), opens, cuts, closes, liquidations, partialLiquidations, settlements,
+      fees: fees.toString(), penalties: penalties.toString(), traderPnl: traderPnl.toString(),
+    };
+  });
+
+  return app;
+}
