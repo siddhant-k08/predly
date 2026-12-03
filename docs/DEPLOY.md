@@ -106,6 +106,24 @@ curl https://<backend host>/status
 CLUSTER=devnet PRICE_SERVICE_URL=https://<backend host> INDEXER_URL=https://<backend host> pnpm e2e
 ```
 
+## Uptime checks
+
+`.github/workflows/uptime.yml` runs `scripts/src/uptime.ts` every 15 minutes from GitHub, outside the
+server, so it also notices when the whole machine is down. A run fails, and GitHub emails the repo
+owner, when:
+
+- the backend's `/status` or `/markets` cannot be read, or a service is stopped, unhealthy or failing
+  at its work, or the supervisor has raised an alert;
+- the operator, sponsor or deployer wallet is below `LOW_BALANCE_SOL`;
+- fewer than 3 markets are open, or no market has resolved for 30 hours (daily markets resolve every
+  day);
+- the web app's home page or `/market` does not answer 200.
+
+Run it by hand with `node --experimental-strip-types scripts/src/uptime.ts` (`BACKEND_URL`,
+`APP_URL`, `MIN_ACTIVE_MARKETS` and `MAX_HOURS_WITHOUT_RESULT` override the defaults), or start the
+workflow from the Actions tab. For alerts within a minute, set `ALERT_WEBHOOK_URL` (a Slack or
+Discord webhook) when deploying; the supervisor then posts each alert there.
+
 ## Rate limits
 
 The price service limits what one network (IP address) can make it pay for, and how many new
