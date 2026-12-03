@@ -27,3 +27,4 @@ app/.next-build/
 .worktrees/
 
 app/AGENTS.md
+.vercel
