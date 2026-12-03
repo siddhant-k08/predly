@@ -8,7 +8,7 @@ export function marketFreshness(market: MarketDto | undefined, ttlSecs: number |
   const f = priceFreshness(market?.priceTs, ttlSecs ?? 20, now);
   const source = (market && SOURCE_NAMES[market.source]) ?? "the source";
   return {
-    stale: isTrading(market) && (market!.stale === true || f.stale),
+    stale: isTrading(market) && !market!.paused && (market!.stale === true || f.stale),
     message: (action) => stalePriceMessage(source, f.ageSecs, action),
   };
 }

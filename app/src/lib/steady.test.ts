@@ -69,3 +69,13 @@ test("reasons read as plain text", () => {
   assert.equal(formatReason(m, "mark discount 3.5c > 3c"), "Mark discount 3.5¢ > 3¢");
   assert.equal(formatReason(m, null), "Waiting for a price");
 });
+
+test("a market paused for data rights shows the pause on both sides, never a book reason", () => {
+  const paused = market({ paused: "rights pending", yes: null, no: null, priceTs: null });
+  const fails = run([[paused]]);
+  assert.deepEqual(steadySide(fails, paused, "yes", NOW), { open: false, reason: "Trading paused" });
+  assert.deepEqual(steadySide(fails, paused, "no", NOW), { open: false, reason: "Trading paused" });
+  assert.equal(closedNote(steadySide(fails, paused, "yes", NOW), steadySide(fails, paused, "no", NOW)), "Trading paused");
+  const settled = market({ paused: "rights pending", status: "Settled" });
+  assert.deepEqual(steadySide(run([[settled]]), settled, "yes", NOW), { open: false, reason: "Resolved" });
+});

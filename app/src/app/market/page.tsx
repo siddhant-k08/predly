@@ -47,7 +47,7 @@ function HowItWorks({ params, depthUsd, maxSpread }: { params?: ConfigParamsDto;
           <p className="eyebrow">Liquidation</p>
           <p className="mt-2 text-sm text-muted-foreground">
             When a position&apos;s equity falls to {maint}% of its value, {params ? liquidationRule(params).text : "it is liquidated."} Before the
-            close, leveraged positions are cut to 1x, and every position settles at $1 or $0.
+            close, leveraged positions are cut to 1x, and every share settles at 1 or 0 devnet test USDC.
           </p>
         </div>
       </div>
@@ -104,7 +104,7 @@ export default function MarketsPage() {
     <div className="space-y-8">
       <PageHeader
         title="Markets"
-        description={`Leveraged positions on live prediction markets${maxLev ? `, up to ${maxLev}x` : ""}. Every market settles on its source's result. Test funds on Solana devnet.`}
+        description={`Leveraged positions on live prediction markets${maxLev ? `, up to ${maxLev}x` : ""}. Every market settles on its source's result. Collateral is devnet test USDC on Solana devnet.`}
       />
 
       <HowItWorks params={cfg?.params} depthUsd={cfg?.markNotionalUsd} maxSpread={cfg?.maxSpread} />
@@ -135,7 +135,7 @@ export default function MarketsPage() {
         </Card>
       )}
 
-      {data && live.length > 0 && !anyOpen && (
+      {data && live.length > 0 && !anyOpen && !cfg?.dataRights?.paused && (
         <p className="border-l-2 border-warning bg-warning-soft px-4 py-3 text-sm">
           No market can be opened right now: every listed book is too thin or too wide. They open by themselves when the source book
           fills in.

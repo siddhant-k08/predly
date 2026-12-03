@@ -110,7 +110,7 @@ async function main() {
       const use = markFor(m, pos.data.outcome, maxAge, now);
       const change = pauses.update(pos.data.market, use.kind === "paused", Date.now());
       if (change?.event === "paused" && use.kind === "paused") {
-        log.warn("liquidations paused: price stale", { market: pos.data.market, reason: use.reason });
+        log.warn(`liquidations paused: ${use.reason}`, { market: pos.data.market, reason: use.reason });
       } else if (change?.event === "resumed") {
         log.info("liquidations resumed", { market: pos.data.market, pausedForSecs: change.pausedForSecs });
       }

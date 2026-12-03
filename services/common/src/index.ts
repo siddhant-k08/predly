@@ -1,3 +1,4 @@
+export * from "./data-rights";
 export * from "./env";
 export * from "./guard";
 export * from "./health";

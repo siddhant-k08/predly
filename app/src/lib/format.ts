@@ -12,16 +12,28 @@ export function cents(price: bigint | string | number | null | undefined, digits
   return `${(n * 100).toFixed(digits)}¢`;
 }
 
-export function usd(units: bigint | string | null | undefined, digits = 2): string {
+export const COLLATERAL = "devnet test USDC";
+
+export function amount(units: bigint | string | null | undefined, digits = 2): string {
   if (units === null || units === undefined) return "—";
-  return `$${formatUsd(BigInt(units), digits)}`;
+  return formatUsd(BigInt(units), digits);
 }
 
-export function signedUsd(units: bigint | string | null | undefined, digits = 2): string {
+export function money(units: bigint | string | null | undefined, digits = 2): string {
+  if (units === null || units === undefined) return "—";
+  return `${formatUsd(BigInt(units), digits)} ${COLLATERAL}`;
+}
+
+export function signedAmount(units: bigint | string | null | undefined, digits = 2): string {
   if (units === null || units === undefined) return "—";
   const v = BigInt(units);
-  const s = `$${formatUsd(v < 0n ? -v : v, digits)}`;
+  const s = formatUsd(v < 0n ? -v : v, digits);
   return v > 0n ? `+${s}` : v < 0n ? `−${s}` : s;
+}
+
+export function signedMoney(units: bigint | string | null | undefined, digits = 2): string {
+  if (units === null || units === undefined) return "—";
+  return `${signedAmount(units, digits)} ${COLLATERAL}`;
 }
 
 export function pct(fraction: number, digits = 1): string {

@@ -17,7 +17,7 @@ import {
 } from "./supervise-plan";
 
 export const DEFAULT_CHILDREN: ChildSpec[] = [
-  { name: "price", command: ["pnpm", "--filter", "@solpred/price", "start"], health: "http://127.0.0.1:8787/health" },
+  { name: "price", command: ["pnpm", "--filter", "@solpred/price", "start"], env: { INTERNAL_PORT: "8789" }, health: "http://127.0.0.1:8787/health" },
   { name: "indexer", command: ["pnpm", "--filter", "@solpred/indexer", "start"], health: "http://127.0.0.1:8788/health" },
   {
     name: "liquidator",
@@ -36,6 +36,10 @@ export const DEFAULT_CHILDREN: ChildSpec[] = [
     command: ["pnpm", "--filter", "@solpred/scripts", "list-markets", "auto", "--watch", "300"],
     env: { HEALTH_PORT: "8793", HEALTH_STALE_SECS: "900" },
     health: "http://127.0.0.1:8793/health",
+  },
+  {
+    name: "tradability",
+    command: ["pnpm", "--filter", "@solpred/scripts", "tradability", "record", "--url", "http://127.0.0.1:8789", "--every", "30", "--out", "../data/tradability-devnet.jsonl"],
   },
 ];
 

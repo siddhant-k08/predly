@@ -9,7 +9,7 @@ import { PENDING_TOAST, txErrorToast, useToast } from "@/components/toast";
 import { Button, Card, CardHeader, focusRing, PageHeader, Stat } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { runServerTx } from "@/lib/api";
-import { cn, usd } from "@/lib/format";
+import { amount, cn, COLLATERAL, money } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 
 const AMOUNTS = [100n, 500n, 1_000n];
@@ -24,15 +24,15 @@ export default function FaucetPage() {
   const [error, setError] = useState<string | null>(null);
   const limit = cfg ? BigInt(cfg.params.faucetDailyLimit) : 1_000n * USD;
 
-  async function claim(amount: bigint) {
+  async function claim(whole: bigint) {
     if (!wallet) return;
-    setBusy(amount);
+    setBusy(whole);
     setError(null);
     try {
       const { signature } = await runServerTx(
-        wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (amount * USD).toString() }, { onPending: () => toast(PENDING_TOAST) },
+        wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (whole * USD).toString() }, { onPending: () => toast(PENDING_TOAST) },
       );
-      toast({ kind: "success", title: `Received ${usd(amount * USD, 0)} test USDC`, signature });
+      toast({ kind: "success", title: `Received ${money(whole * USD, 0)}`, signature });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Faucet failed");
       toast(txErrorToast(e, "Faucet failed"));
@@ -46,16 +46,16 @@ export default function FaucetPage() {
     <div className="space-y-8">
       <PageHeader
         title="Faucet"
-        description={`Test USDC for devnet. It has no value. Each wallet can claim up to ${usd(limit, 0)} a day.`}
+        description={`${COLLATERAL.charAt(0).toUpperCase()}${COLLATERAL.slice(1)} has no value. Each wallet can claim up to ${money(limit, 0)} a day.`}
       />
 
       <div className="grid max-w-3xl items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
-          <CardHeader title="Test USDC" subtitle="Minted by the program's faucet instruction" />
+          <CardHeader title="Devnet test USDC" subtitle="Minted by the program's faucet instruction" />
           <div className="space-y-4 p-4">
             {wallet ? (
               <>
-                <Stat label="Your balance" value={balance === undefined ? "…" : usd(balance)} />
+                <Stat label="Your balance" value={balance === undefined ? "…" : amount(balance)} hint={COLLATERAL} />
                 <div className="grid grid-cols-3 gap-2">
                   {AMOUNTS.filter((a) => a * USD <= limit).map((a) => (
                     <Button
@@ -66,7 +66,7 @@ export default function FaucetPage() {
                       disabled={busy !== null}
                       onClick={() => void claim(a)}
                     >
-                      {usd(a * USD, 0)}
+                      {amount(a * USD, 0)}
                     </Button>
                   ))}
                 </div>

@@ -1,6 +1,6 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
-import { executionPrice, maxOpenNotionalUsd, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
+import { dataRightsJson, executionPrice, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
 import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, vaultMath, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
@@ -56,10 +56,11 @@ function markJson(m: OutcomeMark | undefined, staleReason?: string, sizing?: Siz
   };
 }
 
-export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000, sizing?: SizingConfig) {
+export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000, sizing?: SizingConfig, rights?: DataRights) {
   const o = v.onchain;
+  const paused = rights && sourcePaused(rights, o.source) ? rights.reason : null;
   const fresh = priceFreshness(v.marks?.priceTs, maxAgeSecs, nowSecs);
-  const stale = o.status === MarketStatus.Active && fresh.stale;
+  const stale = !paused && o.status === MarketStatus.Active && fresh.stale;
   const source = SOURCE_NAMES[o.source] ?? "the source";
   const staleReason = stale ? `no price update from ${source} for ${fresh.ageSecs ?? "?"}s` : undefined;
   return {
@@ -79,17 +80,27 @@ export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now
     title: v.info?.title ?? o.sourceId,
     yesLabel: v.info?.yesLabel ?? "Yes",
     noLabel: v.info?.noLabel ?? "No",
-    sourceStatus: v.info?.status ?? null,
+    sourceStatus: paused ? null : (v.info?.status ?? null),
     url: v.info?.url ?? null,
-    apiUrl: v.info?.apiUrl ?? null,
+    apiUrl: paused ? null : (v.info?.apiUrl ?? null),
     group: v.info?.group ?? null,
-    priceTs: v.marks?.priceTs ?? null,
-    priceAgeSecs: fresh.ageSecs,
+    priceTs: paused ? null : (v.marks?.priceTs ?? null),
+    priceAgeSecs: paused ? null : fresh.ageSecs,
     stale,
-    yes: markJson(v.marks?.yes, staleReason, sizing),
-    no: markJson(v.marks?.no, staleReason, sizing),
-    error: v.error ?? null,
+    paused,
+    yes: paused ? null : markJson(v.marks?.yes, staleReason, sizing),
+    no: paused ? null : markJson(v.marks?.no, staleReason, sizing),
+    error: paused ? null : (v.error ?? null),
   };
+}
+
+export async function createInternalServer(deps: { env: Env; tracker: MarketTracker }) {
+  const { env, tracker } = deps;
+  const app = Fastify({ logger: false });
+  app.setReplySerializer((payload) => JSON.stringify(payload, bigintJson));
+  const sizing: SizingConfig = { notionalUsd: env.markNotionalUsd, maxMarkDiscount: env.maxMarkDiscount };
+  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing)));
+  return app;
 }
 
 export async function createServer(deps: {
@@ -100,11 +111,13 @@ export async function createServer(deps: {
   history: PriceHistory;
   cosigner: CoSigner;
   limits?: RateLimits;
+  rights: DataRights;
   operator: Address;
   sponsor: Address;
   priceSigner: Address;
 }) {
-  const { env, tracker, history, cosigner } = deps;
+  const { env, tracker, history, cosigner, rights } = deps;
+  const pausedView = (v: MarketView | undefined) => !!v && sourcePaused(rights, v.onchain.source);
   const limits = deps.limits ?? new RateLimits(rateLimitConfig());
   const hops = limits.cfg.trustProxyHops;
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: hops > 0 ? (_address: string, hop: number) => hop < hops : false });
@@ -152,23 +165,36 @@ export async function createServer(deps: {
     quoteTtlSecs: env.quoteTtlSecs,
     slippageBps: env.slippageBps,
     sources: tracker.sourceNames(),
-    features: { reduce: !protocol.configLegacy, lpQuote: !protocol.configLegacy },
+    features: { reduce: !protocol.configLegacy, lpQuote: !protocol.configLegacy, trading: rights.sources.length === 0 },
+    dataRights: dataRightsJson(rights),
     params: protocol.configData,
   };
   });
 
   const sizing: SizingConfig = { notionalUsd: env.markNotionalUsd, maxMarkDiscount: env.maxMarkDiscount };
-  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing)));
+  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing, rights)));
 
   app.get<{ Params: { address: string } }>("/markets/:address", async (req) => {
     const v = tracker.get(addr(req.params.address, "address"));
     if (!v) throw new HttpError(404, "Unknown market");
-    return marketJson(v, env.quoteTtlSecs, undefined, sizing);
+    return marketJson(v, env.quoteTtlSecs, undefined, sizing, rights);
   });
 
   app.get("/marks", async () => {
     const out: Record<string, unknown> = {};
     for (const v of tracker.list()) {
+      if (pausedView(v)) {
+        out[v.address] = {
+          status: phaseName(marketPhase(v.onchain, Date.now() / 1000)),
+          priceTs: 0,
+          stale: false,
+          yes: { mark: null, index: null, tradable: false },
+          no: { mark: null, index: null, tradable: false },
+          source: { status: null, result: null },
+          paused: rights.reason,
+        };
+        continue;
+      }
       if (!v.marks) continue;
       out[v.address] = {
         status: phaseName(marketPhase(v.onchain, Date.now() / 1000)),
@@ -187,18 +213,20 @@ export async function createServer(deps: {
     const outcome = int(req.query.outcome ?? 0, "outcome");
     const v = tracker.get(market);
     if (!v) throw new HttpError(404, "Unknown market");
+    if (pausedView(v)) throw new HttpError(409, rights.reason, { paused: true });
     const m = outcome === 0 ? v.marks?.yes : v.marks?.no;
     return { market, outcome, priceTs: v.marks?.priceTs ?? null, ...markJson(m) };
   });
 
   app.get<{ Querystring: { market?: string; since?: string } }>("/history", async (req) => {
     const market = addr(req.query.market, "market");
+    if (pausedView(tracker.get(market))) throw new HttpError(409, rights.reason, { paused: true });
     const since = req.query.since ? Number(req.query.since) : Date.now() - 24 * 3600 * 1000;
     return history.get(market, since);
   });
 
   app.get<{ Querystring: { market?: string } }>("/signed-prices", async (req) =>
-    req.query.market ? cosigner.signedLog.filter((r) => r.market === req.query.market) : cosigner.signedLog,
+    cosigner.signedLog.filter((r) => (!req.query.market || r.market === req.query.market) && !(r.market && pausedView(tracker.get(r.market)))),
   );
 
   app.get("/stream", (req, reply) => {
@@ -208,7 +236,7 @@ export async function createServer(deps: {
       connection: "keep-alive",
       "access-control-allow-origin": "*",
     });
-    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing), bigintJson)}\n\n`);
+    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing, rights), bigintJson)}\n\n`);
     tracker.on("tick", send);
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
     req.raw.on("close", () => {

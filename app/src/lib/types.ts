@@ -41,6 +41,7 @@ export type MarketDto = {
   priceTs: number | null;
   priceAgeSecs?: number | null;
   stale?: boolean;
+  paused?: string | null;
   yes: OutcomeMarkDto;
   no: OutcomeMarkDto;
   error: string | null;
@@ -90,7 +91,8 @@ export type ServiceConfig = {
   markNotionalUsd: number;
   maxSpread: number;
   maxMarkDiscount?: number;
-  features?: { reduce: boolean; lpQuote: boolean };
+  features?: { reduce: boolean; lpQuote: boolean; trading?: boolean };
+  dataRights?: { paused: boolean; sources: string[]; reason: string | null };
   quoteTtlSecs: number;
   slippageBps: number;
   sources?: string[];

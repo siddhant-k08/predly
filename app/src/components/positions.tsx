@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import { runServerTx } from "@/lib/api";
-import { cents, cn, dateTime, formatLeverage, pct, signedUsd, usd } from "@/lib/format";
+import { amount, cents, cn, COLLATERAL, dateTime, formatLeverage, money, pct, signedAmount } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
 import { useServiceConfig } from "@/lib/hooks";
@@ -97,7 +97,7 @@ export function PositionCard({
     try {
       const price = priceForSize("close", side ?? undefined, closeBase, closeShares, cfg?.markNotionalUsd, cfg?.maxMarkDiscount)?.price ?? closeBase;
       const [sliceMargin, sliceNotional] = vaultMath.reduceSlice(d.margin, d.shares, d.entryPrice, d.notional, closeShares);
-      if (d.margin - sliceMargin < BigInt(params.minMargin)) return { blocked: `Leaves less than the ${usd(params.minMargin)} minimum margin` };
+      if (d.margin - sliceMargin < BigInt(params.minMargin)) return { blocked: `Leaves less than the ${money(params.minMargin)} minimum margin` };
       const fee = vaultMath.holdingFee(sliceNotional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now)));
       const c = vaultMath.closeAmounts(sliceMargin, closeShares, d.entryPrice, price, fee, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
       return { value: c.toTrader };
@@ -117,19 +117,19 @@ export function PositionCard({
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
           wallet.sign, "/tx/reduce", { owner: wallet.address, position: pos.address, shares: closeShares.toString() }, { onPending: () => toast(PENDING_TOAST) },
         );
-        toast({ kind: "success", title: `Closed ${part}% at ${cents(built.price)}`, body: `Received ${usd(built.preview.toTrader)} (${signedUsd(built.preview.pnl)} P&L).`, signature });
+        toast({ kind: "success", title: `Closed ${part}% at ${cents(built.price)}`, body: `Received ${money(built.preview.toTrader)} (${signedAmount(built.preview.pnl)} P&L).`, signature });
         setPart(100);
       } else if (kind === "close") {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
           wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address }, { onPending: () => toast(PENDING_TOAST) },
         );
-        toast({ kind: "success", title: `Closed at ${cents(built.price)}`, body: `Received ${usd(built.preview.toTrader)} (${signedUsd(built.preview.pnl)} P&L).`, signature });
+        toast({ kind: "success", title: `Closed at ${cents(built.price)}`, body: `Received ${money(built.preview.toTrader)} (${signedAmount(built.preview.pnl)} P&L).`, signature });
       } else {
-        const amount = parseUsd(topUp);
+        const units = parseUsd(topUp);
         const { signature } = await runServerTx(
-          wallet.sign, "/tx/add-margin", { owner: wallet.address, position: pos.address, amount: amount.toString() }, { onPending: () => toast(PENDING_TOAST) },
+          wallet.sign, "/tx/add-margin", { owner: wallet.address, position: pos.address, amount: units.toString() }, { onPending: () => toast(PENDING_TOAST) },
         );
-        toast({ kind: "success", title: `Added ${usd(amount)} margin`, signature });
+        toast({ kind: "success", title: `Added ${money(units)} margin`, signature });
         setTopUp("");
       }
     } catch (e) {
@@ -163,9 +163,9 @@ export function PositionCard({
         </div>
         <div className="text-right">
           <p className={cn("font-mono text-lg tabular-nums", health && health.pnl > 0n && "text-yes", health && health.pnl < 0n && "text-no")}>
-            {health ? signedUsd(health.pnl) : "—"}
+            {health ? signedAmount(health.pnl) : "—"}
           </p>
-          <p className="eyebrow">Unrealized P&amp;L</p>
+          <p className="eyebrow">Unrealized P&amp;L, {COLLATERAL}</p>
         </div>
       </div>
 
@@ -173,11 +173,11 @@ export function PositionCard({
         <Cell label="Entry → mark">
           {cents(d.entryPrice)} → {cents(mark)}
         </Cell>
-        <Cell label="Size" hint={`${(Number(d.shares) / 1e6).toFixed(1)} shares`}>
-          {usd(d.notional, 0)}
+        <Cell label={`Size, ${COLLATERAL}`} hint={`${(Number(d.shares) / 1e6).toFixed(1)} shares`}>
+          {amount(d.notional, 0)}
         </Cell>
-        <Cell label="Margin" hint={`${usd(deposited)} paid in with fees`}>
-          {usd(d.margin)}
+        <Cell label={`Margin, ${COLLATERAL}`} hint={`${amount(deposited)} paid in with fees`}>
+          {amount(d.margin)}
         </Cell>
         <Cell label="Liquidation" hint={paidInFull ? "paid in full" : undefined}>
           <span className={liq === 0n ? undefined : "text-warning"}>{liq === 0n ? "None" : cents(liq)}</span>
@@ -188,13 +188,18 @@ export function PositionCard({
         <div className="flex justify-between gap-4 text-xs">
           <span className="eyebrow">Health</span>
           <span className="font-mono tabular-nums text-muted-foreground">
-            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · liquidates at ${pct(params.maintMarginBps / 10_000, 0)}` : "no live price"}
+            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · liquidates at ${pct(params.maintMarginBps / 10_000, 0)}` : market?.paused ? "prices paused" : "no live price"}
           </span>
         </div>
         <HealthBar ratioBps={health?.marginRatioBps ?? null} maintBps={params.maintMarginBps} />
       </div>
 
-      {open ? (
+      {open && market?.paused ? (
+        <div role="status" className="space-y-1 border-t border-border bg-warning-soft px-4 py-3 text-xs">
+          <p className="font-medium text-foreground">Closing is paused, and so are liquidations.</p>
+          <p className="text-muted-foreground">{market.paused}</p>
+        </div>
+      ) : open ? (
         <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-end">
           <form
             className="flex flex-1 items-end gap-2 sm:max-w-sm"
@@ -204,7 +209,7 @@ export function PositionCard({
             }}
           >
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor={`${id}-topup`}>Add margin, USDC</Label>
+              <Label htmlFor={`${id}-topup`}>Add margin, {COLLATERAL}</Label>
               <Input id={`${id}-topup`} inputMode="decimal" autoComplete="off" placeholder="0.00" value={topUp} onChange={(e) => setTopUp(e.target.value)} />
             </div>
             <Button type="submit" variant="secondary" loading={busy === "margin"} disabled={!topUp || busy !== null}>
@@ -242,9 +247,9 @@ export function PositionCard({
                 : partial !== null
                   ? "blocked" in partial
                     ? partial.blocked
-                    : `Close ${part}% for ${usd(partial.value)}`
+                    : `Close ${part}% for ${money(partial.value)}`
                   : closeHealth
-                    ? `Close for ${usd(closeHealth.closeValue)}`
+                    ? `Close for ${money(closeHealth.closeValue)}`
                     : "Close"}
             </Button>
           </div>
@@ -252,13 +257,13 @@ export function PositionCard({
       ) : (
         <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
           {market?.status === "Closed"
-            ? "The source stopped trading. This position settles by itself at $1 or $0 when the result is in."
+            ? `The source stopped trading. This position settles by itself at 1 or 0 ${COLLATERAL} a share when the result is in.`
             : isResolved(market) || market?.status === "Voided"
               ? "Market resolved. Settlement is on its way."
               : "Market unavailable."}
         </p>
       )}
-      {open && freshness.stale && (
+      {open && !market?.paused && freshness.stale && (
         <p role="status" className="border-t border-border bg-warning-soft px-4 py-2 text-xs">
           {freshness.message("close")}
         </p>

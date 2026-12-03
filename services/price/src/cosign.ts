@@ -20,7 +20,7 @@ import {
   type KeyPairSigner,
   type SignatureBytes,
 } from "@solana/kit";
-import { executionPrice, maxOpenNotionalUsd, type Env, type Logger, type OutcomeMark } from "@solpred/common";
+import { executionPrice, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark } from "@solpred/common";
 import { checkWalletChanges } from "./wallet-changes";
 import {
   addMarginIx,
@@ -162,6 +162,7 @@ export class CoSigner {
     private readonly tracker: MarketTracker,
     private readonly log: Logger,
     dataDir: string,
+    private readonly rights?: DataRights,
   ) {
     mkdirSync(dataDir, { recursive: true });
     this.logFile = path.join(dataDir, `signed-prices-${env.cluster}.jsonl`);
@@ -231,6 +232,7 @@ export class CoSigner {
   private liveMark(market: Address, outcome: number, action: "open" | "close" | "trade") {
     const view = this.tracker.get(market);
     if (!view) throw new HttpError(404, "Unknown market");
+    if (this.rights && sourcePaused(this.rights, view.onchain.source)) throw new HttpError(409, this.rights.reason, { paused: true });
     const phase = marketPhase(view.onchain, Date.now() / 1000);
     if (action === "open" && phase === MarketStatus.ReduceOnly)
       throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");
@@ -257,7 +259,7 @@ export class CoSigner {
     const cfg = this.protocol.configData;
     if (leverageBps < 10_000 || leverageBps > cfg.maxLeverageBps)
       throw new HttpError(400, `Leverage must be between 1x and ${cfg.maxLeverageBps / 10_000}x`);
-    if (marginIn < cfg.minMargin) throw new HttpError(400, `Minimum margin is ${Number(cfg.minMargin) / 1e6} USDC`);
+    if (marginIn < cfg.minMargin) throw new HttpError(400, `Minimum margin is ${Number(cfg.minMargin) / 1e6} devnet test USDC`);
 
     const { view, mark, priceTs } = this.liveMark(market, outcome, "open");
     const nowSecs = Math.floor(Date.now() / 1000);
@@ -288,13 +290,13 @@ export class CoSigner {
     const onchainMarket = await fetchMaybeMarket(this.rpc, market);
     const reserved = onchainMarket.exists ? onchainMarket.data.reserved : 0n;
     if (reserved + o.maxPayout > cap)
-      throw new HttpError(409, `Market exposure cap reached (max ${(Number(cap - reserved) / 1e6).toFixed(2)} USDC payout left)`);
+      throw new HttpError(409, `Market exposure cap reached (max ${(Number(cap - reserved) / 1e6).toFixed(2)} devnet test USDC payout left)`);
     if (cfg.sideCapBps > 0) {
       const sideCap = (pool.lpAssets * BigInt(cfg.sideCapBps)) / 10_000n;
       const sideReserved = onchainMarket.exists ? (onchainMarket.data.sideReserved[outcome] ?? 0n) : 0n;
       if (sideReserved + o.maxPayout > sideCap) {
         const left = sideCap > sideReserved ? sideCap - sideReserved : 0n;
-        throw new HttpError(409, `${outcome === 0 ? "YES" : "NO"} exposure cap reached on this market (max ${(Number(left) / 1e6).toFixed(2)} USDC payout left on this side)`);
+        throw new HttpError(409, `${outcome === 0 ? "YES" : "NO"} exposure cap reached on this market (max ${(Number(left) / 1e6).toFixed(2)} devnet test USDC payout left on this side)`);
       }
     }
     const at = { closeTs: onchainMarket.exists ? onchainMarket.data.closeTs : view.onchain.closeTs, reserved };
@@ -435,7 +437,7 @@ export class CoSigner {
     if (now < heldUntil) throw new HttpError(409, `Positions are held at least ${cfg.minHoldSecs}s after opening; this one can close in ${heldUntil - now}s.`);
     const [sliceMargin, sliceNotional] = vaultMath.reduceSlice(pos.data.margin, pos.data.shares, pos.data.entryPrice, pos.data.notional, input.shares);
     if (pos.data.margin - sliceMargin < cfg.minMargin)
-      throw new HttpError(409, `That leaves less than the ${fmtUnits(cfg.minMargin)} USDC minimum margin; close the whole position instead.`);
+      throw new HttpError(409, `That leaves less than the ${fmtUnits(cfg.minMargin)} devnet test USDC minimum margin; close the whole position instead.`);
     const fee = vaultMath.holdingFee(sliceNotional, BigInt(cfg.holdingFeeBpsPerDay), pos.data.lastFeeTs, now);
     const c = vaultMath.closeAmounts(sliceMargin, input.shares, pos.data.entryPrice, price, fee, BigInt(cfg.profitFeeBps), BigInt(cfg.protocolShareBps));
     if (c.pnl < -sliceMargin) throw new HttpError(409, "This position is past its bankruptcy price; close it in full instead.");
@@ -493,7 +495,7 @@ export class CoSigner {
   async buildFaucet(input: { owner: Address; amount: bigint }) {
     const limit = this.protocol.configData.faucetDailyLimit;
     if (input.amount <= 0n || input.amount > limit)
-      throw new HttpError(400, `Amount must be between 0 and ${Number(limit) / 1e6} USDC`);
+      throw new HttpError(400, `Amount must be between 0 and ${Number(limit) / 1e6} devnet test USDC`);
     const instruction = await faucetIx(this.protocol, {
       payer: this.noop(this.sponsor.address),
       user: this.noop(input.owner),
@@ -508,6 +510,7 @@ export class CoSigner {
     if (m && (m.status === MarketStatus.Settling || m.status === MarketStatus.Settled))
       return { price: m.winningOutcome === d.outcome ? PRICE_SCALE : 0n, live: true };
     if (m && m.status === MarketStatus.Voided) return { price: d.entryPrice, live: true };
+    if (m && this.rights && sourcePaused(this.rights, m.source)) return { price: worst === "trader-loses" ? 0n : PRICE_SCALE, live: false };
     const fresh = view?.marks && !priceFreshness(view.marks.priceTs, this.env.quoteTtlSecs).stale;
     const side = fresh ? (d.outcome === 0 ? view.marks?.yes : view.marks?.no) : undefined;
     if (side?.mark != null) return { price: side.mark, live: true };
@@ -613,7 +616,7 @@ export class CoSigner {
       const pool = await loadPool(this.rpc, this.protocol.programAddress);
       const amount = vaultMath.lpAssetsForShares(input.shares, pool.lpAssets, pool.lpSupply);
       if (amount <= 0n) throw new HttpError(400, "Amount is too small");
-      if (amount > pool.free) throw new HttpError(409, `The pool has ${fmtUnits(pool.free)} USDC free right now; the rest backs open positions' payouts.`);
+      if (amount > pool.free) throw new HttpError(409, `The pool has ${fmtUnits(pool.free)} devnet test USDC free right now; the rest backs open positions' payouts.`);
       if (input.minUsdc !== undefined && amount < input.minUsdc) throw this.moved("withdrawal", amount, input.minUsdc);
       const instruction = legacyLpInstruction(await lpWithdrawIx(this.protocol, { owner: this.noop(input.owner), shares: input.shares }));
       const built = await this.build("lp_withdraw", input.owner, [instruction], {});
@@ -622,7 +625,7 @@ export class CoSigner {
     const v = await this.poolValue("withdraw");
     const amount = vaultMath.lpUsdcAtPrice(input.shares, v.sharePrice);
     if (amount <= 0n) throw new HttpError(400, "Amount is too small");
-    if (amount > v.free) throw new HttpError(409, `The pool has ${fmtUnits(v.free)} USDC free right now; the rest backs open positions' payouts.`);
+    if (amount > v.free) throw new HttpError(409, `The pool has ${fmtUnits(v.free)} devnet test USDC free right now; the rest backs open positions' payouts.`);
     if (input.minUsdc !== undefined && amount < input.minUsdc)
       throw new HttpError(409, `The pool's share price moved: this withdrawal now pays ${fmtUnits(amount)} USDC, under your minimum of ${fmtUnits(input.minUsdc)}. Review the new amount and try again.`, { amount: amount.toString() });
     const { ix, quote } = await this.lpQuote(QUOTE_LP_WITHDRAW, input.owner, input.shares, v.sharePrice);

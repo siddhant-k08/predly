@@ -5,7 +5,7 @@ import { Check, ChevronDown, Copy, ExternalLink, Flame, KeyRound, LogOut, Wallet
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { cn, shortAddress, usd } from "@/lib/format";
+import { cn, money, shortAddress } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { Button, Dot } from "./ui";
 import { NETWORK_LABEL, SUGGESTED_WALLETS, useWallet, walletIssue } from "./wallet";
@@ -90,7 +90,7 @@ function WalletMenu() {
           <>
             {wallet.kind === "burner" ? <Flame className="h-4 w-4" aria-hidden /> : <WalletIcon className="h-4 w-4" aria-hidden />}
             <span className="font-mono tabular-nums">{shortAddress(wallet.address)}</span>
-            <span className="hidden font-mono tabular-nums text-muted-foreground sm:inline">{balance === undefined ? "…" : usd(balance)}</span>
+            <span className="hidden font-mono tabular-nums text-muted-foreground sm:inline">{balance === undefined ? "…" : money(balance)}</span>
           </>
         ) : (
           "Connect"

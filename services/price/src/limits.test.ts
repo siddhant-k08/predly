@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Logger } from "@solpred/common";
+import { dataRightsFrom, type Logger } from "@solpred/common";
 import { DEFAULT_RATE_LIMITS, RateLimits, rateLimitConfig, SlidingWindow } from "./limits";
 import { createServer } from "./server";
 
@@ -62,6 +62,7 @@ async function server(opts: { hops: number; faucetPerIpHour?: number; createsAcc
     log: quiet,
     getProtocol: () => ({}) as never,
     tracker: { list: () => [] } as never,
+    rights: dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }),
     history: {} as never,
     cosigner: cosigner as never,
     operator: OWNER as never,

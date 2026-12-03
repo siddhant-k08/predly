@@ -75,3 +75,8 @@ test("a market whose source has a result is paused, never priced at the result (
   assert.deepEqual(markFor(entry(1_000, { source: { status: "voided", result: null } }), 0, 20, 1_001), { kind: "paused", reason: "source voided" });
   assert.equal(markFor(entry(1_000, { source: { status: "closed", result: null } }), 0, 20, 1_001).kind, "usable");
 });
+
+test("a market paused for data rights is never priced, even with a fresh mark", () => {
+  assert.deepEqual(markFor({ ...entry(1_000), paused: "rights pending" }, 0, 20, 1_010), { kind: "paused", reason: "data rights" });
+  assert.deepEqual(markFor({ ...entry(1_000), paused: null }, 0, 20, 1_010), { kind: "usable", mark: 400_000n, priceTs: 1_000 });
+});

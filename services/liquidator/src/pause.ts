@@ -10,6 +10,7 @@ export type MarkUse =
 
 export function markFor(entry: MarkEntry | undefined, outcome: number, ttlSecs: number, nowSecs: number): MarkUse {
   if (!entry) return { kind: "paused", reason: "no price yet" };
+  if (entry.paused) return { kind: "paused", reason: "data rights" };
   const status = entry.source?.status;
   if (status === "resolved" || status === "voided") return { kind: "paused", reason: `source ${status}` };
   const fresh = priceFreshness(entry.priceTs, ttlSecs, nowSecs);

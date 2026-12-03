@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MarketStatus } from "@solpred/sdk";
-import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, secondsPastSettlingWindow, syncAction } from "./plan";
+import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 test("only trading or closed markets are checked against the source", () => {
   assert.equal(needsSync(MarketStatus.Active), true);
@@ -63,4 +63,14 @@ test("the closing snapshot is frozen from live marks once the source closes, or 
   assert.equal(freezeMode({ ...m, closingFrozenAt: 5n }, "closed"), null);
   assert.equal(freezeMode({ ...m, atRiskPositions: 0 }, "closed"), null);
   assert.equal(freezeMode({ ...m, status: MarketStatus.Settling }, "resolved"), null);
+});
+
+test("while source data rights are pending: markets with positions freeze, empty ones void after their close", () => {
+  const base = { status: MarketStatus.Active, openPositions: 0, closeTs: 1_000n };
+  assert.equal(pausedAction({ ...base, openPositions: 2 }, 2_000), "freeze");
+  assert.equal(pausedAction(base, 999), "wait");
+  assert.equal(pausedAction(base, 1_000), "void");
+  assert.equal(pausedAction({ ...base, status: MarketStatus.Closed }, 2_000), "void");
+  assert.equal(pausedAction({ ...base, status: MarketStatus.Settling, openPositions: 3 }, 2_000), null);
+  assert.equal(pausedAction({ ...base, status: MarketStatus.Voided }, 2_000), null);
 });

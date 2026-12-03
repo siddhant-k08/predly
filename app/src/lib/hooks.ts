@@ -140,6 +140,14 @@ export function useTrades(market: string | undefined) {
   });
 }
 
+export function useRecentTrades(limit = 300) {
+  return useQuery({
+    queryKey: ["recentTrades", limit],
+    queryFn: () => getJson<TradeEventDto[]>(`${INDEXER_URL}/api/trades?limit=${limit}`),
+    refetchInterval: 30_000,
+  });
+}
+
 export function useSignedPrices(market: string | undefined) {
   return useQuery({
     queryKey: ["signedPrices", market],

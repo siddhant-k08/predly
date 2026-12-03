@@ -3,7 +3,7 @@
 import { maxLeverageBpsAt, SOURCE_NAMES } from "@solpred/sdk";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { cents, cn, countdown, usd } from "@/lib/format";
+import { amount, cents, cn, COLLATERAL, countdown, money } from "@/lib/format";
 import { isResolved, phaseLabel } from "@/lib/phase";
 import { closedNote, formatReason, marketReason, steadySide, type Fails, type SideState } from "@/lib/steady";
 import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
@@ -32,6 +32,7 @@ export function StatusBadge({ m, params }: { m: MarketDto; params?: ConfigParams
     );
   }
   if (m.status === "Voided" || m.status === "Closed") return <Badge tone="warning">{phaseLabel(m.status)}</Badge>;
+  if (m.paused) return <Badge tone="warning">Trading paused</Badge>;
   if (m.status === "ReduceOnly" || Number(m.reduceOnlyTs) <= now) return <Badge tone="warning">Reduce-only</Badge>;
   if (m.stale) return <Badge tone="warning">Price delayed</Badge>;
   if (m.yes?.openable || m.no?.openable) {
@@ -101,7 +102,7 @@ function MarketRow({ m, now, params }: { m: MarketDto; now: number; params?: Con
       <PriceCell side="no" mark={m.no} />
       <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums md:table-cell">{lev ? `${lev}x` : <span className="text-subtle">—</span>}</td>
       <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums text-muted-foreground sm:table-cell">{endsIn(m, now)}</td>
-      <td className="hidden px-4 py-3 text-right align-top font-mono tabular-nums text-muted-foreground lg:table-cell">{usd(m.openInterest, 0)}</td>
+      <td className="hidden px-4 py-3 text-right align-top font-mono tabular-nums text-muted-foreground lg:table-cell">{amount(m.openInterest, 0)}</td>
     </tr>
   );
 }
@@ -118,7 +119,9 @@ export function MarketTable({ markets, now, params, caption }: { markets: Market
             <th scope="col" className="eyebrow w-20 px-3 py-2.5 text-right sm:w-24">No</th>
             <th scope="col" className="eyebrow hidden w-24 px-3 py-2.5 text-right md:table-cell">Max lev.</th>
             <th scope="col" className="eyebrow hidden w-28 px-3 py-2.5 text-right sm:table-cell">Ends in</th>
-            <th scope="col" className="eyebrow hidden w-36 px-4 py-2.5 text-right lg:table-cell">Open interest</th>
+            <th scope="col" className="eyebrow hidden w-44 px-4 py-2.5 text-right lg:table-cell">
+              Open interest<span className="block normal-case tracking-normal">{COLLATERAL}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -200,7 +203,7 @@ export function MarketCard({ m, now, params, fails }: { m: MarketDto; now: numbe
       </div>
       <div className="flex items-center justify-between gap-3 text-xs text-subtle">
         <span>
-          {SOURCE_NAMES[m.source] ?? "Source"} · Open interest <span className="font-mono tabular-nums text-muted-foreground">{usd(m.openInterest, 0)}</span>
+          {SOURCE_NAMES[m.source] ?? "Source"} · Open interest <span className="font-mono tabular-nums text-muted-foreground">{money(m.openInterest, 0)}</span>
         </span>
         <ArrowUpRight className="h-3.5 w-3.5 transition-colors duration-150 ease-out-quart group-hover:text-foreground" aria-hidden />
       </div>

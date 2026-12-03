@@ -2,6 +2,7 @@ import type { Account, Address, Instruction } from "@solana/kit";
 import {
   createLogger,
   createSourceRegistry,
+  dataRightsFrom,
   every,
   fetchJson,
   getEnv,
@@ -9,6 +10,7 @@ import {
   nowSecs,
   setGauge,
   snapshotFrom,
+  sourcePaused,
   startHealthFromEnv,
   workFail,
   workOk,
@@ -35,7 +37,7 @@ import {
   type Market,
   vaultMath,
 } from "@solpred/sdk";
-import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, secondsPastSettlingWindow, syncAction } from "./plan";
+import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 const log = createLogger("relayer");
 const SETTLE_BATCH = Number(process.env.SETTLE_BATCH ?? 4);
@@ -47,6 +49,8 @@ async function main() {
   const protocol = await loadProtocol(rpc, env.programId);
   if (protocol.operator !== operator.address) throw new Error("OPERATOR_KEYPAIR is not the program operator");
   const sources = createSourceRegistry(env);
+  const rights = dataRightsFrom();
+  const frozenSeen = new Set<string>();
 
   async function send(ixs: Instruction[], label: string, fields: Record<string, unknown>) {
     try {
@@ -150,11 +154,31 @@ async function main() {
     }
   }
 
+  async function pausedMarket(m: Account<Market>): Promise<boolean> {
+    const action = pausedAction(m.data, nowSecs());
+    const fields = { market: m.address, sourceId: m.data.sourceId, openPositions: m.data.openPositions };
+    if (action === "freeze") {
+      if (!frozenSeen.has(m.address)) log.info("frozen until the exit and settlement plan: source data rights pending", fields);
+      frozenSeen.add(m.address);
+      return true;
+    }
+    if (action === "void") {
+      const market = m.address as Address;
+      await send([await resultSnapshotIx(market, SourcePhase.Voided), await resolveMarketIx(protocol, { operator, market })], "voided after its close: source data rights pending, no positions", fields);
+    }
+    return false;
+  }
+
   every(Number(process.env.RELAYER_INTERVAL_MS ?? 15_000), async () => {
     const markets = await fetchAllMarkets(rpc, env.programId);
+    let frozen = 0;
     for (const m of markets) {
       if (!needsSync(m.data.status)) continue;
       try {
+        if (sourcePaused(rights, m.data.source)) {
+          if (await pausedMarket(m)) frozen++;
+          continue;
+        }
         await syncMarket(m);
         workOk("market sync");
       } catch (e) {
@@ -174,6 +198,12 @@ async function main() {
       if (needsSettlement(m.data)) await settleMarket(m);
     }
     setGauge(
+      "markets frozen for source data rights",
+      frozen,
+      Number.MAX_SAFE_INTEGER,
+      frozen ? `${frozen} market${frozen === 1 ? "" : "s"} with open positions wait for the exit and settlement plan` : null,
+    );
+    setGauge(
       "settlement overdue (s)",
       worstLate,
       0,
@@ -182,7 +212,7 @@ async function main() {
   }, log, "tick");
 
   startHealthFromEnv();
-  log.info("relayer running", { operator: operator.address });
+  log.info("relayer running", { operator: operator.address, pausedSources: rights.sources });
 }
 
 main().catch((e) => {

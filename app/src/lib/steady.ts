@@ -12,6 +12,7 @@ export type SideState = { open: boolean; reason: string | null };
 const keyOf = (m: MarketDto, side: Side) => `${m.address}:${side}`;
 
 export function marketReason(m: MarketDto, now: number): string | null {
+  if (m.paused && (m.status === "Active" || m.status === "ReduceOnly")) return "Trading paused";
   if (m.status !== "Active") return phaseLabel(m.status);
   if (Number(m.reduceOnlyTs) <= now) return "Reduce-only";
   if (m.stale) return "Price delayed";

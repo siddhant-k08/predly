@@ -56,6 +56,7 @@ fi
   [ -n "${RPC_URL:-}" ] && echo "RPC_URL=$RPC_URL"
   [ -n "${PROGRAM_ID:-}" ] && echo "PROGRAM_ID=$PROGRAM_ID"
   [ -n "${ALERT_WEBHOOK_URL:-}" ] && echo "ALERT_WEBHOOK_URL=$ALERT_WEBHOOK_URL"
+  [ -n "${DATA_RIGHTS_PAUSED:-}" ] && echo "DATA_RIGHTS_PAUSED=$DATA_RIGHTS_PAUSED"
   true
 } | remote "umask 077 && cat > $REMOTE/.env"
 

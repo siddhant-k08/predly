@@ -7,7 +7,7 @@ import { PositionCard } from "@/components/positions";
 import { Badge, Button, buttonClass, Card, CardHeader, EmptyState, ErrorState, focusRing, PageHeader, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { explorerTx } from "@/lib/api";
-import { cents, cn, dateTime, signedUsd, usd } from "@/lib/format";
+import { amount, cents, cn, COLLATERAL, dateTime, signedAmount } from "@/lib/format";
 import { useMarkets, useNow, usePositionHistory, usePositions, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import type { PositionHistoryDto } from "@/lib/types";
 
@@ -77,8 +77,8 @@ export default function PortfolioPage() {
 
       <StatStrip>
         <Stat
-          label="Test USDC"
-          value={balance === undefined ? "…" : usd(balance)}
+          label="Devnet test USDC"
+          value={balance === undefined ? "…" : amount(balance)}
           hint={
             <Link href="/faucet" className={cn("link rounded-sm", focusRing)}>
               Get more
@@ -86,7 +86,7 @@ export default function PortfolioPage() {
           }
         />
         <Stat label="Open positions" value={open ? count : positions.error ? "—" : "…"} />
-        <Stat label="Margin at work" value={open ? usd(marginTotal) : positions.error ? "—" : "…"} />
+        <Stat label="Margin at work" value={open ? amount(marginTotal) : positions.error ? "—" : "…"} hint={COLLATERAL} />
         <Stat
           label="Unrealized P&L"
           value={
@@ -95,15 +95,17 @@ export default function PortfolioPage() {
             ) : count > 0 && priced === 0 ? (
               "—"
             ) : (
-              <span className={cn(pnlTotal > 0n && "text-yes", pnlTotal < 0n && "text-no")}>{signedUsd(pnlTotal)}</span>
+              <span className={cn(pnlTotal > 0n && "text-yes", pnlTotal < 0n && "text-no")}>{signedAmount(pnlTotal)}</span>
             )
           }
           hint={
-            pnlReady && count > 0 && priced < count
-              ? priced === 0
-                ? "No live price for your positions"
-                : `${priced} of ${count} positions priced; the rest have no live price`
-              : undefined
+            cfg?.dataRights?.paused && count > 0
+              ? "Prices are paused"
+              : pnlReady && count > 0 && priced < count
+                ? priced === 0
+                  ? "No live price for your positions"
+                  : `${priced} of ${count} positions priced; the rest have no live price`
+                : COLLATERAL
           }
         />
       </StatStrip>
@@ -165,8 +167,12 @@ export default function PortfolioPage() {
                     <th scope="col" className={cn(th, "text-left")}>Market</th>
                     <th scope="col" className={cn(th, "text-left")}>Result</th>
                     <th scope="col" className={cn(th, "text-right")}>Entry → exit</th>
-                    <th scope="col" className={cn(th, "text-right")}>Paid in</th>
-                    <th scope="col" className={cn(th, "text-right")}>Received</th>
+                    <th scope="col" className={cn(th, "text-right")}>
+                      Paid in<span className="block normal-case tracking-normal">{COLLATERAL}</span>
+                    </th>
+                    <th scope="col" className={cn(th, "text-right")}>
+                      Received<span className="block normal-case tracking-normal">{COLLATERAL}</span>
+                    </th>
                     <th scope="col" className={cn(th, "text-right")}>When</th>
                   </tr>
                 </thead>
@@ -199,8 +205,8 @@ export default function PortfolioPage() {
                         <td className={cn(td, "whitespace-nowrap text-right font-mono tabular-nums")}>
                           {cents(h.entryPrice ?? null)} → {h.exitPrice ? cents(h.exitPrice) : "—"}
                         </td>
-                        <td className={cn(td, "text-right font-mono tabular-nums")}>{paidIn === null ? "—" : usd(paidIn)}</td>
-                        <td className={cn(td, "text-right font-mono tabular-nums")}>{usd(BigInt(h.payout ?? "0") + BigInt(h.reducedPayout ?? "0"))}</td>
+                        <td className={cn(td, "text-right font-mono tabular-nums")}>{paidIn === null ? "—" : amount(paidIn)}</td>
+                        <td className={cn(td, "text-right font-mono tabular-nums")}>{amount(BigInt(h.payout ?? "0") + BigInt(h.reducedPayout ?? "0"))}</td>
                         <td className={cn(td, "whitespace-nowrap text-right text-xs text-muted-foreground")}>
                           {h.closeSignature ? (
                             <a href={explorerTx(h.closeSignature)} target="_blank" rel="noreferrer" className={cn("rounded-sm hover:underline", focusRing)}>

@@ -9,7 +9,7 @@ import { PriceChart } from "@/components/price-chart";
 import { TradePanel } from "@/components/trade-panel";
 import { Card, CardHeader, EmptyState, ErrorState, focusRing, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { explorerTx } from "@/lib/api";
-import { cents, cn, countdown, dateTime, shortAddress, timeAgo, usd } from "@/lib/format";
+import { amount, cents, cn, COLLATERAL, countdown, dateTime, money, shortAddress, timeAgo } from "@/lib/format";
 import { phaseLabel } from "@/lib/phase";
 import { useMarket, useNow, usePool, usePriceHistory, useServiceConfig, useSignedPrices, useTrades } from "@/lib/hooks";
 import type { MarketDto, OutcomeMarkDto } from "@/lib/types";
@@ -57,9 +57,10 @@ export default function MarketPage() {
   const { address } = useParams<{ address: string }>();
   const side = useSearchParams().get("side") === "no" ? 1 : 0;
   const { data: m, isLoading, error, refetch } = useMarket(address);
-  const { data: history } = usePriceHistory(address);
+  const pricesShown = m !== undefined && !m.paused;
+  const { data: history } = usePriceHistory(pricesShown ? address : undefined);
   const { data: trades, isLoading: tradesLoading } = useTrades(address);
-  const { data: signed } = useSignedPrices(address);
+  const { data: signed } = useSignedPrices(pricesShown ? address : undefined);
   const { data: pool } = usePool();
   const { data: cfg } = useServiceConfig();
   const now = useNow();
@@ -120,11 +121,11 @@ export default function MarketPage() {
       </div>
 
       <StatStrip>
-        <Stat label="Yes" value={<span className="text-yes">{cents(m.yes?.mark)}</span>} hint={sideHint(m.yes)} />
-        <Stat label="No" value={<span className="text-no">{cents(m.no?.mark)}</span>} hint={sideHint(m.no)} />
+        <Stat label="Yes" value={<span className="text-yes">{cents(m.yes?.mark)}</span>} hint={m.paused ? "Trading paused" : sideHint(m.yes)} />
+        <Stat label="No" value={<span className="text-no">{cents(m.no?.mark)}</span>} hint={m.paused ? "Trading paused" : sideHint(m.no)} />
         <Timing m={m} now={now} />
-        <Stat label="Open interest" value={usd(m.openInterest, 0)} hint={`${m.openPositions} open positions`} />
-        <Stat label="Exposure cap used" value={capUsed === null ? "—" : `${capUsed.toFixed(1)}%`} hint={cap ? `of ${usd(cap, 0)} max payout` : undefined} />
+        <Stat label="Open interest" value={amount(m.openInterest, 0)} hint={`${COLLATERAL} · ${m.openPositions} open positions`} />
+        <Stat label="Exposure cap used" value={capUsed === null ? "—" : `${capUsed.toFixed(1)}%`} hint={cap ? `of ${money(cap, 0)} max payout` : undefined} />
       </StatStrip>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr]">
@@ -134,7 +135,13 @@ export default function MarketPage() {
             subtitle={`Live mark: the average price to sell $${cfg?.markNotionalUsd ?? 500} into ${source}'s bids. History: best bid, 1-minute.`}
           />
           <div className="p-4">
-            <PriceChart points={history ?? []} />
+            {m.paused ? (
+              <p role="status" className="border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm">
+                {m.paused}
+              </p>
+            ) : (
+              <PriceChart points={history ?? []} />
+            )}
           </div>
         </Card>
 
@@ -161,7 +168,9 @@ export default function MarketPage() {
                     <th scope="col" className={cn(th, "text-left")}>Event</th>
                     <th scope="col" className={cn(th, "hidden text-left sm:table-cell")}>Trader</th>
                     <th scope="col" className={cn(th, "text-right")}>Price</th>
-                    <th scope="col" className={cn(th, "text-right")}>Size</th>
+                    <th scope="col" className={cn(th, "text-right")}>
+                      Size<span className="block normal-case tracking-normal">{COLLATERAL}</span>
+                    </th>
                     <th scope="col" className={cn(th, "text-right")}>Time</th>
                   </tr>
                 </thead>
@@ -184,7 +193,7 @@ export default function MarketPage() {
                         <td className={cn(td, "hidden font-mono text-xs tabular-nums text-muted-foreground sm:table-cell")}>{t.owner ? shortAddress(t.owner) : "—"}</td>
                         <td className={cn(td, "text-right font-mono tabular-nums")}>{shownPrice ? cents(shownPrice) : "—"}</td>
                         <td className={cn(td, "whitespace-nowrap text-right font-mono tabular-nums")}>
-                          {d.notional ? usd(d.notional as string, 0) : d.shares ? `${(Number(d.shares) / 1e6).toFixed(0)} sh` : "—"}
+                          {d.notional ? amount(d.notional as string, 0) : d.shares ? `${(Number(d.shares) / 1e6).toFixed(0)} sh` : "—"}
                         </td>
                         <td className={cn(td, "whitespace-nowrap text-right text-xs text-muted-foreground")}>{timeAgo(t.time)}</td>
                       </tr>
@@ -198,7 +207,9 @@ export default function MarketPage() {
 
         <Card className="min-w-0 lg:col-start-1">
           <CardHeader title="Signed quotes" subtitle={`Each price the price key signed for a trade here, next to ${source}'s book at that moment`} />
-          {signedRows.length === 0 ? (
+          {m.paused ? (
+            <EmptyState title="Withheld while trading is paused" body="Signed quotes include the source book behind each price." />
+          ) : signedRows.length === 0 ? (
             <EmptyState title="No signed quotes yet" body={`Each open or close adds its quote and the ${source} book behind it.`} />
           ) : (
             <div className="overflow-x-auto">

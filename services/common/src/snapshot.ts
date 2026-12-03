@@ -7,6 +7,7 @@ export type MarkEntry = {
   yes: { mark: string | null; index?: string | null; tradable: boolean };
   no: { mark: string | null; index?: string | null; tradable: boolean };
   source?: { status: string | null; result: number | null };
+  paused?: string | null;
 };
 
 export type Snapshot = { mark: [bigint, bigint]; index: [bigint, bigint]; priceTs: bigint; phase: SourcePhase };

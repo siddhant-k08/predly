@@ -6,7 +6,7 @@ import { ChevronDown, Flame } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { runServerTx } from "@/lib/api";
-import { cents, cn, countdown, dateTime, parseUsd, pct, usd } from "@/lib/format";
+import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, money, parseUsd, pct } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
@@ -17,6 +17,7 @@ import { Button, focusRing, Input, Label, Segmented } from "./ui";
 import { useWallet } from "./wallet";
 
 const LEVERAGE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4];
+const NOT_ENOUGH = `Not enough ${COLLATERAL}.`;
 const DEFAULT_LEVERAGE = 2;
 
 function Row({ label, value, tone }: { label: string; value: string; tone?: "yes" | "no" | "warning" }) {
@@ -131,6 +132,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const freshness = marketFreshness(market, cfg?.quoteTtlSecs, now);
   const staleMessage = !pastClose && freshness.stale ? freshness.message("open") : null;
   const problem = (() => {
+    if (market.paused) return market.paused;
     if (market.status === "ReduceOnly" || (market.status === "Active" && pastClose)) {
       return "New positions are closed: the market is reduce-only. Leveraged positions are cut to 1x before it closes.";
     }
@@ -139,11 +141,11 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
     if (staleMessage) return staleMessage;
     if (!side?.openable) return side?.reason ? `Not tradable right now: ${side.reason}.` : "Waiting for a price.";
     if (marginIn === null) return "Enter an amount like 25 or 25.50.";
-    if (marginIn < minMargin) return `Minimum margin is ${usd(minMargin)}.`;
+    if (marginIn < minMargin) return `Minimum margin is ${money(minMargin)}.`;
     if (sized?.tooLarge) {
-      return `Too large for the source book right now${maxOpen !== null ? `: up to ${usd(maxOpen, 0)} of position size can open` : ""}. Lower the margin or leverage.`;
+      return `Too large for the source book right now${maxOpen !== null ? `: up to ${money(maxOpen, 0)} of position size can open` : ""}. Lower the margin or leverage.`;
     }
-    if (wallet && balance !== undefined && marginIn > balance) return "Not enough test USDC.";
+    if (wallet && balance !== undefined && marginIn > balance) return NOT_ENOUGH;
     return null;
   })();
 
@@ -199,20 +201,20 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
           ]}
         />
         <p className="text-xs text-subtle">
-          {outcome === 0 ? `Pays $1 a share if ${market.yesLabel}.` : `Pays $1 a share if not ${market.yesLabel}.`}
+          {outcome === 0 ? `Pays 1 ${COLLATERAL} a share if ${market.yesLabel}.` : `Pays 1 ${COLLATERAL} a share if not ${market.yesLabel}.`}
         </p>
       </fieldset>
 
       <div className="space-y-2">
         <div className="flex items-baseline justify-between">
-          <Label htmlFor={`${id}-margin`}>Margin, USDC</Label>
+          <Label htmlFor={`${id}-margin`}>Margin, {COLLATERAL}</Label>
           {wallet && (
             <button
               type="button"
               className={cn("rounded-sm font-mono text-xs tabular-nums text-muted-foreground transition-colors duration-150 ease-out-quart hover:text-foreground", focusRing)}
               onClick={() => balance !== undefined && setAmount((Number(balance) / 1e6).toString())}
             >
-              Balance {balance === undefined ? "…" : usd(balance)}
+              Balance {balance === undefined ? "…" : formatAmount(balance)}
             </button>
           )}
         </div>
@@ -261,11 +263,12 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         {capNote && <p className="text-xs text-subtle">{capNote}</p>}
       </div>
 
-      <dl className="divide-y divide-border border-y border-border text-sm">
+      <dl className="divide-y divide-border border-y border-border text-sm" aria-describedby={`${id}-units`}>
+        <p id={`${id}-units`} className="eyebrow py-1.5">Amounts in {COLLATERAL}</p>
         <Row label="Entry price" value={sized && sized.impact > 0n ? `${cents(entryPrice)} · +${cents(sized.impact)} for size` : cents(entryPrice)} />
-        <Row label="Position size" value={preview ? `${usd(preview.notional)} · ${(Number(preview.shares) / 1e6).toFixed(1)} sh` : "—"} />
-        <Row label="Largest size now" value={maxOpen !== null ? usd(maxOpen, 0) : "—"} />
-        <Row label="Open fee" value={preview ? usd(preview.openFee) : "—"} />
+        <Row label="Position size" value={preview ? `${formatAmount(preview.notional)} · ${(Number(preview.shares) / 1e6).toFixed(1)} sh` : "—"} />
+        <Row label="Largest size now" value={maxOpen !== null ? formatAmount(maxOpen, 0) : "—"} />
+        <Row label="Open fee" value={preview ? formatAmount(preview.openFee) : "—"} />
         <Row
           label="Entry margin"
           value={preview ? `${pct(Number(preview.entryMarginBps) / 10_000)} of size` : "—"}
@@ -278,8 +281,8 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
           }
           tone="warning"
         />
-        <Row label={`If ${sideName} wins`} value={preview ? `${usd(preview.winPayout)} · +${usd(preview.winProfit)}` : "—"} tone={outcome === 0 ? "yes" : "no"} />
-        <Row label="Holding fee" value={preview ? `${usd(preview.holdPerDay)} a day` : "—"} />
+        <Row label={`If ${sideName} wins`} value={preview ? `${formatAmount(preview.winPayout)} · +${formatAmount(preview.winProfit)}` : "—"} tone={outcome === 0 ? "yes" : "no"} />
+        <Row label="Holding fee" value={preview ? `${formatAmount(preview.holdPerDay)} a day` : "—"} />
       </dl>
 
       <div id={`${id}-rules`} className="space-y-1.5 border-l-2 border-warning/70 pl-3 text-xs">
@@ -304,7 +307,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
             </p>
             <p>
               New positions close {dateTime(market.reduceOnlyTs)}. Then the market is reduce-only: a leveraged position is cut to 1x at
-              the mark, so it can lose at most its margin, and every position settles at $1 or $0 when the market resolves.
+              the mark, so it can lose at most its margin, and every share settles at 1 or 0 {COLLATERAL} when the market resolves.
             </p>
           </div>
         </details>
@@ -321,12 +324,12 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
           <Button type="submit" size="lg" variant={outcome === 0 ? "yes" : "no"} className="w-full" loading={busy} disabled={!!problem}>
             {busy ? "Confirming…" : `Open ${leverage}x ${sideName}`}
           </Button>
-          {problem === "Not enough test USDC." && (
+          {problem === NOT_ENOUGH && (
             <p className="text-xs text-muted-foreground">
-              <Link href="/faucet" className={cn("link rounded-sm", focusRing)}>Get test USDC</Link> first.
+              <Link href="/faucet" className={cn("link rounded-sm", focusRing)}>Get {COLLATERAL}</Link> first.
             </p>
           )}
-          {problem && problem !== "Not enough test USDC." && problem !== staleMessage && (
+          {problem && problem !== NOT_ENOUGH && problem !== staleMessage && (
             <p className="text-xs text-muted-foreground">{problem}</p>
           )}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

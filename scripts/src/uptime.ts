@@ -67,6 +67,7 @@ async function main(): Promise<void> {
   const app = process.env.APP_URL ?? "https://solana-predictions-perps.vercel.app";
   const status = await getJson<SupervisorStatus>(`${backend}/status`);
   const markets = await getJson<MarketSummary[]>(`${backend}/markets`);
+  const config = await getJson<{ dataRights?: { paused: boolean; sources: string[] } }>(`${backend}/config`);
   const pages = await Promise.all([app, `${app}/market`].map(async (url) => ({ url, status: await pageStatus(url) })));
   const problems = uptimeProblems({
     status: status.value,
@@ -81,6 +82,8 @@ async function main(): Promise<void> {
   const wallets = (status.value?.wallets ?? []).map((w) => `${w.label} ${w.sol ?? "?"} SOL`).join(", ");
   const active = markets.value?.filter((m) => m.status === "Active").length ?? "?";
   console.log(`backend ${backend}: ${status.value?.children.length ?? 0} services; ${active} markets open; ${wallets}`);
+  const rights = config.value?.dataRights;
+  if (rights?.paused) console.log(`trading paused while source data rights are confirmed: ${rights.sources.join(", ")} (expected, not a failure)`);
   if (problems.length) {
     for (const p of problems) console.log(`PROBLEM: ${p}`);
     process.exitCode = 1;

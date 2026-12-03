@@ -2,6 +2,7 @@ import path from "node:path";
 import {
   createLogger,
   createSourceRegistry,
+  dataRightsFrom,
   getEnv,
   loadKeypairSigner,
   REPO_ROOT,
@@ -11,7 +12,7 @@ import {
 import { createRpc, loadProtocol } from "@solpred/sdk";
 import { CoSigner } from "./cosign";
 import { PriceHistory } from "./history";
-import { createServer } from "./server";
+import { createInternalServer, createServer } from "./server";
 import { stalePriceProblem } from "./stale";
 import { MarketTracker } from "./tracker";
 
@@ -40,7 +41,8 @@ async function main() {
   const tracker = new MarketTracker(rpc, env, createSourceRegistry(env), history, log);
   await tracker.start();
 
-  const cosigner = new CoSigner(rpc, env, getProtocol, priceSigner, sponsor, tracker, log, path.join(REPO_ROOT, "data"));
+  const rights = dataRightsFrom();
+  const cosigner = new CoSigner(rpc, env, getProtocol, priceSigner, sponsor, tracker, log, path.join(REPO_ROOT, "data"), rights);
   const app = await createServer({
     env,
     log,
@@ -48,11 +50,17 @@ async function main() {
     tracker,
     history,
     cosigner,
+    rights,
     operator: protocol.operator,
     sponsor: sponsor.address,
     priceSigner: priceSigner.address,
   });
   await app.listen({ port: env.pricePort, host: "0.0.0.0" });
+  const internalPort = Number(process.env.INTERNAL_PORT ?? 0);
+  if (internalPort > 0) {
+    const internal = await createInternalServer({ env, tracker });
+    await internal.listen({ port: internalPort, host: "127.0.0.1" });
+  }
   const staleAlertSecs = Number(process.env.STALE_ALERT_SECS ?? 300);
   setInterval(() => {
     const problem = stalePriceProblem(tracker.list(), Date.now() / 1000, staleAlertSecs);
@@ -69,6 +77,8 @@ async function main() {
     sponsor: sponsor.address,
     priceSigner: priceSigner.address,
     markets: tracker.markets.size,
+    pausedSources: rights.sources,
+    internalPort: internalPort || null,
   });
 }
 

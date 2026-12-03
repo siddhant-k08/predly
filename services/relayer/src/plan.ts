@@ -24,6 +24,14 @@ export function syncAction(status: MarketStatus, info: SourceInfo): SyncAction {
   return null;
 }
 
+export type PausedAction = "freeze" | "void" | "wait" | null;
+
+export function pausedAction(m: { status: MarketStatus; openPositions: number; closeTs: bigint }, nowSecs: number): PausedAction {
+  if (!needsSync(m.status)) return null;
+  if (m.openPositions > 0) return "freeze";
+  return nowSecs >= Number(m.closeTs) ? "void" : "wait";
+}
+
 export function needsSettlement(m: MarketLike): boolean {
   return (m.status === MarketStatus.Settling || m.status === MarketStatus.Voided) && m.openPositions > 0;
 }
