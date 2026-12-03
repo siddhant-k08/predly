@@ -1,0 +1,31 @@
+{
+  "name": "@solpred/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "keys": "tsx src/keys.ts",
+    "bootstrap": "tsx src/bootstrap.ts",
+    "list-markets": "tsx src/list-markets.ts",
+    "status": "tsx src/status.ts",
+    "e2e": "tsx src/e2e.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "e2e:simulated": "tsx src/e2e-simulated.ts",
+    "backtest:fetch": "tsx src/backtest/history.ts",
+    "backtest:fetch-trades": "tsx src/backtest/history.ts trades",
+    "backtest": "tsx src/backtest/run.ts",
+    "backtest:replay": "tsx src/backtest/replay.ts",
+    "backtest:validate": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/backtest/validate.ts",
+    "backtest:entry-margin": "tsx src/backtest/entry-margin.ts",
+    "backtest:insurance": "tsx src/backtest/insurance.ts",
+    "supervise": "tsx src/supervise.ts",
+    "test": "tsx --test src/*.test.ts src/backtest/*.test.ts"
+  },
+  "dependencies": {
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana/kit": "^8.6.0",
+    "@solpred/common": "workspace:*",
+    "@solpred/sdk": "workspace:*"
+  }
+}
