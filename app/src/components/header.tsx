@@ -15,6 +15,7 @@ const NAV = [
   { href: "/portfolio", label: "Portfolio" },
   { href: "/earn", label: "Earn" },
   { href: "/faucet", label: "Faucet" },
+  { href: "/docs", label: "Docs" },
 ];
 
 function WalletOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void }) {
