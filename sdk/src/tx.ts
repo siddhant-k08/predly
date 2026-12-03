@@ -130,12 +130,40 @@ export class TransactionFailedError extends Error {
   }
 }
 
+export class TransactionExpiredError extends TransactionFailedError {}
+
+export class TransactionUnconfirmedError extends TransactionFailedError {}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const LANDED = new Set(["confirmed", "finalized"]);
+
+function mayHaveBeenSent(e: unknown): boolean {
+  if (isSolanaError(e, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR)) return true;
+  return !isSolanaError(e);
+}
+
+function failedOnChain(err: unknown, signature: string): TransactionFailedError {
+  return new TransactionFailedError(`Transaction failed: ${JSON.stringify(err, bigintJson)}`, signature, undefined, customCodeFromTxError(err));
+}
+
+export type SignatureOutcome = { status: "confirmed" | "pending" | "expired" } | { status: "failed"; error: TransactionFailedError };
+
+export async function signatureOutcome(rpc: SolanaRpc, signature: Signature, lastValidBlockHeight?: bigint): Promise<SignatureOutcome> {
+  const expired =
+    lastValidBlockHeight !== undefined && (await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight;
+  const { value } = await rpc.getSignatureStatuses([signature], { searchTransactionHistory: true }).send();
+  const st = value[0];
+  if (st?.err) return { status: "failed", error: failedOnChain(st.err, signature) };
+  if (st?.confirmationStatus && LANDED.has(st.confirmationStatus)) return { status: "confirmed" };
+  if (st) return { status: "pending" };
+  return { status: expired ? "expired" : "pending" };
+}
 
 export async function sendAndConfirm(
   rpc: SolanaRpc,
   tx: Transaction,
-  opts: { lastValidBlockHeight?: bigint; skipPreflight?: boolean; timeoutMs?: number } = {},
+  opts: { lastValidBlockHeight?: bigint; skipPreflight?: boolean; timeoutMs?: number; pollMs?: number; resendMs?: number } = {},
 ): Promise<Signature> {
   const wire = getBase64EncodedWireTransaction(tx);
   const signature = getSignatureFromTransaction(tx as never);
@@ -151,37 +179,47 @@ export async function sendAndConfirm(
   try {
     await send();
   } catch (e) {
-    throw toTransactionError(e, signature);
+    if (!mayHaveBeenSent(e)) throw toTransactionError(e, signature);
   }
   const deadline = Date.now() + (opts.timeoutMs ?? 90_000);
   let lastSend = Date.now();
   while (Date.now() < deadline) {
-    await sleep(500);
-    const { value } = await rpc.getSignatureStatuses([signature]).send();
-    const st = value[0];
-    if (st?.err) {
-      throw new TransactionFailedError(
-        `Transaction failed: ${JSON.stringify(st.err, bigintJson)}`,
-        signature,
-        undefined,
-        customCodeFromTxError(st.err),
+    await sleep(opts.pollMs ?? 500);
+    const st = await rpc
+      .getSignatureStatuses([signature])
+      .send()
+      .then(
+        (r) => r.value[0],
+        () => undefined,
       );
-    }
-    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
-      return signature;
-    }
+    if (st?.err) throw failedOnChain(st.err, signature);
+    if (st?.confirmationStatus && LANDED.has(st.confirmationStatus)) return signature;
     if (opts.lastValidBlockHeight !== undefined) {
-      const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
-      if (height > opts.lastValidBlockHeight) {
-        throw new TransactionFailedError("Transaction expired before confirmation", signature);
-      }
+      const height = await rpc
+        .getBlockHeight({ commitment: "confirmed" })
+        .send()
+        .catch(() => undefined);
+      if (height !== undefined && height > opts.lastValidBlockHeight) return settleAfterExpiry(rpc, signature);
     }
-    if (Date.now() - lastSend > 2_000) {
+    if (Date.now() - lastSend > (opts.resendMs ?? 2_000)) {
       lastSend = Date.now();
       await send().catch(() => undefined);
     }
   }
-  throw new TransactionFailedError("Timed out waiting for confirmation", signature);
+  throw new TransactionUnconfirmedError("Timed out waiting for confirmation", signature);
+}
+
+async function settleAfterExpiry(rpc: SolanaRpc, signature: Signature): Promise<Signature> {
+  let st;
+  try {
+    st = (await rpc.getSignatureStatuses([signature], { searchTransactionHistory: true }).send()).value[0];
+  } catch {
+    throw new TransactionUnconfirmedError("The blockhash expired and the final status check failed", signature);
+  }
+  if (st?.err) throw failedOnChain(st.err, signature);
+  if (st?.confirmationStatus && LANDED.has(st.confirmationStatus)) return signature;
+  if (st) throw new TransactionUnconfirmedError("The transaction was processed but is not confirmed yet", signature);
+  throw new TransactionExpiredError("Transaction expired before confirmation", signature);
 }
 
 function bigintJson(_k: string, v: unknown) {
@@ -204,6 +242,12 @@ export function vaultErrorMessage(code: number | undefined): string | undefined 
 }
 
 export function toTransactionError(e: unknown, signature?: string): TransactionFailedError {
+  if (e instanceof TransactionFailedError) {
+    const friendly = vaultErrorMessage(e.programErrorCode);
+    if (!friendly || friendly === e.message) return e;
+    const Kind = e.constructor as typeof TransactionFailedError;
+    return new Kind(friendly, e.signature ?? signature, e.logs, e.programErrorCode);
+  }
   let logs: readonly string[] | undefined;
   let code: number | undefined;
   let cur: unknown = e;

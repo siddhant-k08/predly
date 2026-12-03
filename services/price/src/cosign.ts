@@ -7,6 +7,7 @@ import {
   createNoopSigner,
   createTransactionMessage,
   getPublicKeyFromAddress,
+  getSignatureFromTransaction,
   partiallySignTransaction,
   pipe,
   setTransactionMessageFeePayer,
@@ -49,10 +50,13 @@ import {
   SOURCE_NAMES,
   stalePriceMessage,
   toTransactionError,
+  TransactionExpiredError,
+  TransactionUnconfirmedError,
   vaultMath,
   type Protocol,
   type SolanaRpc,
 } from "@solpred/sdk";
+import { EXPIRED_MESSAGE, Submissions, type SubmissionStatus } from "./submissions";
 import type { MarketTracker } from "./tracker";
 
 export class HttpError extends Error {
@@ -104,9 +108,15 @@ export type SignedPriceRecord = {
 };
 
 const PENDING_TTL_MS = 90_000;
+const WATCH_MS = 2_000;
+const WATCH_FOR_MS = 5 * 60_000;
+
+export type SubmitResult = { txId: string; signature: string; status: "confirmed" | "pending" };
+export type TxStatus = { txId: string; status: SubmissionStatus | "unsubmitted"; signature?: string; error?: string | null };
 
 export class CoSigner {
   private readonly pending = new Map<string, Pending>();
+  readonly submissions = new Submissions();
   private readonly perOwner = new Map<string, number[]>();
   readonly signedLog: SignedPriceRecord[] = [];
   private readonly logFile: string;
@@ -135,6 +145,7 @@ export class CoSigner {
     setInterval(() => {
       const now = Date.now();
       for (const [id, p] of this.pending) if (now - p.createdAt > PENDING_TTL_MS) this.pending.delete(id);
+      this.submissions.prune(now);
     }, 10_000).unref();
   }
 
@@ -399,7 +410,7 @@ export class CoSigner {
     return this.build("lp_withdraw", input.owner, [instruction], {});
   }
 
-  async submit(input: { txId: string; transaction: string }): Promise<{ signature: string }> {
+  async submit(input: { txId: string; transaction: string }): Promise<SubmitResult> {
     const p = this.pending.get(input.txId);
     if (!p) throw new HttpError(410, "Unknown or expired transaction; request a new quote");
     let tx;
@@ -466,16 +477,55 @@ export class CoSigner {
 
     const signed = await partiallySignTransaction([this.sponsor.keyPair], tx);
     this.pending.delete(p.id);
+    const signature = getSignatureFromTransaction(signed);
+    this.submissions.start(p.id, signature, lastValidBlockHeight);
 
-    let signature: string;
     try {
-      signature = await sendAndConfirm(this.rpc, signed, { lastValidBlockHeight });
+      await sendAndConfirm(this.rpc, signed, { lastValidBlockHeight });
     } catch (e) {
-      const err = toTransactionError(e);
-      this.log.warn("submit failed", { kind: p.kind, owner: p.owner, err: err.message, code: err.programErrorCode });
-      throw new HttpError(422, err.message, { code: err.programErrorCode, logs: err.logs?.slice(-12) });
+      if (e instanceof TransactionUnconfirmedError) {
+        this.log.warn("submit outcome not known yet, watching it", { kind: p.kind, owner: p.owner, signature, err: e.message });
+        void this.watch(p, signature);
+        return { txId: p.id, signature, status: "pending" };
+      }
+      const err = toTransactionError(e, signature);
+      const expired = e instanceof TransactionExpiredError;
+      this.submissions.settle(p.id, expired ? "expired" : "failed", expired ? EXPIRED_MESSAGE : err.message);
+      this.log.warn("submit failed", { kind: p.kind, owner: p.owner, signature, err: err.message, code: err.programErrorCode });
+      throw new HttpError(expired ? 409 : 422, expired ? EXPIRED_MESSAGE : err.message, {
+        code: err.programErrorCode,
+        logs: err.logs?.slice(-12),
+        signature,
+        status: expired ? "expired" : "failed",
+      });
     }
 
+    this.submissions.settle(p.id, "confirmed");
+    this.recordSubmitted(p, signature);
+    return { txId: p.id, signature, status: "confirmed" };
+  }
+
+  async status(txId: string): Promise<TxStatus> {
+    const s = await this.submissions.refresh(txId, this.rpc).catch(() => this.submissions.get(txId));
+    if (s) return { txId, status: s.status, signature: s.signature, error: s.error };
+    if (this.pending.has(txId)) return { txId, status: "unsubmitted" };
+    throw new HttpError(404, "Unknown or expired transaction");
+  }
+
+  private async watch(p: Pending, signature: string): Promise<void> {
+    const until = Date.now() + WATCH_FOR_MS;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, WATCH_MS));
+      const s = await this.submissions.refresh(p.id, this.rpc).catch(() => undefined);
+      if (!s || s.status === "pending") continue;
+      if (s.status === "confirmed") this.recordSubmitted(p, signature);
+      this.log.info("submit outcome settled", { kind: p.kind, owner: p.owner, signature, status: s.status, err: s.error });
+      return;
+    }
+    this.log.warn("submit outcome still unknown after watching it", { kind: p.kind, owner: p.owner, signature });
+  }
+
+  private recordSubmitted(p: Pending, signature: string): void {
     const view = p.market ? this.tracker.get(p.market) : undefined;
     const side = view?.marks ? (p.outcome === 0 ? view.marks.yes : view.marks.no) : undefined;
     const record: SignedPriceRecord = {
@@ -507,6 +557,5 @@ export class CoSigner {
       this.log.warn("could not persist signed price", { err: e as Error });
     }
     this.log.info("submitted", { kind: p.kind, owner: p.owner, signature, price: p.price, market: p.market });
-    return { signature };
   }
 }

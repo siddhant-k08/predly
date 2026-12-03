@@ -228,11 +228,19 @@ export async function createServer(deps: {
   app.post<{ Body: Body }>("/tx/lp-withdraw", async (req) =>
     cosigner.buildLpWithdraw({ owner: addr(req.body?.owner, "owner"), shares: big(req.body?.shares, "shares") }),
   );
-  app.post<{ Body: Body }>("/tx/submit", async (req) => {
+  app.post<{ Body: Body }>("/tx/submit", async (req, reply) => {
     const txId = req.body?.txId;
     const transaction = req.body?.transaction;
     if (typeof txId !== "string" || typeof transaction !== "string") throw new HttpError(400, "txId and transaction are required");
-    return cosigner.submit({ txId, transaction });
+    const result = await cosigner.submit({ txId, transaction });
+    if (result.status === "pending") void reply.code(202);
+    return result;
+  });
+
+  app.get<{ Querystring: { txId?: string } }>("/tx/status", async (req) => {
+    const txId = req.query?.txId;
+    if (typeof txId !== "string" || txId.length === 0 || txId.length > 100) throw new HttpError(400, "txId is required");
+    return cosigner.status(txId);
   });
 
   return app;
