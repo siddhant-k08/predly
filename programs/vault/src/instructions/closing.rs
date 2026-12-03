@@ -10,7 +10,7 @@ use crate::{
     error::VaultError,
     events::{ClosingProcessed, ClosingSnapshotFrozen, MarketSettled, ReduceOnlyMoved},
     math,
-    ops::{accrue_borrow, apply_close, book, cover_shortfall, fund_insurance, pay_from_vault, release_position, shrink_position, time_fee},
+    ops::{accrue_borrow, apply_close, book, cover_shortfall, fund_insurance, pay_owner, release_position, shrink_position, time_fee},
     state::*,
 };
 
@@ -122,14 +122,14 @@ pub struct ProcessClosing<'info> {
 
     pub usdc_mint: Box<Account<'info, Mint>>,
 
+    /// CHECK: The owner's associated USDC account. A payout goes there whatever its owner field says, and it is created when a payout is due and it is missing.
     #[account(
-        init_if_needed,
-        payer = processor,
-        associated_token::mint = usdc_mint,
-        associated_token::authority = owner,
-        associated_token::token_program = token_program,
+        mut,
+        seeds = [owner.key().as_ref(), token_program.key().as_ref(), usdc_mint.key().as_ref()],
+        bump,
+        seeds::program = anchor_spl::associated_token::ID,
     )]
-    pub owner_usdc: Box<Account<'info, TokenAccount>>,
+    pub owner_usdc: UncheckedAccount<'info>,
 
     /// CHECK: Receives the position's rent refund when it closes; must match
     /// `position.rent_payer`. May be the processor itself, hence `dup`.
@@ -226,11 +226,15 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
         apply_close(&mut ctx.accounts.pool, p.margin, &c)?;
         release_position(&mut ctx.accounts.pool, &mut ctx.accounts.market, &ctx.accounts.position)?;
         ctx.accounts.market.track_at_risk(true, false)?;
-        pay_from_vault(
+        pay_owner(
             &ctx.accounts.vault,
-            &ctx.accounts.owner_usdc,
+            ctx.accounts.owner_usdc.to_account_info(),
+            ctx.accounts.owner.to_account_info(),
             &ctx.accounts.usdc_mint,
             &ctx.accounts.pool,
+            ctx.accounts.processor.to_account_info(),
+            ctx.accounts.system_program.to_account_info(),
+            ctx.accounts.token_program.to_account_info(),
             c.to_trader,
         )?;
         let to_insurance = math::insurance_share(

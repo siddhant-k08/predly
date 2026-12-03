@@ -1,6 +1,9 @@
 
 use anchor_lang::prelude::*;
-use anchor_spl::token::{self, Mint, TokenAccount, TransferChecked};
+use anchor_spl::{
+    associated_token::{self, Create},
+    token::{self, Mint, TokenAccount, TransferChecked},
+};
 
 use crate::{
     constants::*,
@@ -17,6 +20,47 @@ pub fn pay_from_vault<'info>(
     pool: &Account<'info, Pool>,
     amount: u64,
 ) -> Result<()> {
+    transfer_from_vault(vault, destination.to_account_info(), mint, pool, amount)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn pay_owner<'info>(
+    vault: &Account<'info, TokenAccount>,
+    destination: AccountInfo<'info>,
+    owner: AccountInfo<'info>,
+    mint: &Account<'info, Mint>,
+    pool: &Account<'info, Pool>,
+    payer: AccountInfo<'info>,
+    system_program: AccountInfo<'info>,
+    token_program: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    if destination.data_is_empty() {
+        associated_token::create_idempotent(CpiContext::new(
+            associated_token::ID,
+            Create {
+                payer,
+                associated_token: destination.clone(),
+                authority: owner,
+                mint: mint.to_account_info(),
+                system_program,
+                token_program,
+            },
+        ))?;
+    }
+    transfer_from_vault(vault, destination, mint, pool, amount)
+}
+
+fn transfer_from_vault<'info>(
+    vault: &Account<'info, TokenAccount>,
+    destination: AccountInfo<'info>,
+    mint: &Account<'info, Mint>,
+    pool: &Account<'info, Pool>,
+    amount: u64,
+) -> Result<()> {
     if amount == 0 {
         return Ok(());
     }
@@ -29,7 +73,7 @@ pub fn pay_from_vault<'info>(
             TransferChecked {
                 from: vault.to_account_info(),
                 mint: mint.to_account_info(),
-                to: destination.to_account_info(),
+                to: destination,
                 authority: pool.to_account_info(),
             },
             signer_seeds,

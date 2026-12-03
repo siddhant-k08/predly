@@ -63,3 +63,6 @@ mod fuzz;
 
 #[path = "suite/open_range.rs"]
 mod open_range;
+
+#[path = "suite/payout_account.rs"]
+mod payout_account;

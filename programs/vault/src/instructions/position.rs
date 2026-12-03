@@ -13,7 +13,7 @@ use crate::{
     instructions::risk::snapshot_mark,
     quote::{verify_quote, PriceQuote},
     ops::{
-        accrue_borrow, apply_close, book, cover_shortfall, event_i64, fund_insurance, pay_from_vault, pay_into_vault,
+        accrue_borrow, apply_close, book, cover_shortfall, event_i64, fund_insurance, pay_from_vault, pay_into_vault, pay_owner,
         release_position, shrink_position, time_fee,
     },
     state::*,
@@ -717,14 +717,14 @@ pub struct Liquidate<'info> {
 
     pub usdc_mint: Box<Account<'info, Mint>>,
 
+    /// CHECK: The owner's associated USDC account. A payout goes there whatever its owner field says, and it is created when a payout is due and it is missing.
     #[account(
-        init_if_needed,
-        payer = operator,
-        associated_token::mint = usdc_mint,
-        associated_token::authority = owner,
-        associated_token::token_program = token_program,
+        mut,
+        seeds = [owner.key().as_ref(), token_program.key().as_ref(), usdc_mint.key().as_ref()],
+        bump,
+        seeds::program = anchor_spl::associated_token::ID,
     )]
-    pub owner_usdc: Box<Account<'info, TokenAccount>>,
+    pub owner_usdc: UncheckedAccount<'info>,
 
     /// CHECK: Receives the position's rent refund; must match `position.rent_payer`.
     /// May be the operator itself (sponsored positions), hence `dup`.
@@ -792,11 +792,15 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
     book(&mut ctx.accounts.pool, l.lp_delta, l.margin_delta, l.to_protocol)?;
     if l.full {
         release_position(&mut ctx.accounts.pool, &mut ctx.accounts.market, &ctx.accounts.position)?;
-        pay_from_vault(
+        pay_owner(
             &ctx.accounts.vault,
-            &ctx.accounts.owner_usdc,
+            ctx.accounts.owner_usdc.to_account_info(),
+            ctx.accounts.owner.to_account_info(),
             &ctx.accounts.usdc_mint,
             &ctx.accounts.pool,
+            ctx.accounts.operator.to_account_info(),
+            ctx.accounts.system_program.to_account_info(),
+            ctx.accounts.token_program.to_account_info(),
             l.to_trader,
         )?;
     } else {
@@ -1031,14 +1035,14 @@ pub struct SettlePosition<'info> {
 
     pub usdc_mint: Box<Account<'info, Mint>>,
 
+    /// CHECK: The owner's associated USDC account. A payout goes there whatever its owner field says, and it is created when a payout is due and it is missing.
     #[account(
-        init_if_needed,
-        payer = settler,
-        associated_token::mint = usdc_mint,
-        associated_token::authority = owner,
-        associated_token::token_program = token_program,
+        mut,
+        seeds = [owner.key().as_ref(), token_program.key().as_ref(), usdc_mint.key().as_ref()],
+        bump,
+        seeds::program = anchor_spl::associated_token::ID,
     )]
-    pub owner_usdc: Box<Account<'info, TokenAccount>>,
+    pub owner_usdc: UncheckedAccount<'info>,
 
     /// CHECK: Receives the position's rent refund; must match `position.rent_payer`.
     /// May be the settler itself (sponsored positions), hence `dup`.
@@ -1119,11 +1123,15 @@ pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
 
     release_position(&mut ctx.accounts.pool, &mut ctx.accounts.market, position)?;
     ctx.accounts.market.track_at_risk(at_risk, false)?;
-    pay_from_vault(
+    pay_owner(
         &ctx.accounts.vault,
-        &ctx.accounts.owner_usdc,
+        ctx.accounts.owner_usdc.to_account_info(),
+        ctx.accounts.owner.to_account_info(),
         &ctx.accounts.usdc_mint,
         &ctx.accounts.pool,
+        ctx.accounts.settler.to_account_info(),
+        ctx.accounts.system_program.to_account_info(),
+        ctx.accounts.token_program.to_account_info(),
         payout,
     )?;
     fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
