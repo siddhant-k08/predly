@@ -43,6 +43,7 @@ const log = createLogger("relayer");
 const SETTLE_BATCH = Number(process.env.SETTLE_BATCH ?? 4);
 
 async function main() {
+  if (!Number.isSafeInteger(SETTLE_BATCH) || SETTLE_BATCH < 1) throw new Error("SETTLE_BATCH must be a positive integer");
   const env = getEnv();
   const rpc = createRpc(env.rpcUrl);
   const operator = await loadKeypairSigner(env.operatorKeypair);
@@ -133,8 +134,10 @@ async function main() {
       if (action.close) ixs.push(await closeMarketIx(protocol, { operator, market }));
       ixs.push(await resolveMarketIx(protocol, { operator, market }));
       await send(ixs, "resolved", { ...fields, winner: action.winningOutcome === 0 ? "YES" : "NO", openPositions: m.data.openPositions });
+      return true;
     } else if (action.kind === "void") {
       await send([await resultSnapshotIx(market, SourcePhase.Voided), await resolveMarketIx(protocol, { operator, market })], "voided", fields);
+      return true;
     } else {
       await send([await closeMarketIx(protocol, { operator, market })], "closed", fields);
     }
@@ -172,6 +175,7 @@ async function main() {
   every(Number(process.env.RELAYER_INTERVAL_MS ?? 15_000), async () => {
     const markets = await fetchAllMarkets(rpc, env.programId);
     let frozen = 0;
+    let resolutionAttempted = false;
     for (const m of markets) {
       if (!needsSync(m.data.status)) continue;
       try {
@@ -179,7 +183,7 @@ async function main() {
           if (await pausedMarket(m)) frozen++;
           continue;
         }
-        await syncMarket(m);
+        if (await syncMarket(m)) resolutionAttempted = true;
         workOk("market sync");
       } catch (e) {
         workFail("market sync", `${m.data.sourceId}: ${(e as Error).message}`);
@@ -188,15 +192,27 @@ async function main() {
     }
     let worstLate = 0;
     let lateMarkets = 0;
-    for (const m of await fetchAllMarkets(rpc, env.programId)) {
+    let settlementError: Error | undefined;
+    const settlementMarkets = resolutionAttempted ? await fetchAllMarkets(rpc, env.programId) : markets;
+    for (const m of settlementMarkets) {
       const late = secondsPastSettlingWindow(m.data, nowSecs());
       if (late !== null) {
         lateMarkets++;
         worstLate = Math.max(worstLate, late);
         log.error("settling window missed", { market: m.address, sourceId: m.data.sourceId, openPositions: m.data.openPositions, secondsLate: late });
       }
-      if (needsSettlement(m.data)) await settleMarket(m);
+      if (needsSettlement(m.data)) {
+        try {
+          await settleMarket(m);
+        } catch (e) {
+          settlementError = e instanceof Error ? e : new Error(String(e));
+          log.warn("settlement scan failed", { market: m.address, err: e as Error });
+          continue;
+        }
+      }
     }
+    if (settlementError) workFail("settlement scan", settlementError);
+    else workOk("settlement scan");
     setGauge(
       "markets frozen for source data rights",
       frozen,
