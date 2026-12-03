@@ -131,6 +131,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const minMargin = params ? BigInt(params.minMargin) : USD;
   const freshness = marketFreshness(market, cfg?.quoteTtlSecs, now);
   const staleMessage = !pastClose && freshness.stale ? freshness.message("open") : null;
+  const pausedNow = !!market.paused || !!params?.paused;
   const problem = (() => {
     if (market.paused) return market.paused;
     if (market.status === "ReduceOnly" || (market.status === "Active" && pastClose)) {
@@ -189,6 +190,12 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       }}
       aria-describedby={`${id}-rules`}
     >
+      {pausedNow && (
+        <p role="status" className="border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm">
+          New positions are paused on this market.
+        </p>
+      )}
+      <fieldset disabled={pausedNow} className="min-w-0 space-y-5 disabled:opacity-60">
       <fieldset className="space-y-2">
         <legend className="eyebrow mb-2">Outcome</legend>
         <Segmented
@@ -262,6 +269,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         </div>
         {capNote && <p className="text-xs text-subtle">{capNote}</p>}
       </div>
+      </fieldset>
 
       <dl className="divide-y divide-border border-y border-border text-sm" aria-describedby={`${id}-units`}>
         <p id={`${id}-units`} className="eyebrow py-1.5">Amounts in {COLLATERAL}</p>
@@ -288,7 +296,9 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       <div id={`${id}-rules`} className="space-y-1.5 border-l-2 border-warning/70 pl-3 text-xs">
         <p>
           <span className="font-medium">{rule && rule.keepsPct > 0 ? "Liquidation keeps part of what is left." : "Liquidation takes all remaining margin."}</span>{" "}
-          <span className="text-muted-foreground">New positions close in {countdown(market.reduceOnlyTs, now)}.</span>
+          <span className="text-muted-foreground">
+            {pausedNow ? "New positions are paused." : `New positions close in ${countdown(market.reduceOnlyTs, now)}.`}
+          </span>
         </p>
         <details className="group">
           <summary
@@ -319,7 +329,11 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         </p>
       )}
 
-      {wallet ? (
+      {pausedNow ? (
+        <Button type="button" size="lg" className="w-full" disabled>
+          Trading paused
+        </Button>
+      ) : wallet ? (
         <div className="space-y-2">
           <Button type="submit" size="lg" variant={outcome === 0 ? "yes" : "no"} className="w-full" loading={busy} disabled={!!problem}>
             {busy ? "Confirming…" : `Open ${leverage}x ${sideName}`}

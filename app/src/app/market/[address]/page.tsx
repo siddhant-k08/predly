@@ -44,6 +44,9 @@ function sideHint(s: OutcomeMarkDto | null | undefined): string | undefined {
 }
 
 function Timing({ m, now }: { m: MarketDto; now: number }) {
+  if (m.paused && (m.status === "Active" || m.status === "ReduceOnly")) {
+    return <Stat label="Paused, closes" value={countdown(m.closeTs, now)} hint={dateTime(m.closeTs)} />;
+  }
   if (m.status === "Active" && Number(m.reduceOnlyTs) > now) {
     return <Stat label="New positions close" value={countdown(m.reduceOnlyTs, now)} hint={dateTime(m.reduceOnlyTs)} />;
   }
