@@ -106,6 +106,9 @@ jobs:
           tools="$HOME/.cache/solana/$PLATFORM_TOOLS_VERSION/platform-tools"
           mkdir -p "$tools"
           tar -xjf "$d/platform-tools.tar.bz2" -C "$tools"
+          deps="$HOME/solana-release/bin/platform-tools-sdk/sbf/dependencies"
+          mkdir -p "$deps/criterion"
+          touch "$deps/platform-tools-v1.51.md" "$deps/criterion-v2.3.3.md"
           echo "$HOME/solana-release/bin" >> "$GITHUB_PATH"
           "$HOME/solana-release/bin/cargo-build-sbf" --version
 
@@ -122,7 +125,15 @@ jobs:
             cargo-${{ runner.os }}-
 
       - name: Build the program
-        run: cargo-build-sbf --arch v3 --tools-version "$PLATFORM_TOOLS_VERSION" --manifest-path programs/vault/Cargo.toml --sbf-out-dir target/deploy
+        run: |
+          set -euo pipefail
+          cargo-build-sbf --arch v3 --tools-version "$PLATFORM_TOOLS_VERSION" --manifest-path programs/vault/Cargo.toml --sbf-out-dir target/deploy
+          fetched="$(ls "$HOME/.cache/solana")"
+          if [ "$fetched" != "$PLATFORM_TOOLS_VERSION" ]; then
+            echo "the build fetched tools outside the pinned set: $fetched"
+            exit 1
+          fi
+          sha256sum target/deploy/vault.so
 
       - name: Run the random sequences
         env:
