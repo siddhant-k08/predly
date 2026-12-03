@@ -16,6 +16,9 @@ import { Button, focusRing, Input, Label } from "./ui";
 import type { AppWallet } from "./wallet";
 import { isResolved, isTrading } from "@/lib/phase";
 
+const PARTS = [25, 50, 100] as const;
+type Part = (typeof PARTS)[number];
+
 export function HealthBar({ ratioBps, maintBps }: { ratioBps: bigint | null; maintBps: number }) {
   if (ratioBps === null) {
     return <div className="h-1.5 rounded-full bg-muted" aria-label="Health unavailable: no live price" role="img" />;
@@ -66,6 +69,7 @@ export function PositionCard({
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState<"close" | "margin" | null>(null);
+  const [part, setPart] = useState<Part>(100);
   const [topUp, setTopUp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { data: cfg } = useServiceConfig();
@@ -86,6 +90,20 @@ export function PositionCard({
         vaultMath.holdingFee(d.notional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now))),
         vaultMath.liqFloorOf(params, d.entryPrice),
       );
+  const closeShares = part === 100 ? d.shares : (d.shares * BigInt(part)) / 100n;
+  const partial = (() => {
+    if (part === 100 || closeBase === null) return null;
+    try {
+      const price = priceForSize("close", side ?? undefined, closeBase, closeShares, cfg?.markNotionalUsd, cfg?.maxMarkDiscount)?.price ?? closeBase;
+      const [sliceMargin, sliceNotional] = vaultMath.reduceSlice(d.margin, d.shares, d.entryPrice, d.notional, closeShares);
+      if (d.margin - sliceMargin < BigInt(params.minMargin)) return { blocked: `Leaves less than the ${usd(params.minMargin)} minimum margin` };
+      const fee = vaultMath.holdingFee(sliceNotional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now)));
+      const c = vaultMath.closeAmounts(sliceMargin, closeShares, d.entryPrice, price, fee, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
+      return { value: c.toTrader };
+    } catch {
+      return { blocked: "Too small to split" };
+    }
+  })();
   const open = isTrading(market);
   const holdLeft = Math.ceil(Number(d.openedTs) + (params.minHoldSecs ?? 0) - now);
   const deposited = d.margin + d.openFee + d.holdingFeePaid;
@@ -94,7 +112,13 @@ export function PositionCard({
     setBusy(kind);
     setError(null);
     try {
-      if (kind === "close") {
+      if (kind === "close" && part < 100) {
+        const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
+          wallet.sign, "/tx/reduce", { owner: wallet.address, position: pos.address, shares: closeShares.toString() }, { onPending: () => toast(PENDING_TOAST) },
+        );
+        toast({ kind: "success", title: `Closed ${part}% at ${cents(built.price)}`, body: `Received ${usd(built.preview.toTrader)} (${signedUsd(built.preview.pnl)} P&L).`, signature });
+        setPart(100);
+      } else if (kind === "close") {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
           wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address }, { onPending: () => toast(PENDING_TOAST) },
         );
@@ -186,15 +210,43 @@ export function PositionCard({
               Add
             </Button>
           </form>
-          <Button
-            variant="primary"
-            className="sm:ml-auto"
-            onClick={() => void act("close")}
-            loading={busy === "close"}
-            disabled={busy !== null || !side?.tradable || freshness.stale || holdLeft > 0}
-          >
-            {holdLeft > 0 ? `Can close in ${holdLeft}s` : closeHealth ? `Close for ${usd(closeHealth.closeValue)}` : "Close"}
-          </Button>
+          <div className="flex items-end gap-2 sm:ml-auto">
+            <div role="radiogroup" aria-label="How much to close" className="flex rounded-md border border-border p-0.5">
+              {PARTS.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={part === v}
+                  onClick={() => setPart(v)}
+                  className={cn(
+                    "h-9 rounded-sm px-2.5 font-mono text-xs tabular-nums transition-colors duration-150 ease-out-quart",
+                    focusRing,
+                    part === v ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {v === 100 ? "All" : `${v}%`}
+                </button>
+              ))}
+            </div>
+            <Button
+              variant="primary"
+              onClick={() => void act("close")}
+              loading={busy === "close"}
+              disabled={busy !== null || !side?.tradable || freshness.stale || holdLeft > 0 || (partial !== null && "blocked" in partial)}
+              title={partial !== null && "blocked" in partial ? partial.blocked : undefined}
+            >
+              {holdLeft > 0
+                ? `Can close in ${holdLeft}s`
+                : partial !== null
+                  ? "blocked" in partial
+                    ? partial.blocked
+                    : `Close ${part}% for ${usd(partial.value)}`
+                  : closeHealth
+                    ? `Close for ${usd(closeHealth.closeValue)}`
+                    : "Close"}
+            </Button>
+          </div>
         </div>
       ) : (
         <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">

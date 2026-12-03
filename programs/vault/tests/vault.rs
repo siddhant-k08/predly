@@ -48,3 +48,6 @@ mod lp_price;
 
 #[path = "suite/stress.rs"]
 mod stress;
+
+#[path = "suite/reduce.rs"]
+mod reduce;

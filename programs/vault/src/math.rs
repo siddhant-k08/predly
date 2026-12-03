@@ -560,6 +560,16 @@ pub fn lp_shares_for_deposit(amount: u64, lp_assets: u64, lp_supply: u64) -> Res
     mul_div_floor(amount, supply, assets)
 }
 
+pub fn reduce_slice(margin: u64, shares: u64, entry_price: u64, notional: u64, close_shares: u64) -> Result<(u64, u64)> {
+    require!(close_shares > 0 && close_shares < shares, VaultError::InvalidAmount);
+    let slice_margin = mul_div_floor(margin, close_shares, shares)?;
+    let remaining_notional = mul_div_floor(shares - close_shares, entry_price, PRICE_SCALE)?;
+    let slice_notional = notional
+        .checked_sub(remaining_notional)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    Ok((slice_margin, slice_notional))
+}
+
 pub fn lp_price_band(lp_assets: u64, reserved: u64, total_margin: u64, lp_supply: u64) -> Result<(u64, u64)> {
     let supply = lp_supply
         .checked_add(VIRTUAL_LP_SHARES)
@@ -837,6 +847,14 @@ mod tests {
         assert!(check_price(400_000, 1_061, 1_000, 30).is_err());
         assert!(check_price(PRICE_SCALE, 1_000, 1_000, 30).is_ok());
         assert!(check_price(PRICE_SCALE + 1, 1_000, 1_000, 30).is_err());
+    }
+
+    #[test]
+    fn reduce_slice_golden_values() {
+        assert_eq!(reduce_slice(99_600_000, 1_000_000_000, 400_000, 400_000_000, 250_000_000).unwrap(), (24_900_000, 100_000_000));
+        assert_eq!(reduce_slice(99_599_999, 999_999_999, 412_345, 412_344_999, 333_333_333).unwrap(), (33_199_999, 137_448_333));
+        assert!(reduce_slice(1, 10, 1, 1, 10).is_err());
+        assert!(reduce_slice(1, 10, 1, 1, 0).is_err());
     }
 
     #[test]

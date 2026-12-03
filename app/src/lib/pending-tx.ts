@@ -6,6 +6,7 @@ export const PENDING_MAX_AGE_MS = 15 * 60_000;
 export const TX_LABELS: Record<string, string> = {
   "/tx/open": "Opening a position",
   "/tx/close": "Closing a position",
+  "/tx/reduce": "Partly closing a position",
   "/tx/add-margin": "Adding margin",
   "/tx/faucet": "Faucet claim",
   "/tx/lp-deposit": "Pool deposit",

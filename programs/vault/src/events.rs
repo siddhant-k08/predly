@@ -117,6 +117,29 @@ pub struct MarketSettled {
 }
 
 #[event]
+pub struct PositionReduced {
+    pub position: Pubkey,
+    pub owner: Pubkey,
+    pub market: Pubkey,
+    pub outcome: u8,
+    pub entry_price: u64,
+    pub exit_price: u64,
+    pub shares_closed: u64,
+    pub shares_left: u64,
+    pub margin_closed: u64,
+    pub margin_left: u64,
+    pub pnl: i64,
+    pub profit_fee: u64,
+    pub holding_fee: u64,
+    pub to_trader: u64,
+    pub to_protocol: u64,
+    pub price_ts: i64,
+    pub ts: i64,
+    pub pool_lp_assets: u64,
+    pub pool_reserved: u64,
+}
+
+#[event]
 pub struct PositionDeleveraged {
     pub position: Pubkey,
     pub owner: Pubkey,

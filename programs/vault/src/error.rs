@@ -104,4 +104,6 @@ pub enum VaultError {
     LpBelowMinimum,
     #[msg("The quoted LP share price is outside what the pool's books allow")]
     LpPriceOutOfBand,
+    #[msg("Closing this much leaves less than the minimum margin; close the whole position instead")]
+    ReduceLeavesTooLittle,
 }

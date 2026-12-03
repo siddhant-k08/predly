@@ -514,6 +514,162 @@ pub fn handle_close_position(
 
 
 #[derive(Accounts)]
+pub struct ReducePosition<'info> {
+    pub owner: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = usdc_mint)]
+    pub config: Box<Account<'info, Config>>,
+
+    /// CHECK: the instructions sysvar, where the signed quote's Ed25519 check is read (P1-14).
+    #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
+
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump, has_one = vault, has_one = insurance_vault)]
+    pub pool: Box<Account<'info, Pool>>,
+
+    #[account(mut, seeds = [MARKET_SEED, market.market_id.as_ref()], bump = market.bump)]
+    pub market: Box<Account<'info, Market>>,
+
+    #[account(
+        mut,
+        seeds = [POSITION_SEED, position.owner.as_ref(), position.market.as_ref(), &position.nonce.to_le_bytes()],
+        bump = position.bump,
+        has_one = owner @ VaultError::Unauthorized,
+        has_one = market,
+    )]
+    pub position: Box<Account<'info, Position>>,
+
+    #[account(mut)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+
+    #[account(mut)]
+    pub insurance_vault: Box<Account<'info, TokenAccount>>,
+
+    pub usdc_mint: Box<Account<'info, Mint>>,
+
+    #[account(mut, token::mint = usdc_mint, token::authority = owner)]
+    pub owner_usdc: Box<Account<'info, TokenAccount>>,
+
+    pub token_program: Program<'info, Token>,
+}
+
+pub fn handle_reduce_position(
+    ctx: Context<ReducePosition>,
+    close_shares: u64,
+    price: u64,
+    price_ts: i64,
+    expiry: i64,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let config = &ctx.accounts.config;
+    require!(ctx.accounts.market.is_trading(now), VaultError::MarketClosed);
+    math::check_price(price, price_ts, now, config.max_price_age_secs)?;
+    require!(now <= expiry, VaultError::QuoteExpired);
+    let quote = PriceQuote {
+        program: crate::ID,
+        action: QUOTE_REDUCE,
+        owner: ctx.accounts.owner.key(),
+        market: ctx.accounts.market.key(),
+        position: ctx.accounts.position.key(),
+        outcome: ctx.accounts.position.outcome,
+        price,
+        max_size: close_shares,
+        price_ts,
+        expiry,
+    };
+    verify_quote(&ctx.accounts.instructions, &config.price_signer, &quote)?;
+    let held_until = ctx
+        .accounts
+        .position
+        .opened_ts
+        .checked_add(config.min_hold_secs as i64)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    require!(now >= held_until, VaultError::HoldTimeNotMet);
+
+    let position = &ctx.accounts.position;
+    let (slice_margin, slice_notional) =
+        math::reduce_slice(position.margin, position.shares, position.entry_price, position.notional, close_shares)?;
+    let margin_left = position
+        .margin
+        .checked_sub(slice_margin)
+        .ok_or(error!(VaultError::MathOverflow))?;
+    require!(margin_left >= config.min_margin, VaultError::ReduceLeavesTooLittle);
+    let accrued = math::holding_fee(slice_notional, config.holding_fee_bps_per_day, position.last_fee_ts, now)?;
+    let c = math::close_amounts(
+        slice_margin,
+        close_shares,
+        position.entry_price,
+        price,
+        accrued,
+        config.profit_fee_bps,
+        config.protocol_share_bps,
+    )?;
+    require!(c.pnl >= -(slice_margin as i128), VaultError::PositionInsolvent);
+    let shares_before = position.shares;
+    let shares_left = shares_before - close_shares;
+    let at_risk_before = position.needs_closing()?;
+
+    apply_close(&mut ctx.accounts.pool, slice_margin, &c)?;
+    let (new_max_payout, new_notional) = shrink_position(
+        &mut ctx.accounts.pool,
+        &mut ctx.accounts.market,
+        &ctx.accounts.position,
+        shares_left,
+    )?;
+    pay_from_vault(
+        &ctx.accounts.vault,
+        &ctx.accounts.owner_usdc,
+        &ctx.accounts.usdc_mint,
+        &ctx.accounts.pool,
+        c.to_trader,
+    )?;
+    let to_insurance = math::insurance_share(
+        math::lp_fee_income(c.holding_fee, c.profit_fee, c.to_protocol)?,
+        config.insurance_fee_bps,
+        0,
+        0,
+    )?;
+    fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
+
+    let position = &mut ctx.accounts.position;
+    let open_fee_part = math::mul_div_floor(position.open_fee, close_shares, shares_before)?;
+    let fees_paid_part = math::mul_div_floor(position.holding_fee_paid, close_shares, shares_before)?;
+    let added_part = math::mul_div_floor(position.margin_added, close_shares, shares_before)?;
+    position.shares = shares_left;
+    position.margin = margin_left;
+    position.notional = new_notional;
+    position.max_payout = new_max_payout;
+    position.open_fee = position.open_fee.saturating_sub(open_fee_part);
+    position.holding_fee_paid = position.holding_fee_paid.saturating_sub(fees_paid_part);
+    position.margin_added = position.margin_added.saturating_sub(added_part);
+    let at_risk_after = position.needs_closing()?;
+    ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
+
+    emit!(PositionReduced {
+        position: position.key(),
+        owner: position.owner,
+        market: position.market,
+        outcome: position.outcome,
+        entry_price: position.entry_price,
+        exit_price: price,
+        shares_closed: close_shares,
+        shares_left,
+        margin_closed: slice_margin,
+        margin_left,
+        pnl: event_i64(c.pnl),
+        profit_fee: c.profit_fee,
+        holding_fee: c.holding_fee,
+        to_trader: c.to_trader,
+        to_protocol: c.to_protocol,
+        price_ts,
+        ts: now,
+        pool_lp_assets: ctx.accounts.pool.lp_assets,
+        pool_reserved: ctx.accounts.pool.reserved,
+    });
+    Ok(())
+}
+
+#[derive(Accounts)]
 pub struct Liquidate<'info> {
     #[account(mut)]
     pub operator: Signer<'info>,

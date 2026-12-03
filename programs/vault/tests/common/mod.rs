@@ -17,7 +17,7 @@ use solana_message::{Message, VersionedMessage};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
 use vault::{
-    error::VaultError, instructions::market::market_id_for, quote::PriceQuote, QUOTE_CLOSE, QUOTE_LP_DEPOSIT, QUOTE_LP_WITHDRAW, QUOTE_OPEN, ConfigParams, LP_PRICE_SCALE, VIRTUAL_LP_ASSETS, VIRTUAL_LP_SHARES, MarginStep, Market, MarketRisk, Pool,
+    error::VaultError, instructions::market::market_id_for, quote::PriceQuote, QUOTE_CLOSE, QUOTE_LP_DEPOSIT, QUOTE_LP_WITHDRAW, QUOTE_OPEN, QUOTE_REDUCE, ConfigParams, LP_PRICE_SCALE, VIRTUAL_LP_ASSETS, VIRTUAL_LP_SHARES, MarginStep, Market, MarketRisk, Pool,
     Position, SourcePhase, CONFIG_SEED, FAUCET_SEED, INSURANCE_SEED, LP_MINT_SEED, MARKET_RISK_SEED, MARKET_SEED, TRADER_SEED, MINT_AUTHORITY_SEED, POOL_SEED,
     POSITION_SEED, PRICE_SCALE, SOURCE_MANUAL, VAULT_SEED,
 };
@@ -827,6 +827,50 @@ impl Env {
             Self::ix_quote(&self.price_signer, &q),
             self.ix_open(payer, owner, market, nonce, outcome, margin_in, leverage_bps, price, price_ts, q.max_size, q.expiry),
         ]
+    }
+
+    pub fn reduce_quote(&self, owner: &Pubkey, position: &Pubkey, close_shares: u64, price: u64, price_ts: i64) -> PriceQuote {
+        let pos = self.position_state(position);
+        PriceQuote {
+            program: vault::ID,
+            action: QUOTE_REDUCE,
+            owner: *owner,
+            market: pos.market,
+            position: *position,
+            outcome: pos.outcome,
+            price,
+            max_size: close_shares,
+            price_ts,
+            expiry: self.now() + QUOTE_TTL,
+        }
+    }
+
+    pub fn ix_reduce(&self, owner: &Pubkey, position: &Pubkey, close_shares: u64, price: u64, price_ts: i64, expiry: i64) -> Instruction {
+        let pos = self.position_state(position);
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::ReducePosition { close_shares, price, price_ts, expiry }.data(),
+            vault::accounts::ReducePosition {
+                owner: *owner,
+                config: self.config,
+                instructions: solana_sdk_ids::sysvar::instructions::ID,
+                pool: self.pool,
+                market: pos.market,
+                position: *position,
+                vault: self.vault,
+                insurance_vault: self.insurance_vault,
+                usdc_mint: self.usdc_mint,
+                owner_usdc: ata(owner, &self.usdc_mint),
+                token_program: anchor_spl::token::ID,
+            }
+            .to_account_metas(None),
+        )
+    }
+
+    pub fn reduce(&mut self, trader: &Keypair, position: &Pubkey, close_shares: u64, price: u64) -> TxResult {
+        let q = self.reduce_quote(&trader.pubkey(), position, close_shares, price, self.now());
+        let ixs = [Self::ix_quote(&self.price_signer, &q), self.ix_reduce(&trader.pubkey(), position, close_shares, price, q.price_ts, q.expiry)];
+        self.send(&ixs, trader, &[])
     }
 
     pub fn ixs_close(&self, owner: &Pubkey, position: &Pubkey, price: u64, price_ts: i64) -> [Instruction; 2] {

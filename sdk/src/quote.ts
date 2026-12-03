@@ -5,6 +5,7 @@ export const QUOTE_OPEN = 0;
 export const QUOTE_CLOSE = 1;
 export const QUOTE_LP_DEPOSIT = 2;
 export const QUOTE_LP_WITHDRAW = 3;
+export const QUOTE_REDUCE = 4;
 export const ED25519_PROGRAM_ADDRESS = "Ed25519SigVerify111111111111111111111111111" as Address;
 
 export type PriceQuote = {

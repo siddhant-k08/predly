@@ -518,6 +518,13 @@ export function lpSharesForDeposit(amount: bigint, lpAssets: bigint, lpSupply: b
   return mulDivFloor(amount, lpSupply + VIRTUAL_LP_SHARES, lpAssets + VIRTUAL_LP_ASSETS);
 }
 
+export function reduceSlice(margin: bigint, shares: bigint, entryPrice: bigint, notional: bigint, closeShares: bigint): [bigint, bigint] {
+  if (closeShares <= 0n || closeShares >= shares) throw new Error("close between 1 share and the whole position");
+  const sliceMargin = mulDivFloor(margin, closeShares, shares);
+  const remainingNotional = mulDivFloor(shares - closeShares, entryPrice, PRICE_SCALE);
+  return [sliceMargin, notional - remainingNotional];
+}
+
 export function lpFeeIncome(holdingFee: bigint, profitFee: bigint, toProtocol: bigint): bigint {
   return holdingFee + (profitFee > toProtocol ? profitFee - toProtocol : 0n);
 }

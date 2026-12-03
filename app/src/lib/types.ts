@@ -142,6 +142,11 @@ export type PositionHistoryDto = {
   cutPrice?: string;
   sharesAfterCut?: string;
   cutPnl?: string;
+  reduces?: number;
+  reducedPayout?: string;
+  reducedPnl?: string;
+  lastReducePrice?: string;
+  sharesLeft?: string;
   cutFees?: string;
   cutSignature?: string;
 };

@@ -219,6 +219,13 @@ export async function createServer(deps: {
   app.post<{ Body: Body }>("/tx/close", async (req) =>
     cosigner.buildClose({ owner: addr(req.body?.owner, "owner"), position: addr(req.body?.position, "position") }),
   );
+  app.post<{ Body: Body }>("/tx/reduce", async (req) =>
+    cosigner.buildReduce({
+      owner: addr(req.body?.owner, "owner"),
+      position: addr(req.body?.position, "position"),
+      shares: big(req.body?.shares, "shares"),
+    }),
+  );
   app.post<{ Body: Body }>("/tx/add-margin", async (req) =>
     cosigner.buildAddMargin({
       owner: addr(req.body?.owner, "owner"),

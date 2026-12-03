@@ -184,6 +184,11 @@ export default function PortfolioPage() {
                         <td className={td}>
                           <Badge tone={STATUS_TONE[h.status]} className="capitalize">{h.status}</Badge>
                           {h.cutPrice && <span className="mt-1 block text-xs text-muted-foreground">Cut to 1x at {cents(h.cutPrice)}</span>}
+                          {h.reduces ? (
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              Partly closed{h.reduces > 1 ? ` ${h.reduces} times` : ""}{h.lastReducePrice ? `, last at ${cents(h.lastReducePrice)}` : ""}
+                            </span>
+                          ) : null}
                           {h.partialLiquidations ? (
                             <span className="mt-1 block text-xs text-muted-foreground">
                               Partly liquidated{h.partialLiquidations > 1 ? ` ${h.partialLiquidations} times` : ""}
@@ -195,7 +200,7 @@ export default function PortfolioPage() {
                           {cents(h.entryPrice ?? null)} → {h.exitPrice ? cents(h.exitPrice) : "—"}
                         </td>
                         <td className={cn(td, "text-right font-mono tabular-nums")}>{paidIn === null ? "—" : usd(paidIn)}</td>
-                        <td className={cn(td, "text-right font-mono tabular-nums")}>{usd(h.payout ?? "0")}</td>
+                        <td className={cn(td, "text-right font-mono tabular-nums")}>{usd(BigInt(h.payout ?? "0") + BigInt(h.reducedPayout ?? "0"))}</td>
                         <td className={cn(td, "whitespace-nowrap text-right text-xs text-muted-foreground")}>
                           {h.closeSignature ? (
                             <a href={explorerTx(h.closeSignature)} target="_blank" rel="noreferrer" className={cn("rounded-sm hover:underline", focusRing)}>

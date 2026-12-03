@@ -23,6 +23,7 @@ import {
   lpSharesAtPrice,
   lpSharesForDeposit,
   lpUsdcAtPrice,
+  reduceSlice,
   maxOpenLeverageBps,
   mulDivCeil,
   openAmounts,
@@ -341,4 +342,11 @@ test("LP share price band and conversions match the program's golden values", ()
   assert.equal(lpPriceBand(1_000n, 2_000n, 0n, 95_000n * USD)[0], 10_526_204n);
   assert.throws(() => lpSharesAtPrice(1n, 0n));
   assert.equal(lpQuotePrice(100_000n * USD, 95_000n * USD), lpPriceBand(100_000n * USD, 0n, 0n, 95_000n * USD)[0]);
+});
+
+test("a partial close's slice matches the program's golden values", () => {
+  assert.deepEqual(reduceSlice(99_600_000n, 1_000_000_000n, 400_000n, 400_000_000n, 250_000_000n), [24_900_000n, 100_000_000n]);
+  assert.deepEqual(reduceSlice(99_599_999n, 999_999_999n, 412_345n, 412_344_999n, 333_333_333n), [33_199_999n, 137_448_333n]);
+  assert.throws(() => reduceSlice(1n, 10n, 1n, 1n, 10n));
+  assert.throws(() => reduceSlice(1n, 10n, 1n, 1n, 0n));
 });

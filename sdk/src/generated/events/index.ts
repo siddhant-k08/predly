@@ -15,6 +15,7 @@ export * from "./positionClosed";
 export * from "./positionDeleveraged";
 export * from "./positionLiquidated";
 export * from "./positionOpened";
+export * from "./positionReduced";
 export * from "./positionSettled";
 export * from "./protocolFeesCollected";
 export * from "./reduceOnlyMoved";

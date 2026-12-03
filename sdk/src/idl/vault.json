@@ -2458,6 +2458,176 @@
       ]
     },
     {
+      "name": "reduce_position",
+      "discriminator": [
+        96,
+        202,
+        33,
+        80,
+        24,
+        197,
+        33,
+        77
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "position.owner",
+                "account": "Position"
+              },
+              {
+                "kind": "account",
+                "path": "position.market",
+                "account": "Position"
+              },
+              {
+                "kind": "account",
+                "path": "position.nonce",
+                "account": "Position"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "insurance_vault",
+          "writable": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "close_shares",
+          "type": "u64"
+        },
+        {
+          "name": "price",
+          "type": "u64"
+        },
+        {
+          "name": "price_ts",
+          "type": "i64"
+        },
+        {
+          "name": "expiry",
+          "type": "i64"
+        }
+      ]
+    },
+    {
       "name": "resolve_market",
       "discriminator": [
         155,
@@ -3191,6 +3361,19 @@
       ]
     },
     {
+      "name": "PositionReduced",
+      "discriminator": [
+        251,
+        198,
+        158,
+        1,
+        128,
+        208,
+        153,
+        2
+      ]
+    },
+    {
       "name": "PositionSettled",
       "discriminator": [
         75,
@@ -3498,6 +3681,11 @@
       "code": 6050,
       "name": "LpPriceOutOfBand",
       "msg": "The quoted LP share price is outside what the pool's books allow"
+    },
+    {
+      "code": 6051,
+      "name": "ReduceLeavesTooLittle",
+      "msg": "Closing this much leaves less than the minimum margin; close the whole position instead"
     }
   ],
   "types": [
@@ -4872,6 +5060,90 @@
           {
             "name": "leverage_bps",
             "type": "u32"
+          },
+          {
+            "name": "price_ts",
+            "type": "i64"
+          },
+          {
+            "name": "ts",
+            "type": "i64"
+          },
+          {
+            "name": "pool_lp_assets",
+            "type": "u64"
+          },
+          {
+            "name": "pool_reserved",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PositionReduced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "position",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "entry_price",
+            "type": "u64"
+          },
+          {
+            "name": "exit_price",
+            "type": "u64"
+          },
+          {
+            "name": "shares_closed",
+            "type": "u64"
+          },
+          {
+            "name": "shares_left",
+            "type": "u64"
+          },
+          {
+            "name": "margin_closed",
+            "type": "u64"
+          },
+          {
+            "name": "margin_left",
+            "type": "u64"
+          },
+          {
+            "name": "pnl",
+            "type": "i64"
+          },
+          {
+            "name": "profit_fee",
+            "type": "u64"
+          },
+          {
+            "name": "holding_fee",
+            "type": "u64"
+          },
+          {
+            "name": "to_trader",
+            "type": "u64"
+          },
+          {
+            "name": "to_protocol",
+            "type": "u64"
           },
           {
             "name": "price_ts",

@@ -132,3 +132,35 @@ test("a busy trader's old position keeps the side and amount it was opened with"
   const busy = rows.find((r) => r.position === BUSY);
   assert.equal(busy?.marginAdded, "2100");
 });
+
+test("partial closes stay on the position's row; its final close keeps its own payout and the stats count both", async () => {
+  const db = await openDb(`sqlite:${path.join(dir, `reduce${seq}.db`)}`, "/");
+  await insert(db, 1, "PositionOpened", {
+    outcome: 0, shares: "1000000000", entryPrice: "400000", notional: "400000000", marginIn: "100000000",
+    openFee: "400000", leverageBps: 40_000, poolLpAssets: "100000400000", poolReserved: "600000000",
+  });
+  await insert(db, 2, "PositionReduced", {
+    entryPrice: "400000", exitPrice: "450000", sharesClosed: "250000000", sharesLeft: "750000000", marginClosed: "24900000",
+    marginLeft: "74700000", pnl: "12500000", profitFee: "1250000", holdingFee: "1000", toTrader: "36149000", toProtocol: "375000",
+    poolLpAssets: "99988776000", poolReserved: "450000000",
+  });
+  await insert(db, 3, "PositionReduced", {
+    entryPrice: "400000", exitPrice: "460000", sharesClosed: "250000000", sharesLeft: "500000000", marginClosed: "24900000",
+    marginLeft: "49800000", pnl: "15000000", profitFee: "1500000", holdingFee: "1000", toTrader: "38399000", toProtocol: "450000",
+    poolLpAssets: "99974000000", poolReserved: "300000000",
+  });
+  await insert(db, 4, "PositionClosed", {
+    shares: "500000000", entryPrice: "400000", exitPrice: "470000", margin: "49800000", pnl: "35000000", profitFee: "3500000",
+    holdingFee: "2000", toTrader: "81298000", toProtocol: "1050000", poolLpAssets: "99942000000", poolReserved: "0",
+  });
+  const app = await createApi(db);
+  const [row] = (await app.inject({ url: `/api/positions/history?owner=${OWNER}` })).json() as Record<string, unknown>[];
+  assert.equal(row!.status, "closed");
+  assert.equal(row!.payout, "81298000");
+  assert.deepEqual([row!.reduces, row!.reducedPayout, row!.reducedPnl, row!.lastReducePrice, row!.sharesLeft], [2, "74548000", "27500000", "460000", "500000000"]);
+  const stats = (await app.inject({ url: "/api/stats" })).json() as Record<string, unknown>;
+  assert.deepEqual([stats.reduces, stats.closes], [2, 1]);
+  assert.equal(stats.traderPnl, String(12_500_000 + 15_000_000 + 35_000_000));
+  const pool = (await app.inject({ url: "/api/pool/history" })).json() as unknown[];
+  assert.equal(pool.length, 4, "partial closes move the pool too");
+});

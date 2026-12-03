@@ -58,6 +58,7 @@ export const VAULT_ERROR__SIDE_CAP_EXCEEDED = 0x179f;
 export const VAULT_ERROR__HOLD_TIME_NOT_MET = 0x17a0;
 export const VAULT_ERROR__LP_BELOW_MINIMUM = 0x17a1;
 export const VAULT_ERROR__LP_PRICE_OUT_OF_BAND = 0x17a2;
+export const VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE = 0x17a3;
 
 export type VaultError =
   | typeof VAULT_ERROR__ALREADY_DELEVERAGED
@@ -102,6 +103,7 @@ export type VaultError =
   | typeof VAULT_ERROR__QUOTE_MISSING
   | typeof VAULT_ERROR__QUOTE_SIZE_EXCEEDED
   | typeof VAULT_ERROR__QUOTE_WRONG_SIGNER
+  | typeof VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE
   | typeof VAULT_ERROR__REDUCE_ONLY_NOT_EARLIER
   | typeof VAULT_ERROR__SIDE_CAP_EXCEEDED
   | typeof VAULT_ERROR__SNAPSHOT_FINAL
@@ -157,6 +159,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__QUOTE_MISSING]: `No signed price quote just before this instruction`,
     [VAULT_ERROR__QUOTE_SIZE_EXCEEDED]: `The trade is larger than the quoted size`,
     [VAULT_ERROR__QUOTE_WRONG_SIGNER]: `The price quote is not signed by the price signer`,
+    [VAULT_ERROR__REDUCE_LEAVES_TOO_LITTLE]: `Closing this much leaves less than the minimum margin; close the whole position instead`,
     [VAULT_ERROR__REDUCE_ONLY_NOT_EARLIER]: `Reduce-only can only move earlier`,
     [VAULT_ERROR__SIDE_CAP_EXCEEDED]: `This side of the market has reached its payout cap`,
     [VAULT_ERROR__SNAPSHOT_FINAL]: `The snapshot already holds the market's result, which cannot change`,

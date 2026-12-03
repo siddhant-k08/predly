@@ -157,6 +157,16 @@ pub mod vault {
         instructions::position::handle_liquidate(ctx)
     }
 
+    pub fn reduce_position(
+        ctx: Context<ReducePosition>,
+        close_shares: u64,
+        price: u64,
+        price_ts: i64,
+        expiry: i64,
+    ) -> Result<()> {
+        instructions::position::handle_reduce_position(ctx, close_shares, price, price_ts, expiry)
+    }
+
     pub fn deleverage_position(ctx: Context<DeleveragePosition>) -> Result<()> {
         instructions::position::handle_deleverage_position(ctx)
     }

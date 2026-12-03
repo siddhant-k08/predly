@@ -6,6 +6,7 @@ import {
   getAdminMintInstructionAsync,
   getCloseMarketInstructionAsync,
   getClosePositionInstructionAsync,
+  getReducePositionInstructionAsync,
   getCollectProtocolFeesInstructionAsync,
   getCreateMarketInstructionAsync,
   getFaucetInstructionAsync,
@@ -277,6 +278,30 @@ export async function adminMintIx(
       mintAuthority: p.mintAuthority,
       destination: a.destination,
       amount: a.amount,
+    },
+    cfg(p),
+  );
+}
+
+export async function reducePositionIx(
+  p: Protocol,
+  a: { owner: TransactionSigner; position: { address: Address; data: Position }; closeShares: bigint; price: bigint; priceTs: bigint; expiry: bigint },
+): Promise<Instruction> {
+  return getReducePositionInstructionAsync(
+    {
+      owner: a.owner,
+      config: p.config,
+      pool: p.pool,
+      market: a.position.data.market,
+      position: a.position.address,
+      vault: p.vault,
+      insuranceVault: p.insuranceVault,
+      usdcMint: p.usdcMint,
+      ownerUsdc: await findAta(a.owner.address, p.usdcMint),
+      closeShares: a.closeShares,
+      price: a.price,
+      priceTs: a.priceTs,
+      expiry: a.expiry,
     },
     cfg(p),
   );

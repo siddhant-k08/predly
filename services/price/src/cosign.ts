@@ -45,6 +45,8 @@ import {
   QUOTE_LP_DEPOSIT,
   QUOTE_LP_WITHDRAW,
   QUOTE_OPEN,
+  QUOTE_REDUCE,
+  reducePositionIx,
   fetchPositions,
   loadPool,
   signQuote,
@@ -76,7 +78,8 @@ export class HttpError extends Error {
   }
 }
 
-type Kind = "open" | "close" | "add_margin" | "faucet" | "lp_deposit" | "lp_withdraw";
+type Kind = "open" | "close" | "reduce" | "add_margin" | "faucet" | "lp_deposit" | "lp_withdraw";
+const QUOTED: readonly Kind[] = ["open", "close", "reduce"];
 
 type Pending = {
   id: string;
@@ -213,10 +216,10 @@ export class CoSigner {
       message: new Uint8Array(tx.messageBytes),
       createdAt: Date.now(),
       lastValidBlockHeight: bh.lastValidBlockHeight,
-      quoted: kind === "open" || kind === "close",
+      quoted: QUOTED.includes(kind),
       ...extra,
     });
-    const ttl = kind === "open" || kind === "close" ? this.env.quoteTtlSecs * 1000 : PENDING_TTL_MS;
+    const ttl = QUOTED.includes(kind) ? this.env.quoteTtlSecs * 1000 : PENDING_TTL_MS;
     return { txId: id, transaction: encodeTransaction(tx), expiresAt: Date.now() + ttl };
   }
 
@@ -410,6 +413,60 @@ export class CoSigner {
     };
   }
 
+  async buildReduce(input: { owner: Address; position: Address; shares: bigint }) {
+    const pos = await fetchPosition(this.rpc, input.position).catch(() => {
+      throw new HttpError(404, "Position not found (already closed?)");
+    });
+    if (pos.data.owner !== input.owner) throw new HttpError(403, "Not your position");
+    if (input.shares <= 0n || input.shares >= pos.data.shares)
+      throw new HttpError(400, "Close between one share and the whole position; use Close to close all of it");
+    const { mark, priceTs } = this.liveMark(pos.data.market, pos.data.outcome, "close");
+    const base = mark.tradable ? executionPrice("close", mark) : null;
+    if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
+    const q = mark.bids ? sizeQuote(mark.bids, this.env.markNotionalUsd, Number(input.shares) / 1e6, this.env.maxMarkDiscount) : null;
+    const price = q ? sizedPrice("close", base, q.impact) : base;
+    const cfg = this.protocol.configData;
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const heldUntil = pos.data.openedTs + BigInt(cfg.minHoldSecs);
+    if (now < heldUntil) throw new HttpError(409, `Positions are held at least ${cfg.minHoldSecs}s after opening; this one can close in ${heldUntil - now}s.`);
+    const [sliceMargin, sliceNotional] = vaultMath.reduceSlice(pos.data.margin, pos.data.shares, pos.data.entryPrice, pos.data.notional, input.shares);
+    if (pos.data.margin - sliceMargin < cfg.minMargin)
+      throw new HttpError(409, `That leaves less than the ${fmtUnits(cfg.minMargin)} USDC minimum margin; close the whole position instead.`);
+    const fee = vaultMath.holdingFee(sliceNotional, BigInt(cfg.holdingFeeBpsPerDay), pos.data.lastFeeTs, now);
+    const c = vaultMath.closeAmounts(sliceMargin, input.shares, pos.data.entryPrice, price, fee, BigInt(cfg.profitFeeBps), BigInt(cfg.protocolShareBps));
+    if (c.pnl < -sliceMargin) throw new HttpError(409, "This position is past its bankruptcy price; close it in full instead.");
+    const expiry = now + BigInt(this.env.quoteTtlSecs);
+    const instruction = await reducePositionIx(this.protocol, {
+      owner: this.noop(input.owner),
+      position: { address: input.position, data: pos.data },
+      closeShares: input.shares,
+      price,
+      priceTs: BigInt(priceTs),
+      expiry,
+    });
+    const quote = await signQuote(this.priceSigner, {
+      program: this.protocol.programAddress,
+      action: QUOTE_REDUCE,
+      owner: input.owner,
+      market: pos.data.market,
+      position: input.position,
+      outcome: pos.data.outcome,
+      price,
+      maxSize: input.shares,
+      priceTs: BigInt(priceTs),
+      expiry,
+    });
+    const built = await this.build("reduce", input.owner, [quote, instruction], {
+      market: pos.data.market,
+      outcome: pos.data.outcome,
+      price,
+      basePrice: base,
+      priceTs,
+      position: input.position,
+    });
+    return { ...built, price, priceTs, preview: { pnl: c.pnl, toTrader: c.toTrader, sharesLeft: pos.data.shares - input.shares } };
+  }
+
   async buildAddMargin(input: { owner: Address; position: Address; amount: bigint }) {
     if (input.amount <= 0n) throw new HttpError(400, "Amount must be positive");
     const pos = await fetchPosition(this.rpc, input.position).catch(() => {
@@ -562,7 +619,7 @@ export class CoSigner {
         this.pending.delete(p.id);
         throw new HttpError(409, `Quote expired (${age}s old); request a new one`);
       }
-      const { mark } = this.liveMark(p.market, p.outcome, p.kind === "open" ? "open" : p.kind === "close" ? "close" : "trade");
+      const { mark } = this.liveMark(p.market, p.outcome, p.kind === "open" ? "open" : "close");
       const current = (p.kind === "open" ? mark.openable : mark.tradable)
         ? executionPrice(p.kind === "open" ? "open" : "close", mark)
         : null;

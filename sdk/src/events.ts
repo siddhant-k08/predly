@@ -17,6 +17,7 @@ import {
   parsePausedSetEvent,
   parsePositionClosedEvent,
   parsePositionDeleveragedEvent,
+  parsePositionReducedEvent,
   parsePositionLiquidatedEvent,
   parsePositionOpenedEvent,
   parsePositionSettledEvent,
@@ -40,6 +41,7 @@ import {
   type PausedSetEvent,
   type PositionClosedEvent,
   type PositionDeleveragedEvent,
+  type PositionReducedEvent,
   type PositionLiquidatedEvent,
   type PositionOpenedEvent,
   type PositionSettledEvent,
@@ -64,6 +66,7 @@ export type VaultEventRecord =
   | { name: "PausedSet"; data: PausedSetEvent }
   | { name: "PositionClosed"; data: PositionClosedEvent }
   | { name: "PositionDeleveraged"; data: PositionDeleveragedEvent }
+  | { name: "PositionReduced"; data: PositionReducedEvent }
   | { name: "PositionLiquidated"; data: PositionLiquidatedEvent }
   | { name: "PositionOpened"; data: PositionOpenedEvent }
   | { name: "PositionSettled"; data: PositionSettledEvent }
@@ -112,6 +115,8 @@ export function decodeVaultEvent(bytes: Uint8Array): VaultEventRecord | null {
       return { name: "PositionClosed", data: parsePositionClosedEvent(bytes) };
     case VaultEvent.PositionDeleveraged:
       return { name: "PositionDeleveraged", data: parsePositionDeleveragedEvent(bytes) };
+    case VaultEvent.PositionReduced:
+      return { name: "PositionReduced", data: parsePositionReducedEvent(bytes) };
     case VaultEvent.PositionLiquidated:
       return { name: "PositionLiquidated", data: parsePositionLiquidatedEvent(bytes) };
     case VaultEvent.PositionOpened:

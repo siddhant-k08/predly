@@ -38,8 +38,8 @@ function toEv(r: EventRow): Ev {
   };
 }
 
-const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
-const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionClosed", "PositionLiquidated", "PositionSettled"];
+const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
+const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 
 export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: () => number } = {}) {
   const queueAlertSecs = opts.queueAlertSecs ?? Number(process.env.INDEXER_QUEUE_ALERT_SECS ?? 300);
@@ -136,6 +136,14 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
             cutSignature: e.signature,
           });
           break;
+        case "PositionReduced":
+          Object.assign(row, {
+            reduces: (row.reduces ?? 0) + 1,
+            reducedPayout: (BigInt(row.reducedPayout ?? "0") + BigInt(d.toTrader)).toString(),
+            reducedPnl: (BigInt(row.reducedPnl ?? "0") + BigInt(d.pnl)).toString(),
+            lastReducePrice: d.exitPrice, sharesLeft: d.sharesLeft,
+          });
+          break;
         case "PositionClosed":
           Object.assign(row, { status: "closed", exitPrice: d.exitPrice, pnl: d.pnl, payout: d.toTrader, profitFee: d.profitFee, holdingFee: d.holdingFee, closedAt: e.time, closeSignature: e.signature });
           break;
@@ -194,13 +202,14 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
 
   app.get("/api/stats", async () => {
     const rows = (await db.all<EventRow>("select * from events")).map(toEv);
-    let volume = 0n, opens = 0, cuts = 0, closes = 0, liquidations = 0, partialLiquidations = 0, settlements = 0;
+    let volume = 0n, opens = 0, cuts = 0, closes = 0, reduces = 0, liquidations = 0, partialLiquidations = 0, settlements = 0;
     let fees = 0n, penalties = 0n, traderPnl = 0n;
     for (const e of rows) {
       const d = e.data;
       if (e.name === "PositionOpened") { opens++; volume += BigInt(d.notional); fees += BigInt(d.openFee); }
       if (e.name === "PositionDeleveraged") { cuts++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.realizedPnl); }
       if (e.name === "PositionClosed") { closes++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
+      if (e.name === "PositionReduced") { reduces++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
       if (e.name === "PositionLiquidated") {
         if (d.full === false) partialLiquidations++;
         else liquidations++;
@@ -210,7 +219,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
       if (e.name === "PositionSettled") { settlements++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
     }
     return {
-      volume: volume.toString(), opens, cuts, closes, liquidations, partialLiquidations, settlements,
+      volume: volume.toString(), opens, cuts, closes, reduces, liquidations, partialLiquidations, settlements,
       fees: fees.toString(), penalties: penalties.toString(), traderPnl: traderPnl.toString(),
     };
   });

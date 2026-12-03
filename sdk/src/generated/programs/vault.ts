@@ -68,6 +68,7 @@ import {
   getOpenPositionInstructionAsync,
   getProcessClosingInstructionAsync,
   getPushSnapshotInstructionAsync,
+  getReducePositionInstructionAsync,
   getResolveMarketInstructionAsync,
   getSetConfigInstructionAsync,
   getSetPausedInstructionAsync,
@@ -89,6 +90,7 @@ import {
   parseOpenPositionInstruction,
   parseProcessClosingInstruction,
   parsePushSnapshotInstruction,
+  parseReducePositionInstruction,
   parseResolveMarketInstruction,
   parseSetConfigInstruction,
   parseSetPausedInstruction,
@@ -125,12 +127,14 @@ import {
   type ParsedOpenPositionInstruction,
   type ParsedProcessClosingInstruction,
   type ParsedPushSnapshotInstruction,
+  type ParsedReducePositionInstruction,
   type ParsedResolveMarketInstruction,
   type ParsedSetConfigInstruction,
   type ParsedSetPausedInstruction,
   type ParsedSettlePositionInstruction,
   type ProcessClosingAsyncInput,
   type PushSnapshotAsyncInput,
+  type ReducePositionAsyncInput,
   type ResolveMarketAsyncInput,
   type SetConfigAsyncInput,
   type SetPausedAsyncInput,
@@ -268,6 +272,7 @@ export enum VaultEvent {
   PositionDeleveraged,
   PositionLiquidated,
   PositionOpened,
+  PositionReduced,
   PositionSettled,
   ProtocolFeesCollected,
   ReduceOnlyMoved,
@@ -469,6 +474,17 @@ export function identifyVaultEvent(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([251, 198, 158, 1, 128, 208, 153, 2]),
+      ),
+      0,
+    )
+  ) {
+    return VaultEvent.PositionReduced;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([75, 100, 92, 189, 245, 116, 252, 221]),
       ),
       0,
@@ -532,6 +548,7 @@ export enum VaultInstruction {
   OpenPosition,
   ProcessClosing,
   PushSnapshot,
+  ReducePosition,
   ResolveMarket,
   SetConfig,
   SetPaused,
@@ -733,6 +750,17 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([96, 202, 33, 80, 24, 197, 33, 77]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.ReducePosition;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([155, 23, 80, 173, 46, 74, 23, 239]),
       ),
       0,
@@ -833,6 +861,9 @@ export type ParsedVaultInstruction<
   | ({
       instructionType: VaultInstruction.PushSnapshot;
     } & ParsedPushSnapshotInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.ReducePosition;
+    } & ParsedReducePositionInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.ResolveMarket;
     } & ParsedResolveMarketInstruction<TProgram>)
@@ -968,6 +999,13 @@ export function parseVaultInstruction<TProgram extends string>(
       return {
         instructionType: VaultInstruction.PushSnapshot,
         ...parsePushSnapshotInstruction(instruction),
+      };
+    }
+    case VaultInstruction.ReducePosition: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.ReducePosition,
+        ...parseReducePositionInstruction(instruction),
       };
     }
     case VaultInstruction.ResolveMarket: {
@@ -1115,6 +1153,11 @@ export type VaultPluginInstructions = {
     input: PushSnapshotAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getPushSnapshotInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  reducePosition: (
+    input: ReducePositionAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getReducePositionInstructionAsync> &
     SelfPlanAndSendFunctions;
   resolveMarket: (
     input: ResolveMarketAsyncInput,
@@ -1318,6 +1361,14 @@ export function vaultProgram(
             addSelfPlanAndSendFunctions(
               client,
               getPushSnapshotInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          reducePosition: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getReducePositionInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

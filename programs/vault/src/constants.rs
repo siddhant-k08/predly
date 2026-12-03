@@ -25,6 +25,7 @@ pub const QUOTE_OPEN: u8 = 0;
 pub const QUOTE_CLOSE: u8 = 1;
 pub const QUOTE_LP_DEPOSIT: u8 = 2;
 pub const QUOTE_LP_WITHDRAW: u8 = 3;
+pub const QUOTE_REDUCE: u8 = 4;
 pub const LP_PRICE_SCALE: u64 = 1_000_000_000_000;
 
 
