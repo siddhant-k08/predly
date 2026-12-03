@@ -117,3 +117,89 @@ export function summarize(snapshots: Snapshot[], target = 0.7): TradabilityRepor
       .sort((a, b) => a.anySide - b.anySide),
   };
 }
+
+export type ListingRule = { window: number; need: number; sameSide: boolean };
+
+export function rulePasses(polls: MarketSample[], rule: ListingRule): boolean {
+  if (polls.length < rule.window) return false;
+  const last = polls.slice(-rule.window);
+  const yes = last.filter((p) => p.yes.openable).length;
+  const no = last.filter((p) => p.no.openable).length;
+  const any = last.filter((p) => p.yes.openable || p.no.openable).length;
+  return rule.sameSide ? Math.max(yes, no) >= rule.need : any >= rule.need;
+}
+
+export type RuleOutcome = { sourceId: string; series: string; polls: number; listed: boolean | null; laterAnySide: number | null };
+
+export type SeriesRuleReport = { series: string; markets: number; listed: number; skipped: number; tooFew: number; laterListed: number | null; laterSkipped: number | null };
+
+export type RuleEvaluation = {
+  rule: ListingRule;
+  markets: RuleOutcome[];
+  series: SeriesRuleReport[];
+  timeAtTarget: { asListed: number; underRule: number; polls: number; pollsUnderRule: number };
+  rolling: { pass: number; fail: number; tradableAfterPass: number | null; tradableAfterFail: number | null };
+};
+
+const share = (xs: boolean[]) => (xs.length ? xs.filter(Boolean).length / xs.length : null);
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export function evaluateListingRule(snapshots: Snapshot[], rule: ListingRule, target = 0.7): RuleEvaluation {
+  const ordered = [...snapshots].sort((a, b) => a.t - b.t);
+  const timelines = new Map<string, MarketSample[]>();
+  for (const snap of ordered) for (const m of snap.markets) timelines.set(m.sourceId, [...(timelines.get(m.sourceId) ?? []), m]);
+  const tradable = (p: MarketSample) => p.yes.openable || p.no.openable;
+  const markets: RuleOutcome[] = [];
+  let pass = 0;
+  let fail = 0;
+  const afterPass: boolean[] = [];
+  const afterFail: boolean[] = [];
+  for (const [sourceId, polls] of timelines) {
+    const listed = polls.length < rule.window ? null : rulePasses(polls.slice(0, rule.window), rule);
+    markets.push({ sourceId, series: seriesOf(sourceId), polls: polls.length, listed, laterAnySide: share(polls.slice(rule.window).map(tradable)) });
+    for (let i = rule.window; i < polls.length; i++) {
+      const ok = rulePasses(polls.slice(i - rule.window, i), rule);
+      if (ok) {
+        pass++;
+        afterPass.push(tradable(polls[i]!));
+      } else {
+        fail++;
+        afterFail.push(tradable(polls[i]!));
+      }
+    }
+  }
+  const listedSet = new Set(markets.filter((m) => m.listed === true).map((m) => m.sourceId));
+  const seen = new Map<string, number>();
+  const atTarget: boolean[] = [];
+  const atTargetUnderRule: boolean[] = [];
+  for (const snap of ordered) {
+    if (snap.markets.length === 0) continue;
+    atTarget.push(snap.markets.filter(tradable).length / snap.markets.length >= target - 1e-9);
+    const eligible = snap.markets.filter((m) => {
+      const n = (seen.get(m.sourceId) ?? 0) + 1;
+      seen.set(m.sourceId, n);
+      return listedSet.has(m.sourceId) && n > rule.window;
+    });
+    if (eligible.length) atTargetUnderRule.push(eligible.filter(tradable).length / eligible.length >= target - 1e-9);
+  }
+  const bySeries = new Map<string, RuleOutcome[]>();
+  for (const m of markets) bySeries.set(m.series, [...(bySeries.get(m.series) ?? []), m]);
+  const later = (ms: RuleOutcome[]) => mean(ms.map((m) => m.laterAnySide).filter((v): v is number => v !== null));
+  return {
+    rule,
+    markets: markets.sort((a, b) => a.series.localeCompare(b.series) || a.sourceId.localeCompare(b.sourceId)),
+    series: [...bySeries.entries()]
+      .map(([series, ms]) => ({
+        series,
+        markets: ms.length,
+        listed: ms.filter((m) => m.listed === true).length,
+        skipped: ms.filter((m) => m.listed === false).length,
+        tooFew: ms.filter((m) => m.listed === null).length,
+        laterListed: later(ms.filter((m) => m.listed === true)),
+        laterSkipped: later(ms.filter((m) => m.listed === false)),
+      }))
+      .sort((a, b) => a.series.localeCompare(b.series)),
+    timeAtTarget: { asListed: share(atTarget) ?? 0, underRule: share(atTargetUnderRule) ?? 0, polls: atTarget.length, pollsUnderRule: atTargetUnderRule.length },
+    rolling: { pass, fail, tradableAfterPass: share(afterPass), tradableAfterFail: share(afterFail) },
+  };
+}

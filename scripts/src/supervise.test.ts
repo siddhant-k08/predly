@@ -148,6 +148,7 @@ test("failing work raises an alert without a restart, and its recovery is announ
     options({
       children: [{ name: "relayer", command: [process.execPath, "-e", script], env: { P: String(port) }, health: `http://127.0.0.1:${port}/health` }],
       healthIntervalMs: 40,
+      healthGraceMs: 10_000,
     }),
   );
   sup.start();

@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { computeMarks, fetchJson, getEnv, KalshiAdapter, reduceOnlyLeadSecs, sleep, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
 import {
+  evaluateListingRule,
   pickUsuallyTradable,
   REASON_KINDS,
   scoreCandidate,
@@ -78,6 +79,36 @@ function report(file: string, hours: number, target: number): void {
       .map((k) => `${k} ${s.reasons[k]}`)
       .join(", ");
     console.log(`${s.series.padEnd(14)} ${String(s.marketSamples).padStart(7)}  ${pct(s.anySide).padStart(8)}  ${pct(s.bothSides).padStart(10)}  ${why}`);
+  }
+}
+
+function readSnapshots(files: string[]): Snapshot[] {
+  return files
+    .flatMap((file) => {
+      if (!existsSync(file)) throw new Error(`no recording at ${file}`);
+      return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Snapshot);
+    })
+    .sort((a, b) => a.t - b.t);
+}
+
+function evaluate(files: string[], window: number, need: number, sameSide: boolean, target: number, spotlight: string): void {
+  const snaps = readSnapshots(files).filter((s) => s.markets.length > 0);
+  if (!snaps.length) {
+    console.log("no snapshots with live markets");
+    return;
+  }
+  const hours = ((snaps[snaps.length - 1]!.t - snaps[0]!.t) / 3_600_000).toFixed(1);
+  const r = evaluateListingRule(snaps, { window, need, sameSide }, target);
+  const p = (v: number | null) => (v === null ? "  -  " : pct(v).padStart(5));
+  console.log(`${new Date(snaps[0]!.t).toISOString()} to ${new Date(snaps[snaps.length - 1]!.t).toISOString()} (${hours} h, ${snaps.length} polls, ${r.markets.length} listed markets)`);
+  console.log(`rule: ${sameSide ? "the same side" : "any side"} passes at least ${need} of the first ${window} polls`);
+  console.log(`polls with at least ${pct(target)} of live markets tradable: ${pct(r.timeAtTarget.asListed)} as listed; ${pct(r.timeAtTarget.underRule)} counting only markets the rule lists (${r.timeAtTarget.pollsUnderRule} polls)`);
+  console.log(`as a running gate: next poll tradable ${p(r.rolling.tradableAfterPass)} after a passing window (${r.rolling.pass}), ${p(r.rolling.tradableAfterFail)} after a failing one (${r.rolling.fail})`);
+  console.log("series         markets  listed  skipped  too few polls  later tradable: listed / skipped");
+  for (const s of r.series)
+    console.log(`${s.series.padEnd(14)} ${String(s.markets).padStart(7)}  ${String(s.listed).padStart(6)}  ${String(s.skipped).padStart(7)}  ${String(s.tooFew).padStart(13)}  ${p(s.laterListed)} / ${p(s.laterSkipped)}`);
+  for (const m of r.markets.filter((x) => x.series === spotlight)) {
+    console.log(`  ${spotlight}: ${m.sourceId.padEnd(30)} ${m.listed === null ? "too few" : m.listed ? "listed " : "skipped"}  ${String(m.polls).padStart(4)} polls, later tradable ${p(m.laterAnySide)}`);
   }
 }
 
@@ -165,10 +196,19 @@ async function main() {
     await record(arg("url", env.priceServiceUrl), Number(arg("every", "30")), arg("out", "logs/tradability.jsonl"));
   } else if (cmd === "report") {
     report(arg("in", "logs/tradability.jsonl"), Number(arg("hours", "24")), Number(arg("target", "0.7")));
+  } else if (cmd === "evaluate") {
+    evaluate(
+      arg("in", "logs/tradability.jsonl").split(","),
+      Number(arg("window", "6")),
+      Number(arg("need", "5")),
+      !process.argv.includes("--any-side"),
+      Number(arg("target", "0.7")),
+      arg("spotlight", "KXSOLD"),
+    );
   } else if (cmd === "candidates") {
     await candidates(arg("series", env.autoListSeries), Number(arg("polls", "6")), Number(arg("every", "10")), Number(arg("threshold", "0.8")));
   } else {
-    console.log("usage: tradability record [--url U --every S --out F] | report [--in F --hours H --target T] | candidates [--series S --polls N --every S --threshold T]");
+    console.log("usage: tradability record [--url U --every S --out F] | report [--in F --hours H --target T] | evaluate [--in F,G --window N --need K --any-side --target T --spotlight S] | candidates [--series S --polls N --every S --threshold T]");
     process.exitCode = 1;
   }
 }

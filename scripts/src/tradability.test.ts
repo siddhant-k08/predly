@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeMarks } from "@solpred/common";
 import { toSnapshot } from "./tradability-cli";
-import { pickUsuallyTradable, reasonKind, scoreCandidate, summarize, type BookSample, type Snapshot } from "./tradability";
+import { evaluateListingRule, pickUsuallyTradable, reasonKind, rulePasses, scoreCandidate, summarize, type BookSample, type MarketSample, type Snapshot } from "./tradability";
 
 const CFG = { notionalUsd: 500, maxSpread: 0.04, minOpenPrice: 0.02, maxOpenPrice: 0.98, maxMarkDiscount: 0.03 };
 const open = { openable: true, reason: null };
@@ -82,4 +82,38 @@ test("recording counts only live markets before reduce-only, and a stale price c
   );
   assert.deepEqual(snap.markets.map((m) => m.sourceId), ["KXBTCD-A", "KXETHD-D"]);
   assert.deepEqual(snap.markets[1], { sourceId: "KXETHD-D", yes: { openable: false, reason: "stale price" }, no: { openable: false, reason: "stale price" } });
+});
+
+test("the listing rule needs the same side to pass enough polls, unlike the any-side variant", () => {
+  const poll = (yes: boolean, no: boolean): MarketSample => ({ sourceId: "KXT-1", yes: { openable: yes }, no: { openable: no } });
+  const alternating = [poll(true, false), poll(false, true), poll(true, false), poll(false, true), poll(true, false), poll(false, true)];
+  assert.equal(rulePasses(alternating, { window: 6, need: 5, sameSide: false }), true);
+  assert.equal(rulePasses(alternating, { window: 6, need: 5, sameSide: true }), false);
+  const steady = [poll(true, false), poll(true, true), poll(true, false), poll(false, false), poll(true, false), poll(true, true)];
+  assert.equal(rulePasses(steady, { window: 6, need: 5, sameSide: true }), true);
+  assert.equal(rulePasses(steady.slice(0, 5), { window: 6, need: 5, sameSide: true }), false);
+});
+
+test("the evaluation lists by each market's first polls and compares what happened next", () => {
+  const side = (o: boolean) => ({ openable: o, reason: o ? null : "book holds $10 of bids, needs $500" });
+  const snaps: Snapshot[] = Array.from({ length: 10 }, (_, i) => ({
+    t: i * 30_000,
+    markets: [
+      { sourceId: "KXBTCD-A", yes: side(true), no: side(i % 2 === 0) },
+      { sourceId: "KXSOLD-B", yes: side(i % 2 === 0), no: side(i % 2 === 1) },
+    ],
+  }));
+  const r = evaluateListingRule(snaps, { window: 6, need: 5, sameSide: true });
+  const by = (id: string) => r.markets.find((m) => m.sourceId === id)!;
+  assert.equal(by("KXBTCD-A").listed, true);
+  assert.equal(by("KXSOLD-B").listed, false, "its sides take turns, so neither passes 5 of 6");
+  assert.equal(by("KXSOLD-B").laterAnySide, 1, "yet one side was always open");
+  assert.deepEqual(r.series.map((s) => [s.series, s.markets, s.listed, s.skipped]), [["KXBTCD", 1, 1, 0], ["KXSOLD", 1, 0, 1]]);
+  const short = evaluateListingRule(snaps.slice(0, 4), { window: 6, need: 5, sameSide: true });
+  assert.deepEqual(short.series.map((s) => s.tooFew), [1, 1], "fewer polls than the window is not a skip");
+  assert.equal(r.timeAtTarget.asListed, 1);
+  assert.equal(r.timeAtTarget.pollsUnderRule, 4);
+  assert.equal(r.rolling.pass + r.rolling.fail, 8);
+  const anySide = evaluateListingRule(snaps, { window: 6, need: 5, sameSide: false });
+  assert.equal(anySide.markets.find((m) => m.sourceId === "KXSOLD-B")!.listed, true);
 });
