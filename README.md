@@ -13,6 +13,18 @@ Kalshi order books ──► price service ──(signed quotes)─────�
                                                                indexer + API ──► web app history
 ```
 
+## Live on devnet
+
+| | |
+| --- | --- |
+| Web app | https://solana-predictions-perps.vercel.app |
+| Backend health | https://34-202-188-183.sslip.io/status |
+| Program | [`K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni`](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet) |
+
+Kalshi data use is paused on the deployed backend (`DATA_RIGHTS_PAUSED`, which pauses Kalshi by default): markets show
+as paused, with no prices and no new positions, while every on-chain position, result and transaction stays visible.
+`DATA_RIGHTS_PAUSED=none` resumes prices and trading.
+
 ## What's here
 
 | Path | What |
@@ -26,7 +38,7 @@ Kalshi order books ──► price service ──(signed quotes)─────�
 | `services/relayer` | Follows each source market: moves reduce-only forward on an early close, freezes the closing snapshot, resolves (or voids) and settles |
 | `services/indexer` | Event indexer (SQLite or Postgres) + history API |
 | `app` | Next.js 16 app: markets, trade panel, portfolio (health bars), earn, faucet |
-| `scripts` | bootstrap, market sync (`list-markets auto --watch`), real-data e2e, backtests, `supervise` (every service under one supervisor), `dev-local.sh`, `deploy-devnet.sh` |
+| `scripts` | bootstrap, market sync (`list-markets auto --watch`), real-data e2e, backtests, `supervise` (every service under one supervisor), `dev-local.sh`, `deploy-devnet.sh`; operator tools: `exit-plan` (voids markets and refunds positions after a simulated preview), `reconcile-reserves`, `borrow-estimate` (fee estimates from the program's own devnet history), `set-config` |
 | `deploy/aws` | EC2 + Docker + Caddy deployment of the backend (`pnpm deploy:aws`) |
 
 ## Quick start (local, one command)
@@ -38,11 +50,12 @@ Prereqs: Rust 1.89+, Solana CLI 3.x (`solana-test-validator`), Anchor CLI **1.2.
 pnpm install
 pnpm build:program      # anchor 1.2.2 build --arch v3 (devnet only accepts new SBPF v3 deployments)
 pnpm codegen            # regenerate the SDK client from target/idl/vault.json (only after program changes)
-pnpm dev:local          # validator + bootstrap + live Kalshi markets (auto-synced) + all services + app
+pnpm dev:local          # validator + bootstrap + all services + app
+DATA_RIGHTS_PAUSED=none pnpm dev:local     # the same, with live Kalshi markets listed and priced
 ```
 
-Open http://127.0.0.1:3000 → *Connect* → *Use burner wallet* → *Faucet* → trade. Every market is a
-real Kalshi market (by default hourly BTC/ETH/SOL next to slower monthly BTC/ETH, CPI and US gas
+Open http://127.0.0.1:3000 → *Connect* → *Use burner wallet* → *Faucet* → trade. With Kalshi data on
+(`DATA_RIGHTS_PAUSED=none`), every market is a real Kalshi market (by default hourly BTC/ETH/SOL next to slower monthly BTC/ETH, CPI and US gas
 markets, `AUTO_LIST_SERIES`), priced from its live order book,
 charted from Kalshi's own history, and resolved with Kalshi's result. The only test-only parts are
 the token (test USDC from the program's faucet, by design) and the chain (a local validator, or
@@ -80,8 +93,8 @@ Configuration is in `.env` (see `.env.example`) and `app/.env.local` (see `app/.
 
 ## Deploy
 
-Backend on AWS EC2 (`KEY_NAME=<ec2 key pair> pnpm deploy:aws`), web app on Vercel: see
-[`docs/DEPLOY.md`](docs/DEPLOY.md).
+Backend on AWS EC2 (`KEY_NAME=<ec2 key pair> pnpm deploy:aws`; `pnpm deploy:aws:update` ships one commit to the
+running instance over SSH), web app on Vercel: see [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Services and ports
 
