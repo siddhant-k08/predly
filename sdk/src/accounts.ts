@@ -1,4 +1,6 @@
 import {
+  assertAccountExists,
+  fetchEncodedAccount,
   getAddressEncoder,
   getBase58Decoder,
   getBase64Encoder,
@@ -16,8 +18,9 @@ import { POSITION_MARKET_OFFSET, POSITION_OWNER_OFFSET } from "./constants";
 import {
   decodeMarket,
   decodePosition,
-  fetchConfig,
   fetchPool,
+  getConfigDecoder,
+  getConfigSize,
   getMarketDiscriminatorBytes,
   getPositionDiscriminatorBytes,
   VAULT_PROGRAM_ADDRESS,
@@ -38,19 +41,29 @@ export type Protocol = ProtocolAddresses & {
   configData: Config;
 };
 
+export function decodeConfigData(data: ReadonlyUint8Array): Config {
+  const size = getConfigSize();
+  if (data.length >= size) return getConfigDecoder().decode(data);
+  const padded = new Uint8Array(size);
+  padded.set(data);
+  return getConfigDecoder().decode(padded);
+}
+
 export async function loadProtocol(
   rpc: Rpc<GetAccountInfoApi & GetMultipleAccountsApi>,
   programAddress: Address = VAULT_PROGRAM_ADDRESS,
 ): Promise<Protocol> {
   const addrs = await getProtocolAddresses(programAddress);
-  const cfg = await fetchConfig(rpc, addrs.config);
+  const account = await fetchEncodedAccount(rpc, addrs.config);
+  assertAccountExists(account);
+  const configData = decodeConfigData(account.data);
   return {
     ...addrs,
-    usdcMint: cfg.data.usdcMint,
-    operator: cfg.data.operator,
-    admin: cfg.data.admin,
-    treasury: cfg.data.treasury,
-    configData: cfg.data,
+    usdcMint: configData.usdcMint,
+    operator: configData.operator,
+    admin: configData.admin,
+    treasury: configData.treasury,
+    configData,
   };
 }
 
