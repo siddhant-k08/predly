@@ -4,20 +4,20 @@ import type { Account } from "@solana/kit";
 import { parseUsd, vaultMath, type Position } from "@solpred/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { runServerTx } from "@/lib/api";
 import { cents, cn, dateTime, formatLeverage, pct, signedUsd, usd } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { useServiceConfig } from "@/lib/hooks";
 import type { ConfigParamsDto, MarketDto } from "@/lib/types";
 import { useToast } from "./toast";
-import { Badge, Button, Card, Input, Label } from "./ui";
+import { Button, focusRing, Input, Label } from "./ui";
 import type { AppWallet } from "./wallet";
 import { isResolved, isTrading } from "@/lib/phase";
 
 export function HealthBar({ ratioBps, maintBps }: { ratioBps: bigint | null; maintBps: number }) {
   if (ratioBps === null) {
-    return <div className="h-2 rounded-full bg-muted" aria-label="Health unavailable: no live price" role="img" />;
+    return <div className="h-1.5 rounded-full bg-muted" aria-label="Health unavailable: no live price" role="img" />;
   }
   const ratio = Number(ratioBps) / 10_000;
   const maint = maintBps / 10_000;
@@ -31,9 +31,19 @@ export function HealthBar({ ratioBps, maintBps }: { ratioBps: bigint | null; mai
       aria-valuemax={100}
       aria-valuenow={Math.round(ratio * 100)}
       aria-valuetext={`Margin ratio ${pct(ratio)}, liquidation at ${pct(maint, 0)}`}
-      className="h-2 overflow-hidden rounded-full bg-muted"
+      className="h-1.5 overflow-hidden rounded-full bg-muted"
     >
-      <div className={cn("h-full rounded-full transition-[width] duration-300", tone)} style={{ width: `${Math.max(4, fill * 100)}%` }} />
+      <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out-quart", tone)} style={{ width: `${Math.max(4, fill * 100)}%` }} />
+    </div>
+  );
+}
+
+function Cell({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="min-w-0 bg-card px-4 py-3">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="mt-1.5 truncate font-mono text-sm tabular-nums">{children}</dd>
+      {hint && <dd className="mt-0.5 truncate text-xs text-subtle">{hint}</dd>}
     </div>
   );
 }
@@ -105,54 +115,67 @@ export function PositionCard({
   }
 
   return (
-    <Card className="space-y-4 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article aria-labelledby={`${id}-title`} className="border border-border bg-card">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-4 py-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Badge tone={d.outcome === 0 ? "yes" : "no"}>{d.outcome === 0 ? "YES" : "NO"}</Badge>
-            <span className="text-xs text-muted-foreground">{formatLeverage(d.leverageBps)}</span>
-          </div>
-          <Link href={`/market/${d.market}`} className="mt-1 block truncate text-base font-medium hover:underline">
+          <p className="flex items-center gap-2 font-mono text-xs">
+            <span className={cn("font-semibold", d.outcome === 0 ? "text-yes" : "text-no")}>{d.outcome === 0 ? "YES" : "NO"}</span>
+            <span className="text-foreground">{formatLeverage(d.leverageBps)}</span>
+            <span className="text-subtle">opened {dateTime(d.openedTs)}</span>
+          </p>
+          <Link
+            id={`${id}-title`}
+            href={`/market/${d.market}`}
+            className={cn("mt-1 block truncate rounded-sm font-medium hover:underline", focusRing)}
+          >
             {market?.title ?? d.market}
           </Link>
-          {market && <p className="text-xs text-muted-foreground">YES = {market.yesLabel}</p>}
+          {market && <p className="text-xs text-muted-foreground">YES if {market.yesLabel}</p>}
         </div>
         <div className="text-right">
           <p className={cn("font-mono text-lg tabular-nums", health && health.pnl > 0n && "text-yes", health && health.pnl < 0n && "text-no")}>
             {health ? signedUsd(health.pnl) : "—"}
           </p>
-          <p className="text-xs text-muted-foreground">unrealized P&L</p>
+          <p className="eyebrow">Unrealized P&amp;L</p>
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        <div><dt className="text-xs text-muted-foreground">Entry → mark</dt><dd className="whitespace-nowrap font-mono tabular-nums">{cents(d.entryPrice)} → {cents(mark)}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Size</dt><dd className="whitespace-nowrap font-mono tabular-nums">{usd(d.notional, 0)} · {(Number(d.shares) / 1e6).toFixed(1)} sh</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Margin</dt><dd className="font-mono tabular-nums">{usd(d.margin)}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Liquidation</dt><dd className="font-mono tabular-nums text-warning">{liq === 0n ? "None" : cents(liq)}</dd></div>
+      <dl className="grid grid-cols-2 gap-px border-y border-border bg-border sm:grid-cols-4">
+        <Cell label="Entry → mark">
+          {cents(d.entryPrice)} → {cents(mark)}
+        </Cell>
+        <Cell label="Size" hint={`${(Number(d.shares) / 1e6).toFixed(1)} shares`}>
+          {usd(d.notional, 0)}
+        </Cell>
+        <Cell label="Margin" hint={`${usd(deposited)} paid in with fees`}>
+          {usd(d.margin)}
+        </Cell>
+        <Cell label="Liquidation" hint={paidInFull ? "paid in full" : undefined}>
+          <span className={liq === 0n ? undefined : "text-warning"}>{liq === 0n ? "None" : cents(liq)}</span>
+        </Cell>
       </dl>
 
-      <div className="space-y-1.5">
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>Health</span>
-          <span className="tabular-nums">
-            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · ${paidInFull ? "paid in full, never liquidated" : `liquidation at ${cents(liq)}`}` : "no live price"}
+      <div className="space-y-2 px-4 py-3">
+        <div className="flex justify-between gap-4 text-xs">
+          <span className="eyebrow">Health</span>
+          <span className="font-mono tabular-nums text-muted-foreground">
+            {health ? `margin ratio ${pct(Number(health.marginRatioBps) / 10_000)} · liquidates at ${pct(params.maintMarginBps / 10_000, 0)}` : "no live price"}
           </span>
         </div>
         <HealthBar ratioBps={health?.marginRatioBps ?? null} maintBps={params.maintMarginBps} />
       </div>
 
       {open ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-end">
           <form
-            className="flex flex-1 items-end gap-2"
+            className="flex flex-1 items-end gap-2 sm:max-w-sm"
             onSubmit={(e) => {
               e.preventDefault();
               void act("margin");
             }}
           >
-            <div className="flex-1 space-y-1">
-              <Label htmlFor={`${id}-topup`} className="text-xs">Add margin (USDC)</Label>
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor={`${id}-topup`}>Add margin, USDC</Label>
               <Input id={`${id}-topup`} inputMode="decimal" autoComplete="off" placeholder="0.00" value={topUp} onChange={(e) => setTopUp(e.target.value)} />
             </div>
             <Button type="submit" variant="secondary" loading={busy === "margin"} disabled={!topUp || busy !== null}>
@@ -160,7 +183,8 @@ export function PositionCard({
             </Button>
           </form>
           <Button
-            variant="outline"
+            variant="primary"
+            className="sm:ml-auto"
             onClick={() => void act("close")}
             loading={busy === "close"}
             disabled={busy !== null || !side?.tradable || freshness.stale}
@@ -169,19 +193,24 @@ export function PositionCard({
           </Button>
         </div>
       ) : (
-        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
           {market?.status === "Closed"
-            ? "The source stopped trading. This position settles automatically at $1 or $0 when the result is in."
+            ? "The source stopped trading. This position settles by itself at $1 or $0 when the result is in."
             : isResolved(market) || market?.status === "Voided"
               ? "Market resolved. Settlement is on its way."
               : "Market unavailable."}
         </p>
       )}
       {open && freshness.stale && (
-        <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-xs">{freshness.message("close")}</p>
+        <p role="status" className="border-t border-border bg-warning-soft px-4 py-2 text-xs">
+          {freshness.message("close")}
+        </p>
       )}
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-      <p className="text-xs text-muted-foreground">Deposited {usd(deposited)} including fees · opened {dateTime(d.openedTs)}</p>
-    </Card>
+      {error && (
+        <p role="alert" className="border-t border-border px-4 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </article>
   );
 }
