@@ -119,8 +119,12 @@ runs back to back.
    deployer never drops under 0.5 SOL during the upgrade.
 2. Put a Solana CLI 4.x first on `PATH` (v3 programs need it), then run `pnpm upgrade:devnet`
    (`ANCHOR=true` skips the rebuild, so the tested binary is the one deployed).
-3. Redeploy the backend from a clean export. The price service switches from the old LP instructions
-   to signed share-price quotes, and turns on partial closes, as soon as it reads the current config.
+3. The price service reloads the config on a timer: it switches from the old LP instructions to
+   signed share-price quotes, and turns on partial closes, within a minute (no redeploy needed).
+4. Limits that are off after the resize are set with `pnpm --filter @solpred/scripts set-config`
+   (`--min-open-price 0.02 --max-open-price 0.98`, `--side-cap-bps`, `--min-hold-secs`): it copies every
+   other value from the live config, prints the change, sends only with `--yes`, and re-reads the config
+   to confirm nothing else moved.
 
 Markets created before the upgrade keep working: the new per-side reserve fits in space their source
 id left free (ids up to 48 characters; the longest listed is 31).
