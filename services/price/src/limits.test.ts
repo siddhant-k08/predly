@@ -50,7 +50,7 @@ test("limits come from the environment, with defaults, and reject nonsense", () 
   assert.throws(() => rateLimitConfig({ TX_PER_IP_MINUTE: "lots" }));
 });
 
-async function server(opts: { hops: number; faucetPerIpHour?: number; createsAccount?: boolean; lpCreatesAccount?: boolean }) {
+async function server(opts: { hops: number; faucetPerIpHour?: number; createsAccount?: boolean; lpCreatesAccount?: boolean; readsPerIpMinute?: number }) {
   const quiet = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Logger;
   const cosigner = {
     faucetCreatesAccount: async () => opts.createsAccount ?? false,
@@ -58,12 +58,12 @@ async function server(opts: { hops: number; faucetPerIpHour?: number; createsAcc
     lpDepositCreatesAccount: async () => opts.lpCreatesAccount ?? false,
     buildLpDeposit: async () => ({ txId: "t", transaction: "x", expiresAt: 0 }),
   };
-  const limits = new RateLimits({ ...DEFAULT_RATE_LIMITS, trustProxyHops: opts.hops, faucetPerIpHour: opts.faucetPerIpHour ?? 2, newWalletsPerHour: 1 });
+  const limits = new RateLimits({ ...DEFAULT_RATE_LIMITS, trustProxyHops: opts.hops, faucetPerIpHour: opts.faucetPerIpHour ?? 2, newWalletsPerHour: 1, readsPerIpMinute: opts.readsPerIpMinute ?? 600 });
   return createServer({
     env: { markNotionalUsd: 500, maxMarkDiscount: 0.03, quoteTtlSecs: 20 } as never,
     log: quiet,
     getProtocol: () => ({}) as never,
-    tracker: { list: () => [] } as never,
+    tracker: { list: () => [], get: () => undefined, markets: new Map() } as never,
     rights: dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }),
     history: {} as never,
     cosigner: cosigner as never,
@@ -132,4 +132,31 @@ test("an LP deposit that would create the owner's LP account draws on the faucet
 
   const known = await server({ hops: 0, faucetPerIpHour: 10, lpCreatesAccount: false });
   for (const ip of ["3.3.3.3", "4.4.4.4", "5.5.5.5"]) assert.equal((await deposit(known, ip)).statusCode, 200, "deposits into an existing LP account are not limited");
+});
+
+test("reads are limited per network, the health check is not, and a history request for an address that is no market is refused", async () => {
+  const app = await server({ hops: 0, readsPerIpMinute: 2 });
+  const history = (ip: string) => app.inject({ url: `/history?market=${OWNER}`, remoteAddress: ip });
+  const unknown = await history("3.3.3.3");
+  assert.equal(unknown.statusCode, 404);
+  assert.match(unknown.json().error, /Unknown market/);
+  assert.equal((await history("3.3.3.3")).statusCode, 404);
+  const third = await history("3.3.3.3");
+  assert.equal(third.statusCode, 429);
+  assert.ok(Number(third.headers["retry-after"]) > 0);
+  assert.equal((await app.inject({ url: "/health", remoteAddress: "3.3.3.3" })).statusCode, 200);
+  assert.equal((await history("4.4.4.4")).statusCode, 404, "another network has its own budget");
+});
+
+test("streams are capped per network and in all, and a closed stream frees its slot", () => {
+  const l = new RateLimits({ ...DEFAULT_RATE_LIMITS, streamsPerIp: 2, streamsTotal: 3 });
+  assert.equal(l.openStream("1.1.1.1"), null);
+  assert.equal(l.openStream("1.1.1.1"), null);
+  assert.match(l.openStream("1.1.1.1")?.message ?? "", /already has 2 open streams/);
+  assert.equal(l.openStream("2.2.2.2"), null);
+  assert.match(l.openStream("3.3.3.3")?.message ?? "", /as many open streams as it serves/);
+  l.closeStream("1.1.1.1");
+  assert.equal(l.openStream("3.3.3.3"), null);
+  l.closeStream("9.9.9.9");
+  assert.match(l.openStream("4.4.4.4")?.message ?? "", /as many open streams/, "closing a stream that never opened frees nothing");
 });

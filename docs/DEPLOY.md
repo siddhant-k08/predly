@@ -177,6 +177,8 @@ what keeps the sponsor funded.
 | `TX_PER_IP_MINUTE` | 60 | transactions built for one network |
 | `OPENS_PER_IP_HOUR` | 60 | new positions per network (each holds rent until it closes) |
 | `SUBMITS_PER_IP_MINUTE` | 60 | signed transactions submitted for the sponsor to pay |
+| `READS_PER_IP_MINUTE` | 600 | reads (every GET except `/health`) for one network |
+| `STREAMS_PER_IP` / `STREAMS_TOTAL` | 4 / 200 | open `/stream` connections per network and in all |
 | `TRUST_PROXY_HOPS` | 0 | proxies in front of the service; `deploy/aws` sets 2 (Caddy, then the supervisor's gateway) |
 
 A refused request gets HTTP 429 with a `Retry-After` header and a message saying when to try again.

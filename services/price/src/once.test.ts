@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OncePerKey } from "./once";
+import { Cached, OncePerKey } from "./once";
 
 test("a second submit of the same transaction while the first runs gets the first one's result, and the work runs once", async () => {
   const once = new OncePerKey<string>();
@@ -38,4 +38,24 @@ test("different transactions run independently", async () => {
   const [a, b] = [once.run("tx-a", async () => "a"), once.run("tx-b", async () => "b")];
   assert.notEqual(a, b);
   assert.deepEqual(await Promise.all([a, b]), ["a", "b"]);
+});
+
+test("a cached value is reused for its lifetime, one computation serves everyone asking meanwhile, and a failure is not kept", async () => {
+  let clock = 1_000;
+  const cached = new Cached<number>(3_000, () => clock);
+  let runs = 0;
+  const value = async () => ++runs;
+  const [a, b] = [cached.get(value), cached.get(value)];
+  assert.equal(b, a);
+  assert.equal(await a, 1);
+  clock += 2_999;
+  assert.equal(await cached.get(value), 1, "within 3 s: the same valuation");
+  clock += 1;
+  assert.equal(await cached.get(value), 2, "after 3 s: a new one");
+  clock += 3_000;
+  const failed = cached.get(async () => {
+    throw new Error("the pool changed during three reads in a row");
+  });
+  await assert.rejects(failed, /three reads/);
+  assert.equal(await cached.get(value), 3, "a failure is dropped, so the next request computes again at once");
 });

@@ -35,6 +35,7 @@ function int(v: unknown, name: string): number {
 }
 
 const BOOK_LEVELS = 50;
+const STREAM_BUFFER_BYTES = 1 << 20;
 
 function markJson(m: OutcomeMark | undefined, staleReason?: string, sizing?: SizingConfig) {
   if (!m) return null;
@@ -221,7 +222,9 @@ export async function createServer(deps: {
 
   app.get<{ Querystring: { market?: string; since?: string } }>("/history", async (req) => {
     const market = addr(req.query.market, "market");
-    if (pausedView(tracker.get(market))) throw new HttpError(409, rights.reason, { paused: true });
+    const view = tracker.get(market);
+    if (!view) throw new HttpError(404, "Unknown market");
+    if (pausedView(view)) throw new HttpError(409, rights.reason, { paused: true });
     const since = req.query.since ? Number(req.query.since) : Date.now() - 24 * 3600 * 1000;
     return history.get(market, since);
   });
@@ -231,13 +234,21 @@ export async function createServer(deps: {
   );
 
   app.get("/stream", (req, reply) => {
+    refuse(limits.openStream(req.ip));
+    req.raw.on("close", () => limits.closeStream(req.ip));
     reply.raw.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
       connection: "keep-alive",
       "access-control-allow-origin": "*",
     });
-    const send = (v: MarketView) => reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing, rights), bigintJson)}\n\n`);
+    const send = (v: MarketView) => {
+      if (reply.raw.writableLength > STREAM_BUFFER_BYTES) {
+        reply.raw.destroy();
+        return;
+      }
+      reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing, rights), bigintJson)}\n\n`);
+    };
     tracker.on("tick", send);
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
     req.raw.on("close", () => {
@@ -249,6 +260,7 @@ export async function createServer(deps: {
   type Body = Record<string, unknown>;
   app.addHook("preHandler", async (req) => {
     const path = req.routeOptions.url ?? "";
+    if (req.method === "GET" && path !== "/health") return refuse(limits.read(req.ip));
     if (req.method !== "POST" || !path.startsWith("/tx/")) return;
     if (path === "/tx/submit") return refuse(limits.submit(req.ip));
     if (path === "/tx/faucet") return refuse(limits.faucet(req.ip));

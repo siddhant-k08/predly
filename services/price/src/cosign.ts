@@ -71,7 +71,9 @@ import {
 } from "@solpred/sdk";
 import { EXPIRED_MESSAGE, JournalError, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
 import type { MarketTracker, MarketView } from "./tracker";
-import { OncePerKey } from "./once";
+import { Cached, OncePerKey } from "./once";
+
+const LP_QUOTE_CACHE_MS = 3_000;
 
 export class HttpError extends Error {
   constructor(
@@ -149,6 +151,7 @@ function metaOf(p: Pending): SubmissionMeta {
 export class CoSigner {
   private readonly pending = new Map<string, Pending>();
   private readonly submitting = new OncePerKey<SubmitResult>();
+  private readonly lpSummary = new Cached<Awaited<ReturnType<CoSigner["valueLpQuoteNow"]>>>(LP_QUOTE_CACHE_MS);
   readonly submissions: Submissions;
   private readonly watching = new Set<string>();
   private reconciling = false;
@@ -584,7 +587,11 @@ export class CoSigner {
     return { ix, quote };
   }
 
-  async lpQuoteSummary() {
+  lpQuoteSummary() {
+    return this.lpSummary.get(() => this.valueLpQuoteNow());
+  }
+
+  async valueLpQuoteNow() {
     if (this.protocol.configLegacy) {
       const pool = await loadPool(this.rpc, this.protocol.programAddress);
       const book = vaultMath.lpQuotePrice(pool.lpAssets, pool.lpSupply);

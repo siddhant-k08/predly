@@ -7,6 +7,9 @@ export type RateLimitConfig = {
   txPerIpMinute: number;
   opensPerIpHour: number;
   submitsPerIpMinute: number;
+  readsPerIpMinute: number;
+  streamsPerIp: number;
+  streamsTotal: number;
 };
 
 export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
@@ -18,6 +21,9 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   txPerIpMinute: 60,
   opensPerIpHour: 60,
   submitsPerIpMinute: 60,
+  readsPerIpMinute: 600,
+  streamsPerIp: 4,
+  streamsTotal: 200,
 };
 
 const ENV_NAMES: Record<keyof RateLimitConfig, string> = {
@@ -29,6 +35,9 @@ const ENV_NAMES: Record<keyof RateLimitConfig, string> = {
   txPerIpMinute: "TX_PER_IP_MINUTE",
   opensPerIpHour: "OPENS_PER_IP_HOUR",
   submitsPerIpMinute: "SUBMITS_PER_IP_MINUTE",
+  readsPerIpMinute: "READS_PER_IP_MINUTE",
+  streamsPerIp: "STREAMS_PER_IP",
+  streamsTotal: "STREAMS_TOTAL",
 };
 
 export function rateLimitConfig(env: Record<string, string | undefined> = process.env): RateLimitConfig {
@@ -102,6 +111,9 @@ export class RateLimits {
   private readonly tx: SlidingWindow;
   private readonly opens: SlidingWindow;
   private readonly submits: SlidingWindow;
+  private readonly reads: SlidingWindow;
+  private readonly streams = new Map<string, number>();
+  private streamsOpen = 0;
 
   constructor(readonly cfg: RateLimitConfig) {
     this.faucetHour = new SlidingWindow(cfg.faucetPerIpHour, HOUR);
@@ -111,6 +123,7 @@ export class RateLimits {
     this.tx = new SlidingWindow(cfg.txPerIpMinute, 60_000);
     this.opens = new SlidingWindow(cfg.opensPerIpHour, HOUR);
     this.submits = new SlidingWindow(cfg.submitsPerIpMinute, 60_000);
+    this.reads = new SlidingWindow(cfg.readsPerIpMinute, 60_000);
   }
 
   private all(key: string, now: number, rules: [SlidingWindow, (secs: number) => string][]): Refusal | null {
@@ -154,7 +167,28 @@ export class RateLimits {
     return minute ? { retryAfterSecs: minute, message: `Too many submissions from this network. Try again in ${wait(minute)}.` } : null;
   }
 
+  read(ip: string, now = Date.now()): Refusal | null {
+    const secs = this.reads.take(ip, now);
+    return secs ? { retryAfterSecs: secs, message: `Too many requests from this network. Try again in ${wait(secs)}.` } : null;
+  }
+
+  openStream(ip: string): Refusal | null {
+    if ((this.streams.get(ip) ?? 0) >= this.cfg.streamsPerIp) return { retryAfterSecs: 60, message: `This network already has ${this.cfg.streamsPerIp} open streams. Close one and try again.` };
+    if (this.streamsOpen >= this.cfg.streamsTotal) return { retryAfterSecs: 60, message: "The server has as many open streams as it serves. Try again in a minute." };
+    this.streams.set(ip, (this.streams.get(ip) ?? 0) + 1);
+    this.streamsOpen += 1;
+    return null;
+  }
+
+  closeStream(ip: string): void {
+    const n = this.streams.get(ip) ?? 0;
+    if (n <= 0) return;
+    if (n === 1) this.streams.delete(ip);
+    else this.streams.set(ip, n - 1);
+    this.streamsOpen -= 1;
+  }
+
   prune(now = Date.now()): void {
-    for (const w of [this.faucetHour, this.faucetDay, this.walletsHour, this.walletsDay, this.tx, this.opens, this.submits]) w.prune(now);
+    for (const w of [this.faucetHour, this.faucetDay, this.walletsHour, this.walletsDay, this.tx, this.opens, this.submits, this.reads]) w.prune(now);
   }
 }
