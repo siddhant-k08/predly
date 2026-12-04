@@ -35,7 +35,7 @@ export function program(f: Facts): TopicBody {
   const c = f.cfg;
   const P = c.params;
   return {
-    intro: "The vault is a single Anchor program that holds every position, the pool and the insurance fund. This page lists its deployment, instructions, accounts, quote format, events and errors.",
+    intro: "Use the devnet addresses below to inspect the vault in an explorer. To build a transaction, match the instruction to its signer and derive the required accounts from the seeds listed here.",
     sections: [
       {
         title: "Deployment",
@@ -52,7 +52,7 @@ export function program(f: Facts): TopicBody {
             ["Admin", addrLink(P.admin, P.admin)],
             ["Treasury", addrLink(P.treasury, P.treasury)],
           ], { align: ["l", "l"] }),
-          p(`Cluster: Solana ${c.cluster}. The price signer and the operator must be different keys; the program refuses a configuration where they match.`),
+          p(`These addresses belong to Solana ${c.cluster}. The program requires separate keys for signing prices and operating markets.`),
         ],
       },
       {
@@ -87,7 +87,7 @@ export function program(f: Facts): TopicBody {
       {
         title: "Accounts",
         blocks: [
-          p("Every account the vault owns is a program-derived address. Seeds are UTF-8 strings followed by the listed keys."),
+          p("The vault derives the addresses below from seeds. Literal seed names use UTF-8. Public keys use their raw bytes."),
           table(["Account", "Seeds"], [
             ["Config", "`config`"],
             ["Pool", "`pool`"],
@@ -107,7 +107,7 @@ export function program(f: Facts): TopicBody {
       {
         title: "Signed quotes",
         blocks: [
-          p("Every trade and LP transaction carries an Ed25519 signature check immediately before the vault instruction. The signature, key and message must all sit inside that check instruction, the key must be the price signer, and the message must be exactly these 178 bytes:"),
+          p("For opens, closes, partial closes and LP transactions, put the Ed25519 verification instruction immediately before the vault instruction. Include the signature, the configured price signer’s public key and the 178-byte message in the verification instruction itself."),
           table(["Bytes", "Field", "Encoding"], [
             ["16", "Domain, `solpred:quote:v1`", "ASCII"],
             ["32", "Vault program id", "Public key"],
@@ -127,7 +127,7 @@ export function program(f: Facts): TopicBody {
       {
         title: "Events",
         blocks: [
-          p("The vault emits an Anchor event for every change. The indexer stores them all; the event names below are the `name` values it serves."),
+          p("Filter the indexer’s [event feed](/docs/api#get-api-events) by the exact event name in the first column."),
           table(["Event", "Emitted when"], [
             ["`PositionOpened`", "A position opens"],
             ["`MarginAdded`", "Margin is added"],
@@ -157,14 +157,14 @@ export function program(f: Facts): TopicBody {
       {
         title: "Errors",
         blocks: [
-          p("The errors a trader or LP can meet. The code is the custom program error number shown by explorers and wallets."),
+          p("Match the custom error number in your wallet or explorer to the program message below."),
           table(["Code", "Message", "What to do"], USER_ERRORS.map(([name, action]) => vaultError(name, action)).sort((a, b) => Number(a[0]) - Number(b[0])), { align: ["r", "l", "l"] }),
         ],
       },
       {
         title: "Admin limits",
         blocks: [
-          p("`set_config` refuses any configuration outside these bounds, so the admin key cannot set them further."),
+          p("The vault rejects a parameter change outside the allowed range. The last column shows the configured value."),
           table(["Parameter", "Allowed", "Now"], [
             ["Highest leverage", "1× to 10×", lev(P.maxLeverageBps)],
             ["Entry margin", "Above the maintenance margin, up to 100%", pct(P.entryMarginBps)],

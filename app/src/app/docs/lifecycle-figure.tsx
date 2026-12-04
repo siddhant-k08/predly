@@ -1,7 +1,7 @@
 const PHASES = [
   { title: "Active", detail: "New positions open" },
-  { title: "Reduce-only", detail: "No opens; cut to 1×" },
-  { title: "Closed", detail: "Closing marks frozen" },
+  { title: "Reduce-only", detail: "Reduce exposure" },
+  { title: "Closed", detail: "Trading ends" },
   { title: "Settling", detail: "Result recorded" },
   { title: "Settled", detail: "Every position paid" },
 ];
@@ -24,7 +24,7 @@ export function LifecycleFigure() {
     <div className="map-scroll" tabIndex={0} role="region" aria-label="Market lifecycle, scroll horizontally on small screens">
       <svg viewBox="0 0 732 196" className="system-svg" role="img" aria-labelledby="life-title life-desc">
         <title id="life-title">Market lifecycle</title>
-        <desc id="life-desc">A market is Active and takes new positions until its reduce-only time. In reduce-only it takes no new positions and leveraged positions are cut to 1×. When Kalshi closes the market it is Closed and the closing marks are frozen. When Kalshi's result is recorded it is Settling, and once the last position is paid out it is Settled. A void result instead makes it Voided, and every position is refunded.</desc>
+        <desc id="life-desc">A market is Active and takes new positions until its reduce-only time. In reduce-only it takes no new positions and leveraged positions are cut to 1×. Trading ends at Closed. If at-risk positions remain, the relayer attempts to freeze a closing snapshot. When Kalshi's result is recorded it is Settling, and once the last position is paid out it is Settled. A void result instead makes it Voided, and every position is refunded.</desc>
         <defs>
           <marker id="life-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M0 0 L8 4 L0 8 Z" fill="var(--map-wire)" />

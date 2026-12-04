@@ -1,4 +1,4 @@
-import { event, example, field, marketLink, side } from "../examples";
+import { event, example, field, marketLink, PARAMS_THEN, side } from "../examples";
 import { addrLink, cents, dur, exact, lev, pct, signedExact, stamp, txLink, usdc, type Facts } from "../facts";
 import { figure, math, note, p, table, type TopicBody } from "../model";
 
@@ -25,7 +25,7 @@ export function lifecycle(f: Facts): TopicBody {
   const journey = example("journey");
   const cut = event("journey", "PositionDeleveraged");
   return {
-    intro: "A market is listed from Kalshi, takes new positions until its reduce-only time, has its leveraged positions cut to 1× before it closes, and pays out from Kalshi's result.",
+    intro: "A market has two deadlines to watch. Reduce-only is the last chance to open a position. Once trading closes, any remaining shares follow the closing and settlement rules below.",
     sections: [
       {
         title: "Phases",
@@ -44,7 +44,7 @@ export function lifecycle(f: Facts): TopicBody {
       {
         title: "Listing",
         blocks: [
-          p("Market sync checks a fixed list of Kalshi series every 5 minutes and keeps one or two markets open in each. In a series it takes the markets with the earliest close whose reduce-only time is still at least 15 minutes away, and picks the strike whose YES price is nearest 50¢. Both sides must pass the new-position checks on [Oracle and pricing](/docs/pricing#when-a-side-takes-new-positions), with prices between 10¢ and 90¢."),
+          p("Every five minutes, market sync looks for the earliest event in each configured Kalshi series with at least 15 minutes of trading left before reduce-only. It favors strikes near 50¢ and requires both sides to qualify for an open between 10¢ and 90¢. See [pricing checks](/docs/pricing#when-a-side-takes-new-positions)."),
           table(["Series", "Example market", "Reduce-only before close"], SERIES.map(([s, t, r]) => [`\`${s}\``, t, r]), { align: ["l", "l", "r"], caption: "The series listed on devnet, with real markets from 3 Dec 2026." }),
           p("Each market's close time is Kalshi's. Its address derives from `sha256(1 ‖ ticker)`, so a market is listed once."),
         ],
@@ -52,16 +52,17 @@ export function lifecycle(f: Facts): TopicBody {
       {
         title: "Reduce-only",
         blocks: [
-          p("At the reduce-only time new positions stop. You can still add margin, close or partly close. If Kalshi moves a close earlier, the relayer moves reduce-only earlier by the same lead; it never moves later."),
+          p("You can still close, reduce or add margin during reduce-only trading. An earlier source close can bring the cutoff forward. The relayer cannot push it back."),
           p("The liquidator then cuts every leveraged position that still has equity to 1× at the mark. It closes just enough shares that the margin pays for the rest in full, and realizes the P&L and fees on the shares it closes. A position with no equity left is liquidated instead."),
-          p(`A 1× position can lose at most what was put in, so when the market resolves against it the pool has nothing to cover. [One real position](/docs/liquidation#one-position-from-open-to-settlement) was cut ${Number(field(cut, "ts")) - journey.source!.reduceOnlyTs} seconds after its market turned reduce-only, from ${exact(field(cut, "sharesBefore"))} shares to ${exact(field(cut, "sharesAfter"))}.`),
+          p(`[This devnet position](/docs/liquidation#one-position-from-open-to-settlement) went from ${exact(field(cut, "sharesBefore"))} shares to ${exact(field(cut, "sharesAfter"))} shares ${Number(field(cut, "ts")) - journey.source!.reduceOnlyTs} seconds into reduce-only trading. The remaining shares were fully paid.`),
         ],
       },
       {
         title: "Closing snapshot",
         blocks: [
           p(`When Kalshi reports the market closed and some positions are still at risk, meaning not paid in full, the relayer writes a fresh snapshot and freezes its marks as the closing marks, in one transaction. For the next ${closing} only the operator processes those positions; after that anyone can.`),
-          p("Each position at risk is cut to 1× at the closing mark if it has equity, or closed out at that mark if not. The holding fee stops at the freeze. A position still waiting for this cannot be settled."),
+          p("With a frozen mark, a position with equity left is cut to 1×. A position with no equity closes at that mark. Holding fees stop at the freeze, and an at-risk position must finish this step before settlement."),
+          p("If the result arrives first, the relayer tries to freeze the latest usable pre-result snapshot. If none is available, outstanding positions can settle at the binary result. An outage across the close can therefore change the payout."),
         ],
       },
       {
@@ -78,13 +79,13 @@ export function lifecycle(f: Facts): TopicBody {
             "won:   paid out = margin + shares × (1 − entry price) − profit fee − holding fee",
             "lost:  paid out = margin − shares × entry price − holding fee, at least 0",
           ),
-          p(`Anyone can settle a position. The relayer settles four per transaction every 15 s, and its health check reports settlement as overdue if positions are still open ${dur(P.settleWindowSecs)} after the result. The position account's rent goes back to whoever paid it: the fee sponsor, for positions opened in the app.`),
-          p(`A real example, ${addrLink(win.position!)} in ${marketLink("win")}: ${usdc(field(wOpen, "marginIn"))} at ${lev(Number(field(wOpen, "leverageBps")))} on ${side(wOpen)}${side(wOpen) === "YES" ? `, ${win.source!.yes},` : ""} at ${cents(field(wOpen, "entryPrice"))}, opened in ${txLink(wOpen.signature)} and settled in ${txLink(wSettle.signature)}.`),
+          p(`Anyone can submit settlement. The relayer normally tries every 15 seconds in batches of up to four positions. It reports a late settlement if positions remain open ${dur(P.settleWindowSecs)} after resolution. Closing a position account returns its rent to the original payer, usually the app’s sponsor.`),
+          p(`${addrLink(win.position!)} opened in ${marketLink("win")} with ${usdc(field(wOpen, "marginIn"))} at ${lev(Number(field(wOpen, "leverageBps")))} on ${side(wOpen)}. Entry was ${cents(field(wOpen, "entryPrice"))}. Compare the opening record ${txLink(wOpen.signature)} with the settlement ${txLink(wSettle.signature)}.`),
           table(["", "Devnet test USDC"], [
             ["Shares", exact(field(wOpen, "shares"))],
             ["Margin", exact(field(wOpen, "margin"))],
             [`Gain, shares × (100¢ − ${cents(field(wOpen, "entryPrice"))})`, signedExact(field(wSettle, "pnl"))],
-            [`Profit fee, ${pct(P.profitFeeBps)}`, exact(field(wSettle, "profitFee"))],
+            [`Profit fee, ${pct(PARAMS_THEN.profitFeeBps)}`, exact(field(wSettle, "profitFee"))],
             ["Holding fee", exact(field(wSettle, "holdingFee"))],
             ["Paid out", exact(field(wSettle, "payout"))],
           ], { align: ["l", "r"] }),
@@ -93,7 +94,7 @@ export function lifecycle(f: Facts): TopicBody {
       {
         title: "Voids",
         blocks: [
-          p("A voided market refunds every position its margin, its open fee and the holding fees it paid, so nothing is won or lost."),
+          p("A void returns the margin still in the position plus refundable opening and previously collected holding fees. The vault caps the fee refund at the funds available after protecting other positions’ reserves. Earlier closes and liquidations still stand."),
           p(`${addrLink(vd.position!)} put ${usdc(field(vOpen, "marginIn"))} on ${side(vOpen)} in ${marketLink("void")} at ${lev(Number(field(vOpen, "leverageBps")))}, opened in ${txLink(vOpen.signature)}. The market was voided on devnet, and settlement in ${txLink(vSettle.signature)} returned ${exact(field(vSettle, "payout"))}: margin ${exact(field(vOpen, "margin"))} plus the ${exact(field(vOpen, "openFee"))} open fee.`),
           note(stamp(f)),
         ],

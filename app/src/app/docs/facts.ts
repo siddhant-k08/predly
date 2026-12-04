@@ -60,6 +60,6 @@ export const day = (ts: number | string) =>
 
 export function stamp(f: Facts): string {
   return f.live
-    ? `Live values from the on-chain config, read through the price service at ${when(f.at)}.`
-    : `The price service could not be reached, so these are the values read at ${when(f.at)}.`;
+    ? `Devnet configuration retrieved at ${when(f.at)}.`
+    : `Using the saved devnet configuration from ${when(f.at)}.`;
 }

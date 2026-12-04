@@ -9,13 +9,13 @@ export function pricing(f: Facts): TopicBody {
   const discount = cents(c.maxMarkDiscount * 1_000_000);
   const ttl = dur(c.quoteTtlSecs);
   return {
-    intro: "Prices come from Kalshi's order books. The price service turns each book into a mark, prices every trade for its size, signs the quote, and writes marks on-chain when a liquidation or a market's closing needs them.",
+    intro: "The mark is the price used to value a position. The execution price is what you pay or receive for a particular trade. Both start with bids on Kalshi, and they can differ even on the same book.",
     sections: [
       {
         title: "Source",
         blocks: [
-          p("Every listed market is a Kalshi market. The price service reads each one's order book through Kalshi's public API every 3 s while the market is open on-chain, including its reduce-only phase. A Kalshi book holds bids on both sides, YES and NO."),
-          p("Each side is priced from its own bids, so the YES and NO marks need not add up to 100¢. The other side's best bid sets this side's best ask: a NO bid at 40¢ is a YES ask at 60¢. A price's timestamp is the moment the service read the book."),
+          p("The price service polls Kalshi while the market is active on-chain, including reduce-only trading. Each book contains separate YES and NO bids. The default polling interval is three seconds."),
+          p("The best NO bid implies the best YES ask, and vice versa. The two marks can sum to less or more than 100¢ because each uses its own bid depth. The price timestamp records when the service read the book."),
         ],
       },
       {
@@ -28,13 +28,13 @@ export function pricing(f: Facts): TopicBody {
             "            moving at most 5¢ per update and kept within 1¢ to 99¢",
           ),
           p(`If the bids cannot raise ${ref}, the side has no mark and cannot be traded. The median and the 5¢ step keep one odd book from moving every position at once. After a gap longer than ${ttl}, the next raw mark is taken as it is.`),
-          p("The service publishes both numbers: `mark` is the smoothed one and `index` the raw one. The vault only ever uses `mark`."),
+          p("In `/marks`, `index` is the raw price and `mark` is the guarded price used for risk. In `/markets`, the raw price is called `rawMark`."),
         ],
       },
       {
         title: "When a side takes new positions",
         blocks: [
-          p("A side with a mark can be closed. To take new positions it also needs all of these, and the market card names the first one that fails:"),
+          p("Opening a position requires enough bids for a mark and all of the checks below. Closing uses the exit quote and still requires a fresh, tradable side."),
           table(["Check", "Limit"], [
             ["Asks exist", "The other side has at least one bid"],
             ["Spread, best ask − best bid", `At most ${spread}`],
@@ -51,21 +51,21 @@ export function pricing(f: Facts): TopicBody {
             "open price   = higher of mark and raw mark + impact",
             "close price  = lower of mark and raw mark − impact",
           ),
-          p("Opens take the higher of the two and closes the lower, so smoothing never prices a trade better than the book. An open is refused when your shares do not fit in the visible book, when they would sell more than " + discount + " below the best bid on average, or when the open price would pass " + (P.maxOpenPrice > 0 ? cents(P.maxOpenPrice) : "100¢") + ". The trade panel's **Largest size now** is the biggest notional that fits."),
+          p(`The service rejects an open if the book cannot cover its size, if the average falls more than ${discount} below the best bid, or if the entry would exceed ${P.maxOpenPrice > 0 ? cents(P.maxOpenPrice) : "100¢"}. **Largest size now** shows the largest opening notional the current book supports.`),
         ],
       },
       {
         title: "Submitting a quote",
         blocks: [
-          p(`A quote is good for ${ttl} from the book read it came from. When you submit the signed transaction, the service checks it again: the side's current price must still be within the larger of ${pct(c.slippageBps)} and 0.5¢ of the quoted price, or you are asked to request a new quote. Within that tolerance, the trade fills at the signed price.`),
+          p(`At submit time, the book used for the quote must be at most ${ttl} old. The service also compares the current base price with the base at quote time. The tolerance is the larger of ${pct(c.slippageBps)} of the signed price and 0.5¢. If the checks pass, the signed execution price stands. A new quote requires another signature.`),
           p(`The vault checks the quote's signature, its expiry and the age of its price, which may be up to ${dur(P.maxPriceAgeSecs)} old when the transaction lands.`),
         ],
       },
       {
         title: "Stale prices",
         blocks: [
-          p(`A price older than ${ttl} is stale. While a market's price is stale the service signs no quotes for it, closes included, the trade panel and Portfolio say so, and the liquidator pauses on that market. It all resumes on its own once Kalshi answers again.`),
-          p("While Kalshi stays silent for more than 5 minutes on a market still taking new positions, the price service reports a `live prices` problem on its health check. The pool's share price counts positions without a fresh price at their worst case for the pool."),
+          p(`After ${ttl} without a fresh book, the price service stops signing opens and closes for that market. Liquidations also wait for fresh prices. The last number on a chart may therefore be a price you can no longer trade.`),
+          p("After five minutes without a fresh price on a market accepting opens, the price service reports a `live prices` health problem. [LP valuation](/docs/liquidity#share-price) explains how the pool handles unpriced positions."),
         ],
       },
       {
@@ -78,7 +78,7 @@ export function pricing(f: Facts): TopicBody {
             ["`finalized` or `settled`, result yes", "ResolvedYes"],
             ["`finalized` or `settled`, result no", "ResolvedNo"],
             ["`finalized` or `settled`, any other result", "Voided"],
-            ["Any other status, such as `closed`", "Closed"],
+            ["Any other status, including `closed`", "Closed"],
           ], { align: ["l", "l"] }),
           p("A result snapshot sets the winning side's mark to 100¢ and the losing side's to 0¢; a void sets both to 0¢."),
         ],

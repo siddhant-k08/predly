@@ -1,4 +1,4 @@
-import { event, example, field, marketLink, side } from "../examples";
+import { event, example, field, marketLink, PARAMS_THEN, side } from "../examples";
 import { addrLink, cents, dur, exact, lev, pct, signedExact, stamp, txLink, usdc, type Facts } from "../facts";
 import { math, note, p, table, type TopicBody } from "../model";
 
@@ -15,19 +15,19 @@ export function trading(f: Facts): TopicBody {
   const priceRange = P.maxOpenPrice > 0 ? `${cents(P.minOpenPrice)} to ${cents(P.maxOpenPrice)}` : "any price strictly between 0¢ and 100¢";
 
   return {
-    intro: `A position buys YES or NO shares with margin and leverage. The vault fixes the entry price from a signed quote, reserves the most the pool could owe you, and charges a fee when you open, while you hold, and on profit.`,
+    intro: "Your margin buys exposure to one side of a market. When you close, your payout depends on how far that side moved, how many shares you close and the fees you owe.",
     sections: [
       {
         title: "Shares and prices",
         blocks: [
-          p("Every listed market has two sides. A YES share pays 1 devnet test USDC if the event happens and nothing if it does not; a NO share pays the reverse. Prices sit between 0¢ and 100¢, so a YES share at 67¢ costs 0.67 and returns 1 if YES wins."),
-          p(`Everything on a position is priced on its own side: a NO position's entry price, mark and liquidation price are NO prices. New positions open only at prices from ${priceRange}.`),
+          p("YES and NO shares have opposite payouts at resolution. Before resolution you can sell either side at its quoted exit price."),
+          p(`For a NO position, read the NO mark when comparing entry, exit and liquidation prices. The current range for opening either side is ${priceRange}.`),
         ],
       },
       {
         title: "Position math",
         blocks: [
-          p("You choose the margin you put in and a leverage. The vault works out the rest when the position opens:"),
+          p("At entry, leverage determines the notional value of your trade. The opening fee comes out of your margin."),
           math(
             "notional    = margin in × leverage",
             `open fee    = notional × ${pct(P.openFeeBps)}`,
@@ -35,40 +35,40 @@ export function trading(f: Facts): TopicBody {
             "shares      = notional ÷ entry price",
             "max payout  = shares × (1 − entry price)",
           ),
-          p("Max payout is the most the pool can lose to the position: what the shares pay if your side wins, less the notional paid for them. The pool reserves it when the position opens and releases it when the position ends. Amounts have six decimals, and rounding favours the pool: notional and shares round down, fees and max payout round up."),
-          p(`A real devnet position, ${addrLink(example("flat").position!)}: ${usdc(field(flatOpen, "marginIn"))} devnet test USDC at ${lev(Number(field(flatOpen, "leverageBps")))} on ${side(flatOpen)} at ${cents(field(flatOpen, "entryPrice"))} in ${marketLink("flat")}, opened in ${txLink(flatOpen.signature)}.`),
-          table(["", "Devnet test USDC"], [
+          p("Max payout is the pool’s maximum liability before fees. Your remaining margin is accounted for separately. Notional and shares round down to six decimals. The opening fee and reserve round up."),
+          p(`${addrLink(example("flat").position!)} opened with ${usdc(field(flatOpen, "marginIn"))} devnet test USDC at ${lev(Number(field(flatOpen, "leverageBps")))} on ${side(flatOpen)} in ${marketLink("flat")}. The entry price was ${cents(field(flatOpen, "entryPrice"))}. See ${txLink(flatOpen.signature)}.`),
+          table(["At entry", "Amount"], [
             ["Notional", exact(field(flatOpen, "notional"))],
             ["Open fee", exact(field(flatOpen, "openFee"))],
             ["Margin", exact(field(flatOpen, "margin"))],
-            ["Shares", exact(field(flatOpen, "shares"))],
+            ["Shares (contracts)", exact(field(flatOpen, "shares"))],
             ["Max payout", exact(field(flatOpen, "maxPayout"))],
           ], { align: ["l", "r"] }),
-          p(`It closed ${held} seconds later at the same price in ${txLink(flatClose.signature)}. The P&L was zero, the holding fee ${exact(field(flatClose, "holdingFee"))}, and ${exact(field(flatClose, "toTrader"))} came back: the ${usdc(field(flatOpen, "marginIn"))} put in, less both fees.`),
+          p(`The trader closed at the entry price ${held} seconds later. The price gain was zero. After the opening fee and ${exact(field(flatClose, "holdingFee"))} in holding costs, the wallet received ${exact(field(flatClose, "toTrader"))}. See ${txLink(flatClose.signature)}.`),
         ],
       },
       {
         title: "Leverage limits",
         blocks: [
-          p(`Leverage runs from 1× to ${lev(P.maxLeverageBps)}. To open, the margin you put in has to cover the entry margin the vault requires at that moment, so the highest leverage is 1 ÷ the requirement. The base requirement is ${pct(P.entryMarginBps)} and rises as the market's close approaches:`),
+          p(`The maximum leverage is ${lev(P.maxLeverageBps)}, but the limit for a particular trade depends on entry margin. With more time left, the base requirement is ${pct(P.entryMarginBps)}. It rises as the market approaches its close.`),
           table(["Time to the market's close", "Entry margin", "Highest leverage"], [
             [`${dur(steps[0]?.withinSecs ?? 0)} or more`, pct(P.entryMarginBps), capped(P.entryMarginBps)],
             ...steps.map((s) => [`Under ${dur(s.withinSecs)}`, pct(s.marginBps), capped(s.marginBps)]),
           ], { align: ["l", "r", "r"] }),
-          p(`The requirement also rises as a market fills. A market can reserve at most ${pct(P.marketCapBps)} of the pool's assets. Once its reserved payouts, counting the new position, pass ${pct(P.oiMarginStartBps)} of that cap, up to ${pct(P.oiMarginAddonBps)} more is added in proportion:`),
+          p(`An open can also raise the margin requirement by consuming more of the market’s reserves. The market cap is ${pct(P.marketCapBps)} of LP assets. Above ${pct(P.oiMarginStartBps)} of that cap, the vault adds a proportional margin charge of up to ${pct(P.oiMarginAddonBps)}.`),
           math(
             "used      = market reserved after this open ÷ market cap",
             `add-on    = ${pct(P.oiMarginAddonBps)} × (used − ${pct(P.oiMarginStartBps)}) ÷ (100% − ${pct(P.oiMarginStartBps)})     when used > ${pct(P.oiMarginStartBps)}`,
             "required  = time-based margin + add-on, at most 100%",
           ),
-          p(`Two more checks apply to every open: the margin left after the open fee must be above the ${pct(P.maintMarginBps)} maintenance margin, and the position must not be liquidatable at its own entry price. The trade panel shows the highest step that passes all of them and names the limit that applies.`),
+          p(`The vault also checks the position after deducting the open fee. The remaining margin must clear maintenance (${pct(P.maintMarginBps)}) and the position must clear the liquidation floor at entry. The trade panel shows the highest leverage step that passes.`),
         ],
       },
       {
         title: "Quotes",
         blocks: [
-          p(`Opening, closing and partly closing each use a quote signed by the price service: the execution price for your size, the largest size it covers, and an expiry ${dur(f.cfg.quoteTtlSecs)} after it is made. The vault rejects the trade if the price signer did not sign it, if it has expired, if its price is older than ${dur(P.maxPriceAgeSecs)}, or if the trade is larger than the quoted size.`),
-          p("An open quote also names the new position's account, whose address includes a nonce higher than your last, so it can be used once. How the execution price is set from the order book is on [Oracle and pricing](/docs/pricing#execution-price)."),
+          p(`For an open, close or partial close, the price service signs the execution price, maximum size and expiry. A quote expires ${dur(f.cfg.quoteTtlSecs)} after issue. An older book can shorten the time available to submit. The vault also enforces a maximum price age of ${dur(P.maxPriceAgeSecs)} at execution.`),
+          p("The open quote names a position address derived with a new trader nonce. Once the vault accepts that open, the quote cannot open another position. See [execution price](/docs/pricing#execution-price) for the size adjustment."),
         ],
       },
       {
@@ -80,22 +80,22 @@ export function trading(f: Facts): TopicBody {
             ["Profit fee", pct(P.profitFeeBps), "Gains", "When a close, partial close, liquidation, deleverage or settlement realizes a gain"],
             ["Liquidation penalty", pct(P.liqPenaltyBps), "Equity in the liquidated shares", "At liquidation; see [Margin and liquidation](/docs/liquidation#partial-liquidation)"],
           ], { align: ["l", "r", "l", "l"] }),
-          p(`The open fee, holding fees and liquidation penalties go to the pool. Of each profit fee, ${pct(P.protocolShareBps)} goes to the protocol treasury and the rest to the pool. The insurance fund then takes ${pct(P.insuranceFeeBps)} of the pool's fee income and ${pct(P.insurancePenaltyBps)} of each liquidation penalty. When a market is voided, the open fee and holding fees are refunded.`),
-          p("When a position closes, the vault settles it like this:"),
+          p(`The treasury receives ${pct(P.protocolShareBps)} of the profit fee. The pool receives the rest, plus opening fees, holding fees and liquidation penalties. Of those receipts, ${pct(P.insuranceFeeBps)} of fee income and ${pct(P.insurancePenaltyBps)} of penalties go to insurance. See [void refunds](/docs/lifecycle#voids) for how fees are treated on a void.`),
+          p("The profit fee applies to a positive price gain before holding costs. A position can owe a profit fee even if its net return after all costs is negative."),
           math(
             "gain        = shares × (exit price − entry price)",
             `profit fee  = gain × ${pct(P.profitFeeBps)}                        only when gain > 0`,
             "paid out    = margin + gain − profit fee − holding fee",
             "            = margin − loss − holding fee, at least 0     after a loss",
           ),
-          p(`A real devnet position, ${addrLink(example("profit").position!)}: ${usdc(field(pOpen, "marginIn"))} at ${lev(Number(field(pOpen, "leverageBps")))} on ${side(pOpen)} at ${cents(field(pOpen, "entryPrice"))} in ${marketLink("profit")}, with ${usdc(field(pAdd, "amount"))} margin added later and a close at ${cents(field(pClose, "exitPrice"))}.`),
+          p(`In ${marketLink("profit")}, ${addrLink(example("profit").position!)} opened a ${lev(Number(field(pOpen, "leverageBps")))} ${side(pOpen)} position at ${cents(field(pOpen, "entryPrice"))} with ${usdc(field(pOpen, "marginIn"))} in margin. The trader added ${usdc(field(pAdd, "amount"))} and later closed at ${cents(field(pClose, "exitPrice"))}. The amounts below come from the three transaction records.`),
           table(["Step", "Devnet test USDC", "Transaction"], [
             [`Open fee on ${usdc(field(pOpen, "notional"))} notional`, exact(field(pOpen, "openFee")), txLink(pOpen.signature)],
             ["Holding fee collected when margin was added", exact(field(pAdd, "holdingFee")), txLink(pAdd.signature)],
             ["Margin after adding", exact(field(pAdd, "newMargin")), ""],
             ["Gain at close", signedExact(field(pClose, "pnl")), txLink(pClose.signature)],
-            [`Profit fee, ${pct(P.profitFeeBps)} rounded up`, exact(field(pClose, "profitFee")), ""],
-            [`To the treasury, ${pct(P.protocolShareBps)} of it rounded down`, exact(field(pClose, "toProtocol")), ""],
+            [`Profit fee, ${pct(PARAMS_THEN.profitFeeBps)} rounded up`, exact(field(pClose, "profitFee")), ""],
+            [`Treasury share, ${pct(PARAMS_THEN.protocolShareBps)} of the profit fee, rounded down`, exact(field(pClose, "toProtocol")), ""],
             ["Holding fee since adding margin", exact(field(pClose, "holdingFee")), ""],
             ["Paid out", exact(field(pClose, "toTrader")), ""],
           ], { align: ["l", "r", "l"] }),
@@ -107,9 +107,9 @@ export function trading(f: Facts): TopicBody {
           p("Each open position in Portfolio has two controls. **Add margin** collects the holding fee accrued so far, then adds the amount, which lowers the liquidation price. **Close** takes 25%, 50% or all of the shares at a fresh quote."),
           p(`A partial close keeps the entry price on the shares left. The closed part takes its share of the margin, and at least ${usdc(P.minMargin)} devnet test USDC of margin has to stay; below that, close the whole position. A partial close whose loss would exceed its share of the margin is refused.`),
           p(P.minHoldSecs > 0
-            ? `A position has to be held for ${dur(P.minHoldSecs)} before it can be closed; until then the button shows the seconds left.`
-            : "There is no minimum holding time: a position can be closed as soon as it opens."),
-          p("Two kinds of pause can stop trading. When the protocol is paused, new positions are refused, while closing, adding margin, settlement and the pool keep working. When a market has no live price, because its source is paused or its price is stale, nothing on it can be priced: closes and liquidations wait until prices return, and Portfolio says so on the position. Adding margin needs no price and still works."),
+            ? `You can close after ${dur(P.minHoldSecs)}. Portfolio shows the remaining time.`
+            : "The current minimum hold is zero. You can request a close immediately after opening."),
+          p("A protocol pause blocks new positions. Closing and adding margin remain available under the vault rules. A stale or paused price source stops quote-dependent actions, including exits. The vault can accept additional margin without a price."),
         ],
       },
       {

@@ -25,7 +25,7 @@ export function liquidation(f: Facts): TopicBody {
   const X1 = partial(m1, s1, entry, mark1, fee1, { maintBps: BigInt(THEN.maintMarginBps), buffer: L1.buffer, targetBps: BigInt(THEN.liqTargetBps), penaltyBps: BigInt(THEN.liqPenaltyBps) });
 
   return {
-    intro: "A leveraged position is liquidated when its equity runs low against the market's on-chain mark. When closing part of it restores its health, only that part closes.",
+    intro: "You can pick the winning side and still be liquidated before the result. The liquidator checks whether your remaining equity covers the risk at the current mark. Adding margin gives the position more room.",
     sections: [
       {
         title: "Equity",
@@ -35,13 +35,13 @@ export function liquidation(f: Facts): TopicBody {
             "equity  = margin + P&L − holding fee accrued since it was last collected",
             "value   = shares × mark",
           ),
-          p("A position whose margin and paid fees cover shares × entry price is paid in full. Every 1× position is. It cannot lose more than was put in, so it is never liquidated."),
+          p("The vault exempts a fully paid position from liquidation. It checks whether margin plus opening and previously paid holding fees covers the original cost of the remaining shares. A 1× position meets this test at entry."),
         ],
       },
       {
         title: "Liquidation price",
         blocks: [
-          p(`A position is liquidatable when the mark for its side falls to ${floorOn ? "either of two lines. Both start" : "its maintenance line, which starts"} from the bankruptcy price, the mark at which equity reaches zero.`),
+          p(`The bankruptcy price is the mark at which the position’s equity reaches zero. Liquidation can happen sooner. ${floorOn ? "The higher of the maintenance and floor prices sets the trigger." : "The maintenance price sets the trigger."}`),
           math(
             "bankruptcy price   = entry price − (margin − accrued holding fee) ÷ shares",
             `maintenance line   = bankruptcy price ÷ (1 − ${pct(P.maintMarginBps)})        equity at ${pct(P.maintMarginBps)} of value`,
@@ -52,7 +52,7 @@ export function liquidation(f: Facts): TopicBody {
           ...(floorOn
             ? [p(`The maintenance line keeps equity above ${pct(P.maintMarginBps)} of the position's value. At low prices that value is small, so the floor line keeps a buffer of ${floorTerm} above the bankruptcy price instead.`)]
             : []),
-          p(`Portfolio shows the liquidation price on each position. It rises slowly as holding fees accrue and drops when you add margin. The vault checks the mark in the market's latest on-chain snapshot and refuses one older than ${dur(P.maxPriceAgeSecs)}. Only the operator's liquidator can liquidate.`),
+          p(`Portfolio shows the trigger for the side you hold. Holding fees move it up as they accrue. Adding margin moves it down. Only the operator can submit a liquidation, and the vault requires a snapshot no older than ${dur(P.maxPriceAgeSecs)}.`),
         ],
       },
       {
@@ -67,20 +67,21 @@ export function liquidation(f: Facts): TopicBody {
             `shares closed   = shares × (target − equity) ÷ (target − ${pct(P.liqPenaltyBps)} × equity)`,
             `penalty         = ${pct(P.liqPenaltyBps)} × equity × shares closed ÷ shares`,
           ),
-          p(`The penalty comes out of the margin and goes to the pool, with ${pct(P.insurancePenaltyBps)} of it passed to the insurance fund. The closed shares' P&L and the accrued holding fee are settled at the same time. The shares left keep their entry price.`),
+          p(`The vault settles P&L and accrued holding fees on the liquidation. The penalty comes out of margin. Insurance receives ${pct(P.insurancePenaltyBps)} of the penalty and the pool keeps the rest. The remaining shares retain their entry price.`),
         ],
       },
       {
         title: "Full liquidation",
         blocks: [
           p(`A full liquidation closes the position at the mark. Of what is left after P&L and fees, ${pct(P.liqPenaltyBps)} goes to the pool as the penalty and ${keeps}% comes back to you. If nothing is left, the loss beyond what you paid in is a shortfall: the insurance fund repays it to the pool, up to the fund's balance.`),
-          p(`A real devnet example, ${addrLink(example("full").position!)}: ${exact(field(full, "shares"))} ${side(full)} shares in ${marketLink("full")} bought at ${cents(field(full, "entryPrice"))}, liquidated in full at ${cents(field(full, "markPrice"))} in ${txLink(full.signature)}. Equity was ${exact(field(full, "equity"))}, the penalty ${exact(field(full, "penalty"))}, and ${exact(field(full, "returned"))} came back. The effective close price, ${cents(field(full, "closePrice"))}, is the mark less the penalty per share.`),
+          p(`${addrLink(example("full").position!)} held ${exact(field(full, "shares"))} ${side(full)} shares in ${marketLink("full")}. Entry was ${cents(field(full, "entryPrice"))}. At a mark of ${cents(field(full, "markPrice"))}, equity was ${exact(field(full, "equity"))}. The vault charged ${exact(field(full, "penalty"))} and returned ${exact(field(full, "returned"))}. The effective exit was ${cents(field(full, "closePrice"))} after the penalty per share. See ${txLink(full.signature)}.`),
         ],
       },
       {
         title: "One position from open to settlement",
         blocks: [
-          p(`On ${day(jOpen.time)}, ${addrLink(example("journey").position!)} put ${usdc(field(jOpen, "marginIn"))} devnet test USDC at ${lev(Number(field(jOpen, "leverageBps")))} on ${side(jOpen)} at ${cents(field(jOpen, "entryPrice"))} in ${marketLink("journey")}. Every figure below is from its on-chain events, computed ${sameAsToday ? "with the same values as today" : `with the values in force then: maintenance ${pct(THEN.maintMarginBps)}, floor ${pct(THEN.liqFloorEntryBps)} of entry, target ${pct(THEN.liqTargetBps)}, penalty ${pct(THEN.liqPenaltyBps)}`}.`),
+          p(`On ${day(jOpen.time)}, a trader opened ${addrLink(example("journey").position!)} with ${usdc(field(jOpen, "marginIn"))} devnet test USDC at ${lev(Number(field(jOpen, "leverageBps")))} on ${side(jOpen)} in ${marketLink("journey")}. Entry was ${cents(field(jOpen, "entryPrice"))}. The position survived two liquidations before the market closed.`),
+          p(`The table follows the vault events in order. ${sameAsToday ? "The risk settings matched the configuration shown on this page." : `At the time, maintenance was ${pct(THEN.maintMarginBps)}, the floor was ${pct(THEN.liqFloorEntryBps)} of entry, the target was ${pct(THEN.liqTargetBps)}, and the penalty was ${pct(THEN.liqPenaltyBps)}.`}`),
           table(["UTC", "What happened", "Mark", "Shares left", "Margin left", "Transaction"], [
             [clock(jOpen.time), `Opened: notional ${usdc(field(jOpen, "notional"))}, open fee ${exact(field(jOpen, "openFee"))}`, cents(field(jOpen, "entryPrice")), exact(field(jOpen, "shares")), exact(field(jOpen, "margin")), txLink(jOpen.signature)],
             [clock(l1.time), `Partly liquidated: ${exact(field(l1, "sharesClosed"))} shares closed, penalty ${exact(field(l1, "penalty"))}`, cents(field(l1, "markPrice")), exact(field(l1, "sharesAfter")), exact(field(l1, "marginAfter")), txLink(l1.signature)],
@@ -88,7 +89,7 @@ export function liquidation(f: Facts): TopicBody {
             [clock(dl.time), `Cut to 1× in the reduce-only phase: P&L ${signedExact(field(dl, "realizedPnl"))} realized`, cents(field(dl, "markPrice")), exact(field(dl, "sharesAfter")), exact(field(dl, "marginAfter")), txLink(dl.signature)],
             [clock(st.time), `Settled: ${otherSide(jOpen)} won, so the ${side(jOpen)} shares paid nothing. P&L ${signedExact(field(st, "pnl"))}, paid out ${exact(field(st, "payout"))}`, "0¢", "—", "—", txLink(st.signature)],
           ], { align: ["l", "l", "r", "r", "r", "l"] }),
-          p("The first liquidation, step by step:"),
+          p("At the first liquidation, the floor set the trigger. The transaction amounts give the following calculation."),
           math(
             `bankruptcy price  = ${cents(entry)} − (${exact(m1)} − ${exact(fee1)}) ÷ ${exact(s1)} = ${cents(L1.bankruptcy)}`,
             `maintenance line  = ${cents(L1.bankruptcy)} ÷ (1 − ${pct(THEN.maintMarginBps)}) = ${cents(L1.maintenanceLine)}`,
@@ -107,7 +108,7 @@ export function liquidation(f: Facts): TopicBody {
       {
         title: "Near a market's close",
         blocks: [
-          p("Three things change as the close approaches. New positions need more entry margin ([Leverage limits](/docs/trading#leverage-limits)). In the reduce-only phase, a leveraged position with equity left is cut to 1× instead of liquidated, and only a position with no equity is liquidated. When the closing snapshot is frozen, every position still at risk is processed at the frozen marks. Both are on [Market lifecycle](/docs/lifecycle)."),
+          p("As the close approaches, the [entry margin requirement](/docs/trading#leverage-limits) rises. During reduce-only trading the operator cuts underfunded positions with positive equity to 1×. It can liquidate positions with no equity. After a closing snapshot, [closing processing](/docs/lifecycle#closing-snapshot) uses the frozen marks."),
         ],
       },
       {
