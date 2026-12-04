@@ -147,10 +147,9 @@ export function PriceChart({ points, height = 240 }: { points: PricePoint[]; hei
   }
 
   const active = hover !== null ? model.pts[hover] : undefined;
-  const shownYes = active ? active.yes : model.lastYes;
-  const shownNo = active ? active.no : model.lastNo;
-  const tickLabel = (v: number) => `${(v * 100).toFixed(model.step < 0.01 ? 1 : 0)}¢`;
   const lastPt = model.pts[model.pts.length - 1]!;
+  const shown = active ?? lastPt;
+  const tickLabel = (v: number) => `${(v * 100).toFixed(model.step < 0.01 ? 1 : 0)}¢`;
 
   const onMove = (clientX: number, target: SVGSVGElement) => {
     const rect = target.getBoundingClientRect();
@@ -170,9 +169,9 @@ export function PriceChart({ points, height = 240 }: { points: PricePoint[]; hei
   return (
     <div ref={wrap} className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
-        <span className="font-mono tabular-nums text-subtle">{active ? timeLabel(active.t, true) : "Now"}</span>
-        <Legend tone="yes" value={shownYes} />
-        <Legend tone="no" value={shownNo} />
+        <span className="font-mono tabular-nums text-subtle">{timeLabel(shown.t, true)}</span>
+        <Legend tone="yes" value={shown.yes} />
+        <Legend tone="no" value={shown.no} />
       </div>
       <svg
         width={W}
@@ -180,7 +179,7 @@ export function PriceChart({ points, height = 240 }: { points: PricePoint[]; hei
         viewBox={`0 0 ${W} ${H}`}
         className="block max-w-full touch-none select-none"
         role="img"
-        aria-label={`Price chart. YES now ${cents(model.lastYes)}, NO now ${cents(model.lastNo)}.`}
+        aria-label={`Price chart. Latest point, ${timeLabel(lastPt.t, true)}: YES ${cents(lastPt.yes)}, NO ${cents(lastPt.no)}.`}
         onPointerMove={(e) => onMove(e.clientX, e.currentTarget)}
         onPointerLeave={() => setHover(null)}
       >

@@ -1,6 +1,6 @@
 "use client";
 
-import { SOURCE_NAMES } from "@solpred/sdk";
+import { SOURCE_KALSHI, SOURCE_NAMES } from "@solpred/sdk";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -137,7 +137,7 @@ export default function MarketPage() {
         <Card className="min-w-0 lg:col-start-1">
           <CardHeader
             title="Price"
-            subtitle={`Live mark: the average price to sell $${cfg?.markNotionalUsd ?? 500} into ${source}'s bids. History: best bid, 1-minute.`}
+            subtitle={`Mark: the average price to sell $${cfg?.markNotionalUsd ?? 500} into ${source}'s bids, smoothed and saved every 15 s.${m.source === SOURCE_KALSHI ? " Points from up to 12 hours before tracking began are Kalshi's 1-minute best bids." : ""}`}
           />
           <div className="p-4">
             {m.paused ? (
