@@ -5,7 +5,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 use crate::{
     constants::*,
     error::VaultError,
-    events::{ConfigUpdated, PausedSet, ProtocolFeesCollected},
+    events::{ConfigUpdated, MarketTierSet, PausedSet, ProtocolFeesCollected, RiskTierSet},
     instructions::initialize::ConfigParams,
     ops::{accrue_borrow, pay_from_vault},
     state::*,
@@ -139,6 +139,40 @@ pub fn handle_set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve)
         accrue_borrow(pool, now)?;
     }
     pool.borrow = curve;
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct SetRiskTier<'info> {
+    pub admin: Signer<'info>,
+
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+}
+
+pub fn handle_set_risk_tier(ctx: Context<SetRiskTier>, index: u8, tier: RiskTier) -> Result<()> {
+    require!(index >= 1 && index as usize <= RISK_TIERS && tier.valid(), VaultError::InvalidRiskTier);
+    ctx.accounts.config.tiers[index as usize - 1] = tier;
+    emit!(RiskTierSet { index, tier, ts: Clock::get()?.unix_timestamp });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct SetMarketTier<'info> {
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    #[account(mut, seeds = [MARKET_SEED, market.market_id.as_ref()], bump = market.bump)]
+    pub market: Account<'info, Market>,
+}
+
+pub fn handle_set_market_tier(ctx: Context<SetMarketTier>, risk_tier: u8) -> Result<()> {
+    ctx.accounts.config.risk(risk_tier)?;
+    let market = &mut ctx.accounts.market;
+    market.risk_tier = risk_tier;
+    emit!(MarketTierSet { market: market.key(), risk_tier, ts: Clock::get()?.unix_timestamp });
     Ok(())
 }
 

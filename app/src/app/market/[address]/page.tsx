@@ -1,5 +1,6 @@
 "use client";
 
+import { marketParams } from "@/lib/risk";
 import { SOURCE_KALSHI, SOURCE_NAMES } from "@solpred/sdk";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
@@ -94,7 +95,7 @@ export default function MarketPage() {
   }
 
   const source = SOURCE_NAMES[m.source] ?? "the source";
-  const cap = pool && cfg ? (pool.lpAssets * BigInt(cfg.params.marketCapBps)) / 10_000n : null;
+  const cap = pool && cfg ? (pool.lpAssets * BigInt(marketParams(cfg.params, m).marketCapBps)) / 10_000n : null;
   const capUsed = cap && cap > 0n ? Number((BigInt(m.reserved) * 10_000n) / cap) / 100 : null;
   const signedRows = (signed ?? []).filter((r) => r.price).slice(0, 12);
 

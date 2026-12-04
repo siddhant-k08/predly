@@ -43,7 +43,10 @@ export type Protocol = ProtocolAddresses & {
   config: Address;
   configData: Config;
   configLegacy: boolean;
+  configOutdated: boolean;
 };
+
+const CONFIG_SIZE_WITH_REDUCE = 276;
 
 function padTo(data: ReadonlyUint8Array, size: number): ReadonlyUint8Array {
   if (data.length >= size) return data;
@@ -97,7 +100,8 @@ export async function loadProtocol(
     admin: configData.admin,
     treasury: configData.treasury,
     configData,
-    configLegacy: account.data.length < getConfigSize(),
+    configLegacy: account.data.length < CONFIG_SIZE_WITH_REDUCE,
+    configOutdated: account.data.length < getConfigSize(),
   };
 }
 

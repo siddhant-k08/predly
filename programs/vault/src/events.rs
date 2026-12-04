@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::{MarketStatus, SourcePhase};
+use crate::state::{MarketStatus, RiskTier, SourcePhase};
 
 #[event]
 pub struct PositionOpened {
@@ -197,6 +197,20 @@ pub struct LpWithdrawn {
     pub shares: u64,
     pub lp_assets: u64,
     pub lp_supply: u64,
+    pub ts: i64,
+}
+
+#[event]
+pub struct RiskTierSet {
+    pub index: u8,
+    pub tier: RiskTier,
+    pub ts: i64,
+}
+
+#[event]
+pub struct MarketTierSet {
+    pub market: Pubkey,
+    pub risk_tier: u8,
     pub ts: i64,
 }
 

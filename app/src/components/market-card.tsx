@@ -6,12 +6,14 @@ import Link from "next/link";
 import { amount, cents, cn, COLLATERAL, countdown, money } from "@/lib/format";
 import { isResolved, phaseLabel, RESULT_PRICE, sideResult } from "@/lib/phase";
 import { closedNote, formatReason, marketReason, steadySide, type Fails, type SideState } from "@/lib/steady";
+import { marketParams } from "@/lib/risk";
 import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
 import { Badge, Dot, focusRing } from "./ui";
 
 export function maxLeverageNow(m: MarketDto, params: ConfigParamsDto | undefined, now: number): number | null {
-  if (!params) return null;
-  return Math.floor(maxLeverageBpsAt(params, m.closeTs, now) / 5_000) / 2;
+  const p = marketParams(params, m);
+  if (!p) return null;
+  return Math.floor(maxLeverageBpsAt(p, m.closeTs, now) / 5_000) / 2;
 }
 
 export function unavailableReason(m: MarketDto, now: number): string | null {

@@ -1,7 +1,7 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
 import { dataRightsJson, executionPrice, healthReport, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
-import { findAta, MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, tokenAmount, vaultMath, type Protocol } from "@solpred/sdk";
+import { findAta, MarketStatus, marketPhase, phaseName, priceFreshness, riskFor, SOURCE_NAMES, tokenAmount, vaultMath, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
 import type { PriceHistory } from "./history";
@@ -59,7 +59,16 @@ function markJson(m: OutcomeMark | undefined, staleReason?: string, sizing?: Siz
   };
 }
 
-export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000, sizing?: SizingConfig, rights?: DataRights) {
+export function marketRisk(cfg: Protocol["configData"], tier: number) {
+  try {
+    const { insuranceCap: _, ...risk } = riskFor(cfg, tier);
+    return risk;
+  } catch {
+    return null;
+  }
+}
+
+export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now() / 1000, sizing?: SizingConfig, rights?: DataRights, risk?: ReturnType<typeof marketRisk>) {
   const o = v.onchain;
   const paused = rights && sourcePaused(rights, o.source) ? rights.reason : null;
   const fresh = priceFreshness(v.marks?.priceTs, maxAgeSecs, nowSecs);
@@ -80,6 +89,8 @@ export function marketJson(v: MarketView, maxAgeSecs: number, nowSecs = Date.now
     reserved: o.reserved,
     openInterest: o.openInterest,
     openPositions: o.openPositions,
+    riskTier: o.riskTier,
+    risk: risk ?? null,
     title: v.info?.title ?? o.sourceId,
     yesLabel: v.info?.yesLabel ?? null,
     noLabel: v.info?.noLabel ?? null,
@@ -211,12 +222,13 @@ export async function createServer(deps: {
   });
 
   const sizing: SizingConfig = { notionalUsd: env.markNotionalUsd, maxMarkDiscount: env.maxMarkDiscount };
-  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing, rights)));
+  const riskOf = (v: MarketView) => marketRisk(deps.getProtocol().configData, v.onchain.riskTier);
+  app.get("/markets", async () => tracker.list().map((v) => marketJson(v, env.quoteTtlSecs, undefined, sizing, rights, riskOf(v))));
 
   app.get<{ Params: { address: string } }>("/markets/:address", async (req) => {
     const v = tracker.get(addr(req.params.address, "address"));
     if (!v) throw new HttpError(404, "Unknown market");
-    return marketJson(v, env.quoteTtlSecs, undefined, sizing, rights);
+    return marketJson(v, env.quoteTtlSecs, undefined, sizing, rights, riskOf(v));
   });
 
   app.get("/marks", async () => {
@@ -237,6 +249,7 @@ export async function createServer(deps: {
       if (!v.marks) continue;
       out[v.address] = {
         status: phaseName(marketPhase(v.onchain, Date.now() / 1000)),
+        riskTier: v.onchain.riskTier,
         priceTs: v.marks.priceTs,
         stale: v.onchain.status === MarketStatus.Active && priceFreshness(v.marks.priceTs, env.quoteTtlSecs).stale,
         yes: { mark: v.marks.yes.mark, index: v.marks.yes.rawMark, tradable: v.marks.yes.tradable },
@@ -284,7 +297,7 @@ export async function createServer(deps: {
         reply.raw.destroy();
         return;
       }
-      reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing, rights), bigintJson)}\n\n`);
+      reply.raw.write(`data: ${JSON.stringify(marketJson(v, env.quoteTtlSecs, undefined, sizing, rights, riskOf(v)), bigintJson)}\n\n`);
     };
     tracker.on("tick", send);
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);

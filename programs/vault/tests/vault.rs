@@ -72,3 +72,6 @@ mod accounting;
 
 #[path = "suite/keepers.rs"]
 mod keepers;
+
+#[path = "suite/tiers.rs"]
+mod tiers;

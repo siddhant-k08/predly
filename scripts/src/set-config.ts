@@ -23,7 +23,7 @@ const show = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint"
 
 async function main() {
   const p = await loadProtocol(rpc, env.programId);
-  if (p.configLegacy) throw new Error("the config still has the old layout: run upgrade-config first");
+  if (p.configOutdated) throw new Error("the config still has the old layout: run upgrade-config first");
   const current = p.configData as unknown as Record<string, unknown>;
   const params = Object.fromEntries(FIELDS.map((f) => [f, current[f]])) as unknown as ConfigParamsArgs;
   for (const [name, o] of Object.entries(OPTIONS)) {

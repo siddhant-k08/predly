@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { averageSellPrice, maxSharesWithin, sharesForProceeds, sizedPrice, sizeQuote, sortedBids } from "@solpred/sdk";
-import { computeMarks, computeOutcomeMark, maxOpenNotionalUsd } from "./mark";
+import { computeMarks, computeOutcomeMark, maxOpenNotionalUsd, tierFor } from "./mark";
 import { mapKalshiStatus } from "./sources/kalshi";
 import { kalshiSlug } from "./sources/kalshi";
 import { ManualAdapter } from "./sources/manual";
@@ -135,4 +135,15 @@ test("Kalshi's halted status and any status it adds later hold a market instead 
   assert.equal(sourceHold({ status: "open" }, "Kalshi"), null);
   assert.equal(sourceHold(undefined, "Kalshi"), null);
   assert.equal(sourceHold({ status: "paused", rawStatus: "inactive" }, "Kalshi"), 'Kalshi has paused trading on this market (status "inactive"); new positions wait until it reopens');
+});
+
+test("a market is listed in the tightest tier its book qualifies for, among the tiers that are set", () => {
+  const deep = computeMarks([{ price: 0.5, size: 12_000 }], [{ price: 0.49, size: 12_000 }], cfg);
+  const standard = computeMarks([{ price: 0.5, size: 3_000 }], [{ price: 0.48, size: 3_000 }], cfg);
+  const thin = computeMarks([{ price: 0.5, size: 1_200 }], [{ price: 0.47, size: 1_200 }], cfg);
+  assert.equal(tierFor(...deep, [1, 2, 3]), 1);
+  assert.equal(tierFor(...standard, [1, 2, 3]), 2);
+  assert.equal(tierFor(...thin, [1, 2, 3]), 3);
+  assert.equal(tierFor(...deep, [2, 3]), 2, "an unset tier is skipped for the next one that fits");
+  assert.equal(tierFor(...deep, []), 0, "no tiers set: the global settings");
 });

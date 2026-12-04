@@ -1,5 +1,6 @@
 "use client";
 
+import { marketParams } from "@/lib/risk";
 import { BPS, entryMarginReason, entryRequirement, maxEntryLeverageBps, PRICE_SCALE, USD, vaultMath } from "@solpred/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Flame } from "lucide-react";
@@ -53,7 +54,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const pendingOpen = useSyncExternalStore(subscribePending, () => pendingOpenOn(market.address), () => null);
   const [error, setError] = useState<string | null>(null);
 
-  const params = cfg?.params;
+  const params = marketParams(cfg?.params, market);
   const protocolMaxBps = params ? params.maxLeverageBps : 40_000;
   const side = outcome === 0 ? market.yes : market.no;
   const priceStr = side?.openPrice ?? side?.mark;

@@ -2,6 +2,7 @@ import { SourcePhase, sourcePhaseOf } from "@solpred/sdk";
 
 export type MarkEntry = {
   status: string;
+  riskTier?: number;
   priceTs: number;
   stale?: boolean;
   yes: { mark: string | null; index?: string | null; tradable: boolean };

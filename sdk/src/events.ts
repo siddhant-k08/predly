@@ -8,6 +8,8 @@ import {
   parseFaucetMintedEvent,
   parseInsuranceDrawnEvent,
   parseKeeperRewardedEvent,
+  parseMarketTierSetEvent,
+  parseRiskTierSetEvent,
   parseLpDepositedEvent,
   parseLpWithdrawnEvent,
   parseMarginAddedEvent,
@@ -33,6 +35,8 @@ import {
   type FaucetMintedEvent,
   type InsuranceDrawnEvent,
   type KeeperRewardedEvent,
+  type MarketTierSetEvent,
+  type RiskTierSetEvent,
   type LpDepositedEvent,
   type LpWithdrawnEvent,
   type MarginAddedEvent,
@@ -59,6 +63,8 @@ export type VaultEventRecord =
   | { name: "FaucetMinted"; data: FaucetMintedEvent }
   | { name: "InsuranceDrawn"; data: InsuranceDrawnEvent }
   | { name: "KeeperRewarded"; data: KeeperRewardedEvent }
+  | { name: "MarketTierSet"; data: MarketTierSetEvent }
+  | { name: "RiskTierSet"; data: RiskTierSetEvent }
   | { name: "LpDeposited"; data: LpDepositedEvent }
   | { name: "LpWithdrawn"; data: LpWithdrawnEvent }
   | { name: "MarginAdded"; data: MarginAddedEvent }
@@ -104,6 +110,10 @@ export function decodeVaultEvent(bytes: Uint8Array): VaultEventRecord | null {
       return { name: "InsuranceDrawn", data: parseInsuranceDrawnEvent(bytes) };
     case VaultEvent.KeeperRewarded:
       return { name: "KeeperRewarded", data: parseKeeperRewardedEvent(bytes) };
+    case VaultEvent.MarketTierSet:
+      return { name: "MarketTierSet", data: parseMarketTierSetEvent(bytes) };
+    case VaultEvent.RiskTierSet:
+      return { name: "RiskTierSet", data: parseRiskTierSetEvent(bytes) };
     case VaultEvent.MarginAdded:
       return { name: "MarginAdded", data: parseMarginAddedEvent(bytes) };
     case VaultEvent.MarketClosed:

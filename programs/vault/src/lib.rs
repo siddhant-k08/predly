@@ -54,8 +54,9 @@ pub mod vault {
         source_id: String,
         close_ts: i64,
         reduce_only_ts: i64,
+        risk_tier: u8,
     ) -> Result<()> {
-        instructions::market::handle_create_market(ctx, market_id, source, source_id, close_ts, reduce_only_ts)
+        instructions::market::handle_create_market(ctx, market_id, source, source_id, close_ts, reduce_only_ts, risk_tier)
     }
 
     pub fn close_market(ctx: Context<CloseMarket>) -> Result<()> {
@@ -171,6 +172,14 @@ pub mod vault {
 
     pub fn set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve) -> Result<()> {
         instructions::admin::handle_set_borrow_curve(ctx, curve)
+    }
+
+    pub fn set_risk_tier(ctx: Context<SetRiskTier>, index: u8, tier: RiskTier) -> Result<()> {
+        instructions::admin::handle_set_risk_tier(ctx, index, tier)
+    }
+
+    pub fn set_market_tier(ctx: Context<SetMarketTier>, risk_tier: u8) -> Result<()> {
+        instructions::admin::handle_set_market_tier(ctx, risk_tier)
     }
 
     pub fn set_keeper_reward(ctx: Context<SetKeeperReward>, reward: KeeperReward) -> Result<()> {

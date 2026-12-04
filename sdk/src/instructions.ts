@@ -11,9 +11,12 @@ import {
   getResizePoolInstructionAsync,
   getSetBorrowCurveInstructionAsync,
   getSetKeeperRewardInstructionAsync,
+  getSetMarketTierInstruction,
+  getSetRiskTierInstruction,
   getUpgradePositionInstruction,
   type BorrowCurveArgs,
   type KeeperRewardArgs,
+  type RiskTierArgs,
   getCollectProtocolFeesInstructionAsync,
   getCreateMarketInstructionAsync,
   getFaucetInstructionAsync,
@@ -331,6 +334,14 @@ export async function setBorrowCurveIx(p: Protocol, a: { admin: TransactionSigne
   return getSetBorrowCurveInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool, curve: a.curve }, cfg(p));
 }
 
+export function setRiskTierIx(p: Protocol, a: { admin: TransactionSigner; index: number; tier: RiskTierArgs }): Instruction {
+  return getSetRiskTierInstruction({ admin: a.admin, config: p.config, index: a.index, tier: a.tier }, cfg(p));
+}
+
+export function setMarketTierIx(p: Protocol, a: { admin: TransactionSigner; market: Address; riskTier: number }): Instruction {
+  return getSetMarketTierInstruction({ admin: a.admin, config: p.config, market: a.market, riskTier: a.riskTier }, cfg(p));
+}
+
 export async function setKeeperRewardIx(p: Protocol, a: { admin: TransactionSigner; reward: KeeperRewardArgs }): Promise<Instruction> {
   return getSetKeeperRewardInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool, reward: a.reward }, cfg(p));
 }
@@ -396,7 +407,7 @@ export async function lpWithdrawIx(
 
 export async function createMarketIx(
   p: Protocol,
-  a: { operator: TransactionSigner; source: number; sourceId: string; closeTs: bigint; reduceOnlyTs: bigint },
+  a: { operator: TransactionSigner; source: number; sourceId: string; closeTs: bigint; reduceOnlyTs: bigint; riskTier?: number },
 ): Promise<{ instruction: Instruction; market: Address }> {
   const marketId = await marketIdFor(a.source, a.sourceId);
   const market = await findMarketAddress(a.source, a.sourceId, p.programAddress);
@@ -410,6 +421,7 @@ export async function createMarketIx(
       sourceId: a.sourceId,
       closeTs: a.closeTs,
       reduceOnlyTs: a.reduceOnlyTs,
+      riskTier: a.riskTier ?? 0,
     },
     cfg(p),
   );

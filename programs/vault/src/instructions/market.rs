@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 use crate::{
     constants::*,
     error::VaultError,
-    events::{MarketClosed, MarketCreated, MarketResolved},
+    events::{MarketClosed, MarketCreated, MarketResolved, MarketTierSet},
     state::*,
 };
 
@@ -45,7 +45,9 @@ pub fn handle_create_market(
     source_id: String,
     close_ts: i64,
     reduce_only_ts: i64,
+    risk_tier: u8,
 ) -> Result<()> {
+    ctx.accounts.config.risk(risk_tier)?;
     require!(
         !source_id.is_empty() && source_id.len() <= MAX_SOURCE_ID_LEN,
         VaultError::InvalidSourceId
@@ -82,6 +84,7 @@ pub fn handle_create_market(
     market.closing_frozen_at = 0;
     market.bump = ctx.bumps.market;
     market.source_id = source_id.clone();
+    market.risk_tier = risk_tier;
 
     emit!(MarketCreated {
         market: market.key(),
@@ -92,6 +95,9 @@ pub fn handle_create_market(
         reduce_only_ts,
         ts: now,
     });
+    if risk_tier != 0 {
+        emit!(MarketTierSet { market: market.key(), risk_tier, ts: now });
+    }
     Ok(())
 }
 

@@ -91,6 +91,7 @@ pub fn handle_open_position(
     let borrow_index = ctx.accounts.pool.borrow_index;
     let config = &ctx.accounts.config;
     let market = &ctx.accounts.market;
+    let risk = config.risk(market.risk_tier)?;
 
     require!(!config.paused, VaultError::Paused);
     require!(
@@ -118,7 +119,7 @@ pub fn handle_open_position(
     };
     verify_quote(&ctx.accounts.instructions, &config.price_signer, &quote)?;
     require!(
-        leverage_bps >= BPS as u32 && leverage_bps <= config.max_leverage_bps,
+        leverage_bps >= BPS as u32 && leverage_bps <= risk.max_leverage_bps,
         VaultError::LeverageTooHigh
     );
     require!(margin_in >= config.min_margin, VaultError::MarginTooLow);
@@ -137,21 +138,21 @@ pub fn handle_open_position(
         .checked_sub(pool.reserved)
         .ok_or(error!(VaultError::MathOverflow))?;
     require!(free >= o.max_payout, VaultError::InsufficientPoolLiquidity);
-    let market_cap = math::mul_div_floor(pool.lp_assets, config.market_cap_bps as u64, BPS)?;
+    let market_cap = math::mul_div_floor(pool.lp_assets, risk.market_cap_bps as u64, BPS)?;
     let market_reserved = market
         .reserved
         .checked_add(o.max_payout)
         .ok_or(error!(VaultError::MathOverflow))?;
     require!(market_reserved <= market_cap, VaultError::MarketCapExceeded);
     let side_reserved = market.side_reserved_after(outcome, o.max_payout)?;
-    if config.side_cap_bps > 0 {
-        let side_cap = math::mul_div_floor(pool.lp_assets, config.side_cap_bps as u64, BPS)?;
+    if risk.side_cap_bps > 0 {
+        let side_cap = math::mul_div_floor(pool.lp_assets, risk.side_cap_bps as u64, BPS)?;
         require!(side_reserved <= side_cap, VaultError::SideCapExceeded);
     }
 
     let required = math::entry_margin_bps(
-        config.entry_margin_bps,
-        &config.margin_steps,
+        risk.entry_margin_bps,
+        &risk.margin_steps,
         market.close_ts.saturating_sub(now),
         config.oi_margin_start_bps,
         config.oi_margin_addon_bps,
@@ -164,10 +165,10 @@ pub fn handle_open_position(
     );
     require!(
         (o.margin as u128) * (BPS as u128)
-            > (o.notional as u128) * (config.maint_margin_bps as u128),
+            > (o.notional as u128) * (risk.maint_margin_bps as u128),
         VaultError::MarginTooLow
     );
-    let floor = math::liq_floor_for(config.liq_floor, config.liq_floor_entry_bps, price)?;
+    let floor = math::liq_floor_for(config.liq_floor, risk.liq_floor_entry_bps, price)?;
     require!(
         !math::position_liquidatable(
             o.margin,
@@ -177,7 +178,7 @@ pub fn handle_open_position(
             price,
             price,
             0,
-            config.maint_margin_bps,
+            risk.maint_margin_bps,
             floor,
         )?,
         VaultError::OpenWouldBeLiquidatable
@@ -738,9 +739,10 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
     require!(ctx.accounts.market.is_trading(now), VaultError::MarketClosed);
     math::check_price(price, price_ts, now, config.max_price_age_secs)?;
 
+    let risk = config.risk(ctx.accounts.market.risk_tier)?;
     let position = &ctx.accounts.position;
     let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?;
-    let floor = math::liq_floor_for(config.liq_floor, config.liq_floor_entry_bps, position.entry_price)?;
+    let floor = math::liq_floor_for(config.liq_floor, risk.liq_floor_entry_bps, position.entry_price)?;
     require!(
         math::position_liquidatable(
             position.margin,
@@ -750,17 +752,17 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
             position.entry_price,
             price,
             accrued,
-            config.maint_margin_bps,
+            risk.maint_margin_bps,
             floor,
         )?,
         VaultError::NotLiquidatable
     );
     let rule = math::LiquidationRule {
-        maint_bps: config.maint_margin_bps,
+        maint_bps: risk.maint_margin_bps,
         floor,
         partial: config.liq_partial,
-        target_bps: config.liq_target_bps,
-        penalty_bps: config.liq_penalty_bps,
+        target_bps: risk.liq_target_bps,
+        penalty_bps: risk.liq_penalty_bps,
         min_remaining_bps: config.liq_min_remaining_bps,
         min_partial_value: config.liq_min_partial_value,
         profit_fee_bps: config.profit_fee_bps,

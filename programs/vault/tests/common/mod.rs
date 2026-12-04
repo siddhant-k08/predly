@@ -472,6 +472,31 @@ impl Env {
         )
     }
 
+    pub fn set_risk_tier(&mut self, index: u8, tier: vault::RiskTier) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let ix = Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::SetRiskTier { index, tier }.data(),
+            vault::accounts::SetRiskTier { admin: admin.pubkey(), config: self.config }.to_account_metas(None),
+        );
+        self.send(&[ix], &admin, &[])
+    }
+
+    pub fn ix_set_market_tier(&self, admin: &Pubkey, market: &Pubkey, risk_tier: u8) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::SetMarketTier { risk_tier }.data(),
+            vault::accounts::SetMarketTier { admin: *admin, config: self.config, market: *market }.to_account_metas(None),
+        )
+    }
+
+    pub fn create_market_in_tier(&mut self, source_id: &str, close_in: i64, risk_tier: u8) -> TxResult {
+        let operator = self.operator.insecure_clone();
+        let close_ts = self.now() + close_in;
+        let ix = self.ix_create_market_in_tier(&operator.pubkey(), source_id, close_ts, close_ts, risk_tier);
+        self.send(&[ix], &operator, &[])
+    }
+
     pub fn set_keeper_reward(&mut self, reward: vault::KeeperReward) -> TxResult {
         let admin = self.admin.insecure_clone();
         let ix = Instruction::new_with_bytes(
@@ -551,6 +576,17 @@ impl Env {
         close_ts: i64,
         reduce_only_ts: i64,
     ) -> Instruction {
+        self.ix_create_market_in_tier(operator, source_id, close_ts, reduce_only_ts, 0)
+    }
+
+    pub fn ix_create_market_in_tier(
+        &self,
+        operator: &Pubkey,
+        source_id: &str,
+        close_ts: i64,
+        reduce_only_ts: i64,
+        risk_tier: u8,
+    ) -> Instruction {
         let market_id = market_id_for(SOURCE_MANUAL, source_id);
         Instruction::new_with_bytes(
             vault::ID,
@@ -560,6 +596,7 @@ impl Env {
                 source_id: source_id.to_string(),
                 close_ts,
                 reduce_only_ts,
+                risk_tier,
             }
             .data(),
             vault::accounts::CreateMarket {

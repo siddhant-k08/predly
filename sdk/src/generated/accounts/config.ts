@@ -45,8 +45,12 @@ import {
 import {
   getMarginStepDecoder,
   getMarginStepEncoder,
+  getRiskTierDecoder,
+  getRiskTierEncoder,
   type MarginStep,
   type MarginStepArgs,
+  type RiskTier,
+  type RiskTierArgs,
 } from "../types";
 
 export const CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -96,6 +100,7 @@ export type Config = {
   minHoldSecs: number;
   minOpenPrice: number;
   maxOpenPrice: number;
+  tiers: Array<RiskTier>;
 };
 
 export type ConfigArgs = {
@@ -136,6 +141,7 @@ export type ConfigArgs = {
   minHoldSecs: number;
   minOpenPrice: number;
   maxOpenPrice: number;
+  tiers: Array<RiskTierArgs>;
 };
 
 export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
@@ -179,6 +185,7 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
       ["minHoldSecs", getU32Encoder()],
       ["minOpenPrice", getU32Encoder()],
       ["maxOpenPrice", getU32Encoder()],
+      ["tiers", getArrayEncoder(getRiskTierEncoder(), { size: 3 })],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
   );
@@ -224,6 +231,7 @@ export function getConfigDecoder(): FixedSizeDecoder<Config> {
     ["minHoldSecs", getU32Decoder()],
     ["minOpenPrice", getU32Decoder()],
     ["maxOpenPrice", getU32Decoder()],
+    ["tiers", getArrayDecoder(getRiskTierDecoder(), { size: 3 })],
   ]);
 }
 
@@ -301,5 +309,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 276;
+  return 408;
 }

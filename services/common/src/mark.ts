@@ -67,6 +67,20 @@ export function computeMarks(yesBids: Level[], noBids: Level[], cfg: MarkConfig)
   return [computeOutcomeMark(yesBids, noBids, cfg), computeOutcomeMark(noBids, yesBids, cfg)];
 }
 
+export type TierRule = { tier: number; minDepthUsd: number; maxSpread: number };
+
+export const TIER_RULES: readonly TierRule[] = [
+  { tier: 1, minDepthUsd: 5_000, maxSpread: 0.01 },
+  { tier: 2, minDepthUsd: 1_000, maxSpread: 0.03 },
+  { tier: 3, minDepthUsd: 0, maxSpread: 1 },
+];
+
+export function tierFor(yes: OutcomeMark, no: OutcomeMark, set: readonly number[], rules: readonly TierRule[] = TIER_RULES): number {
+  const depth = Math.min(yes.bidDepthUsd, no.bidDepthUsd);
+  const spread = Math.max(yes.spread ?? 1, no.spread ?? 1);
+  return rules.find((r) => set.includes(r.tier) && depth >= r.minDepthUsd && spread <= r.maxSpread + 1e-9)?.tier ?? 0;
+}
+
 export type SizingConfig = { notionalUsd: number; maxMarkDiscount: number };
 
 export function maxOpenNotionalUsd(m: OutcomeMark, openPrice: bigint | null, cfg: SizingConfig): number | null {

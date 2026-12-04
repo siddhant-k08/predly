@@ -91,6 +91,7 @@ export type CreateMarketInstructionData = {
   sourceId: string;
   closeTs: bigint;
   reduceOnlyTs: bigint;
+  riskTier: number;
 };
 
 export type CreateMarketInstructionDataArgs = {
@@ -99,6 +100,7 @@ export type CreateMarketInstructionDataArgs = {
   sourceId: string;
   closeTs: number | bigint;
   reduceOnlyTs: number | bigint;
+  riskTier: number;
 };
 
 export function getCreateMarketInstructionDataEncoder(): Encoder<CreateMarketInstructionDataArgs> {
@@ -110,6 +112,7 @@ export function getCreateMarketInstructionDataEncoder(): Encoder<CreateMarketIns
       ["sourceId", addEncoderSizePrefix(getUtf8Encoder(), getU32Encoder())],
       ["closeTs", getI64Encoder()],
       ["reduceOnlyTs", getI64Encoder()],
+      ["riskTier", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CREATE_MARKET_DISCRIMINATOR }),
   );
@@ -123,6 +126,7 @@ export function getCreateMarketInstructionDataDecoder(): Decoder<CreateMarketIns
     ["sourceId", addDecoderSizePrefix(getUtf8Decoder(), getU32Decoder())],
     ["closeTs", getI64Decoder()],
     ["reduceOnlyTs", getI64Decoder()],
+    ["riskTier", getU8Decoder()],
   ]);
 }
 
@@ -152,6 +156,7 @@ export type CreateMarketAsyncInput<
   sourceId: CreateMarketInstructionDataArgs["sourceId"];
   closeTs: CreateMarketInstructionDataArgs["closeTs"];
   reduceOnlyTs: CreateMarketInstructionDataArgs["reduceOnlyTs"];
+  riskTier: CreateMarketInstructionDataArgs["riskTier"];
 };
 
 export async function getCreateMarketInstructionAsync<
@@ -284,6 +289,7 @@ export type CreateMarketInput<
   sourceId: CreateMarketInstructionDataArgs["sourceId"];
   closeTs: CreateMarketInstructionDataArgs["closeTs"];
   reduceOnlyTs: CreateMarketInstructionDataArgs["reduceOnlyTs"];
+  riskTier: CreateMarketInstructionDataArgs["riskTier"];
 };
 
 export function getCreateMarketInstruction<

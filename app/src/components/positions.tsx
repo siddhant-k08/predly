@@ -1,5 +1,6 @@
 "use client";
 
+import { marketParams } from "@/lib/risk";
 import type { Account } from "@solana/kit";
 import { parseUsd, vaultMath, type Position } from "@solpred/sdk";
 import { useQueryClient } from "@tanstack/react-query";
@@ -60,6 +61,7 @@ export function PositionCard({
   wallet: AppWallet;
   now: number;
 }) {
+  params = marketParams(params, market);
   const id = useId();
   const qc = useQueryClient();
   const toast = useToast();

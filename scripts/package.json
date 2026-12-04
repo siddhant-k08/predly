@@ -10,6 +10,7 @@
     "tradability": "tsx src/tradability-cli.ts",
     "upgrade-config": "tsx src/upgrade-config.ts",
     "set-config": "tsx src/set-config.ts",
+    "set-risk-tiers": "tsx src/set-risk-tiers.ts",
     "reconcile-reserves": "tsx src/reconcile-reserves.ts",
     "exit-plan": "tsx src/exit-plan.ts",
     "borrow-estimate": "tsx src/borrow-estimate.ts",

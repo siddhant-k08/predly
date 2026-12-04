@@ -177,6 +177,7 @@ fn create_market_checks() {
             source_id: "MKT-WRONG".to_string(),
             close_ts: now + 100,
             reduce_only_ts: now + 100,
+            risk_tier: 0,
         }
         .data(),
         vault::accounts::CreateMarket {

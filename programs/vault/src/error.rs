@@ -120,4 +120,6 @@ pub enum VaultError {
     FeesExceedMargin,
     #[msg("The keeper reward is at most 10 devnet test USDC and at most 10% of the value liquidated")]
     InvalidKeeperReward,
+    #[msg("The risk tier is not set, or its settings are out of range")]
+    InvalidRiskTier,
 }

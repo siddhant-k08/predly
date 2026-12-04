@@ -31,6 +31,8 @@ export type MarketDto = {
   reserved: string;
   openInterest: string;
   openPositions: number;
+  riskTier?: number;
+  risk?: Partial<ConfigParamsDto> | null;
   title: string;
   yesLabel: string | null;
   noLabel: string | null;

@@ -42,6 +42,65 @@ pub struct Config {
     pub min_hold_secs: u32,
     pub min_open_price: u32,
     pub max_open_price: u32,
+    pub tiers: [RiskTier; RISK_TIERS],
+}
+
+impl Config {
+    pub fn risk(&self, tier: u8) -> Result<RiskTier> {
+        if tier == 0 {
+            return Ok(RiskTier {
+                max_leverage_bps: self.max_leverage_bps,
+                entry_margin_bps: self.entry_margin_bps,
+                margin_steps: self.margin_steps,
+                maint_margin_bps: self.maint_margin_bps,
+                market_cap_bps: self.market_cap_bps,
+                side_cap_bps: self.side_cap_bps,
+                liq_floor_entry_bps: self.liq_floor_entry_bps,
+                liq_target_bps: self.liq_target_bps,
+                liq_penalty_bps: self.liq_penalty_bps,
+                insurance_cap: u64::MAX,
+            });
+        }
+        let t = self
+            .tiers
+            .get(tier as usize - 1)
+            .copied()
+            .ok_or(error!(crate::error::VaultError::InvalidRiskTier))?;
+        require!(t.max_leverage_bps > 0, crate::error::VaultError::InvalidRiskTier);
+        Ok(t)
+    }
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, InitSpace, Debug)]
+pub struct RiskTier {
+    pub max_leverage_bps: u32,
+    pub entry_margin_bps: u16,
+    pub margin_steps: [MarginStep; MARGIN_STEPS],
+    pub maint_margin_bps: u16,
+    pub market_cap_bps: u16,
+    pub side_cap_bps: u16,
+    pub liq_floor_entry_bps: u16,
+    pub liq_target_bps: u16,
+    pub liq_penalty_bps: u16,
+    pub insurance_cap: u64,
+}
+
+impl RiskTier {
+    pub fn valid(&self) -> bool {
+        self.max_leverage_bps >= BPS as u32
+            && self.max_leverage_bps <= MAX_LEVERAGE_LIMIT_BPS
+            && self.maint_margin_bps > 0
+            && self.entry_margin_bps > self.maint_margin_bps
+            && (self.entry_margin_bps as u64) <= BPS
+            && MarginStep::valid_curve(self.entry_margin_bps, &self.margin_steps)
+            && self.market_cap_bps > 0
+            && (self.market_cap_bps as u64) <= BPS
+            && self.side_cap_bps <= self.market_cap_bps
+            && self.liq_floor_entry_bps <= MAX_LIQ_FLOOR_ENTRY_BPS
+            && self.liq_target_bps > self.maint_margin_bps
+            && (self.liq_target_bps as u64) <= BPS
+            && (self.liq_penalty_bps as u64) < BPS
+    }
 }
 
 #[account]
@@ -184,6 +243,7 @@ pub struct Market {
     #[max_len(MAX_SOURCE_ID_LEN)]
     pub source_id: String,
     pub side_reserved: [u64; 2],
+    pub risk_tier: u8,
 }
 
 impl Market {

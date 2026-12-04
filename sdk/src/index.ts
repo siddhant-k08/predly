@@ -16,6 +16,7 @@ export * from "./freshness";
 export * from "./leverage";
 export * from "./phase";
 export * from "./quote";
+export * from "./risk";
 export * from "./instructions";
 export * as vaultMath from "./math";
 export * from "./tx";

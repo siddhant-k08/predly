@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { decodeConfigData } from "./accounts";
 import { getConfigDecoder, getConfigEncoder, getConfigSize } from "./generated";
 
+const DEPLOYED_CONFIG_SIZE = 276;
+
 function encodedConfig(sideCapBps: number, minHoldSecs: number): Uint8Array {
   const blank = new Uint8Array(getConfigSize());
   const base = getConfigDecoder().decode(blank);
@@ -16,9 +18,17 @@ test("a config written by the current program reads its side cap and minimum hol
 
 test("a config written before the side cap, minimum hold and open range existed reads them as off", () => {
   const full = encodedConfig(300, 60);
-  const old = full.slice(0, full.length - 14);
+  const old = full.slice(0, DEPLOYED_CONFIG_SIZE - 14);
   const c = decodeConfigData(old);
   assert.deepEqual([c.maxLeverageBps, c.marketCapBps, c.sideCapBps, c.minHoldSecs, c.minOpenPrice, c.maxOpenPrice], [40_000, 500, 0, 0, 0, 0]);
+});
+
+test("a config written before risk tiers existed reads every tier as unset and keeps its other settings", () => {
+  const full = encodedConfig(300, 60);
+  assert.ok(full.length > DEPLOYED_CONFIG_SIZE);
+  const c = decodeConfigData(full.slice(0, DEPLOYED_CONFIG_SIZE));
+  assert.deepEqual([c.sideCapBps, c.minHoldSecs, c.maxOpenPrice], [300, 60, 980_000]);
+  assert.deepEqual(c.tiers.map((t) => t.maxLeverageBps), [0, 0, 0]);
 });
 
 test("an LP instruction converts to the layout the program before P1-11 expects", async () => {

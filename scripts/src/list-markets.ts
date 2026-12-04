@@ -1,4 +1,4 @@
-import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, workFail, workOk, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
+import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, tierFor, workFail, workOk, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
 import {
   createMarketIx,
   fetchAllMarkets,
@@ -7,6 +7,7 @@ import {
   loadProtocol,
   MarketStatus,
   SOURCE_KALSHI,
+  tiersSet,
 } from "@solpred/sdk";
 import { arg, context, send } from "./lib";
 
@@ -14,7 +15,7 @@ const MIN_TRADING_SECS = 15 * 60;
 const LIST_MIN_PRICE = 0.1;
 const LIST_MAX_PRICE = 0.9;
 
-async function listOne(info: SourceMarketInfo, leads: ReduceOnlyLeads): Promise<"listed" | "exists" | "skipped"> {
+async function listOne(info: SourceMarketInfo, leads: ReduceOnlyLeads, riskTier = 0): Promise<"listed" | "exists" | "skipped"> {
   const { env, rpc, operator } = await context();
   const protocol = await loadProtocol(rpc, env.programId);
   const market = await findMarketAddress(SOURCE_KALSHI, info.sourceId, env.programId);
@@ -25,9 +26,9 @@ async function listOne(info: SourceMarketInfo, leads: ReduceOnlyLeads): Promise<
     return "skipped";
   }
   const { instruction } = await createMarketIx(protocol, {
-    operator, source: SOURCE_KALSHI, sourceId: info.sourceId, closeTs, reduceOnlyTs,
+    operator, source: SOURCE_KALSHI, sourceId: info.sourceId, closeTs, reduceOnlyTs, riskTier,
   });
-  await send(rpc, operator, [instruction], `create_market ${info.sourceId} · ${info.title} · YES = ${info.yesLabel}`);
+  await send(rpc, operator, [instruction], `create_market ${info.sourceId} · ${info.title} · YES = ${info.yesLabel} · risk tier ${riskTier}`);
   console.log(
     `  market ${market}  new positions until ${new Date(Number(reduceOnlyTs) * 1000).toISOString()}, closes ${new Date(Number(closeTs) * 1000).toISOString()}`,
   );
@@ -35,7 +36,8 @@ async function listOne(info: SourceMarketInfo, leads: ReduceOnlyLeads): Promise<
 }
 
 async function pickBalanced(k: KalshiAdapter, candidates: SourceMarketInfo[], count: number) {
-  const { env } = await context();
+  const { env, rpc } = await context();
+  const tiers = tiersSet((await loadProtocol(rpc, env.programId)).configData);
   const cfg = {
     notionalUsd: env.markNotionalUsd,
     maxSpread: env.maxSpread,
@@ -43,14 +45,14 @@ async function pickBalanced(k: KalshiAdapter, candidates: SourceMarketInfo[], co
     maxOpenPrice: LIST_MAX_PRICE,
     maxMarkDiscount: env.maxMarkDiscount,
   };
-  const scored: { info: SourceMarketInfo; dist: number; mark: number }[] = [];
+  const scored: { info: SourceMarketInfo; dist: number; mark: number; tier: number }[] = [];
   for (const info of candidates.filter((c) => c.status === "open")) {
     try {
       const books = await k.fetchBooks(info.sourceId);
       const [yes, no] = computeMarks(books.yes, books.no, cfg);
       if (!yes.openable || !no.openable || yes.mark === null) continue;
       const p = Number(yes.mark) / 1e6;
-      scored.push({ info, dist: Math.abs(p - 0.5), mark: p });
+      scored.push({ info, dist: Math.abs(p - 0.5), mark: p, tier: tierFor(yes, no, tiers) });
       if (scored.filter((s) => s.dist < 0.15).length >= count) break;
     } catch {
     }
@@ -106,7 +108,7 @@ async function syncSeries(k: KalshiAdapter, spec: string, leads: ReduceOnlyLeads
         const unlisted = event.filter((m) => !listed.has(m.sourceId));
         const picks = await pickBalanced(k, unlisted.slice(0, count - usable + 6), count - usable);
         for (const p of picks) {
-          const r = await listOne(p.info, leads);
+          const r = await listOne(p.info, leads, p.tier);
           if (r !== "exists") console.log(`${series}: ${p.info.sourceId} YES ${p.mark.toFixed(2)} -> ${r}`);
         }
       }

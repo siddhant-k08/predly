@@ -66,6 +66,7 @@ export const VAULT_ERROR__BORROW_START_INVALID = 0x17a7;
 export const VAULT_ERROR__ACCOUNT_UP_TO_DATE = 0x17a8;
 export const VAULT_ERROR__FEES_EXCEED_MARGIN = 0x17a9;
 export const VAULT_ERROR__INVALID_KEEPER_REWARD = 0x17aa;
+export const VAULT_ERROR__INVALID_RISK_TIER = 0x17ab;
 
 export type VaultError =
   | typeof VAULT_ERROR__ACCOUNT_UP_TO_DATE
@@ -90,6 +91,7 @@ export type VaultError =
   | typeof VAULT_ERROR__INVALID_OUTCOME
   | typeof VAULT_ERROR__INVALID_PRICE
   | typeof VAULT_ERROR__INVALID_REDUCE_ONLY_TIME
+  | typeof VAULT_ERROR__INVALID_RISK_TIER
   | typeof VAULT_ERROR__INVALID_SOURCE_ID
   | typeof VAULT_ERROR__LEVERAGE_TOO_HIGH
   | typeof VAULT_ERROR__LP_BELOW_MINIMUM
@@ -153,6 +155,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__INVALID_OUTCOME]: `Invalid outcome index`,
     [VAULT_ERROR__INVALID_PRICE]: `Price must be within [0, 1] (and strictly inside it to open)`,
     [VAULT_ERROR__INVALID_REDUCE_ONLY_TIME]: `Reduce-only time must be in the future and not after the close`,
+    [VAULT_ERROR__INVALID_RISK_TIER]: `The risk tier is not set, or its settings are out of range`,
     [VAULT_ERROR__INVALID_SOURCE_ID]: `Source id is empty or too long`,
     [VAULT_ERROR__LEVERAGE_TOO_HIGH]: `Leverage is outside the allowed range`,
     [VAULT_ERROR__LP_BELOW_MINIMUM]: `The LP amount out is below the signed minimum`,

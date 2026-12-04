@@ -24,9 +24,18 @@ import {
   sendAndConfirm,
   toTransactionError,
   vaultMath,
+  withRisk,
   type Position,
   type Protocol,
 } from "@solpred/sdk";
+
+function riskOf(cfg: Protocol["configData"], tier: number | undefined) {
+  try {
+    return withRisk(cfg, tier ?? 0);
+  } catch {
+    return null;
+  }
+}
 import { LiquidationConfirmer } from "./confirm";
 import { mayLiquidate, shouldCut } from "./deleverage";
 import { markFor, PauseLog, type MarkEntry } from "./pause";
@@ -135,11 +144,13 @@ async function main() {
         continue;
       }
       const equity = vaultMath.equity(pos.data.margin, vaultMath.pnl(pos.data.shares, pos.data.entryPrice, use.mark), fee);
+      const risk = riskOf(cfg, m.riskTier);
       const liquidatable =
+        risk !== null &&
         mayLiquidate(m?.status, equity) &&
         vaultMath.positionLiquidatable(
           pos.data.margin, pos.data.openFee, pos.data.holdingFeePaid, pos.data.shares, pos.data.entryPrice,
-          use.mark, fee, BigInt(cfg.maintMarginBps), vaultMath.liqFloorOf(cfg, pos.data.entryPrice),
+          use.mark, fee, BigInt(risk.maintMarginBps), vaultMath.liqFloorOf(risk, pos.data.entryPrice),
         );
       if (!confirmer.observe(pos.address, use.priceTs, liquidatable)) continue;
       inFlight.add(pos.address);

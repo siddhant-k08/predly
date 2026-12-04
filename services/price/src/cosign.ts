@@ -67,6 +67,7 @@ import {
   TransactionExpiredError,
   TransactionUnconfirmedError,
   vaultMath,
+  withRisk,
   type Position,
   type Protocol,
   type SolanaRpc,
@@ -282,12 +283,12 @@ export class CoSigner {
   }) {
     const { owner, market, outcome, marginIn, leverageBps } = input;
     if (outcome !== 0 && outcome !== 1) throw new HttpError(400, "outcome must be 0 (YES) or 1 (NO)");
-    const cfg = this.protocol.configData;
+    const { view, mark, priceTs } = this.liveMark(market, outcome, "open");
+    const cfg = withRisk(this.protocol.configData, view.onchain.riskTier);
     if (leverageBps < 10_000 || leverageBps > cfg.maxLeverageBps)
-      throw new HttpError(400, `Leverage must be between 1x and ${cfg.maxLeverageBps / 10_000}x`);
+      throw new HttpError(400, `Leverage must be between 1x and ${cfg.maxLeverageBps / 10_000}x in this market`);
     if (marginIn < cfg.minMargin) throw new HttpError(400, `Minimum margin is ${Number(cfg.minMargin) / 1e6} devnet test USDC`);
 
-    const { view, mark, priceTs } = this.liveMark(market, outcome, "open");
     const nowSecs = Math.floor(Date.now() / 1000);
     if (BigInt(nowSecs) >= view.onchain.reduceOnlyTs)
       throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");

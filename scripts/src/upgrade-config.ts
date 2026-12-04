@@ -24,7 +24,7 @@ async function main() {
     return sendAndConfirm(rpc, transaction, { lastValidBlockHeight });
   };
   const accounts: Instruction[] = [];
-  if (p.configLegacy) accounts.push(await resizeConfigIx(p, { admin }));
+  if (p.configOutdated) accounts.push(await resizeConfigIx(p, { admin }));
   if (!(await poolLayoutCurrent(rpc, p.pool))) accounts.push(await resizePoolIx(p, { admin }));
   if (accounts.length) console.log(`config and pool resized in ${await send(accounts)}`);
   const old = await fetchOldLayoutPositions(rpc, env.programId);
@@ -36,8 +36,8 @@ async function main() {
   const after = await loadProtocol(rpc, env.programId);
   const left = await fetchOldLayoutPositions(rpc, env.programId);
   const poolOk = await poolLayoutCurrent(rpc, after.pool);
-  if (after.configLegacy || !poolOk || left.length) {
-    throw new Error(`still in the old layout: config ${after.configLegacy}, pool ${!poolOk}, positions ${left.length}`);
+  if (after.configOutdated || !poolOk || left.length) {
+    throw new Error(`still in the old layout: config ${after.configOutdated}, pool ${!poolOk}, positions ${left.length}`);
   }
   if (!accounts.length && !old.length) console.log("config, pool and positions already have the current layout; nothing to do");
   console.log(`current layout: config, pool and ${old.length} upgraded position${old.length === 1 ? "" : "s"}; side cap ${after.configData.sideCapBps} bps, minimum hold ${after.configData.minHoldSecs} s`);

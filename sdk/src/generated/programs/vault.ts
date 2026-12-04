@@ -75,7 +75,9 @@ import {
   getSetBorrowCurveInstructionAsync,
   getSetConfigInstructionAsync,
   getSetKeeperRewardInstructionAsync,
+  getSetMarketTierInstructionAsync,
   getSetPausedInstructionAsync,
+  getSetRiskTierInstructionAsync,
   getSettlePositionInstructionAsync,
   getUpgradePositionInstruction,
   parseAddMarginInstruction,
@@ -102,7 +104,9 @@ import {
   parseSetBorrowCurveInstruction,
   parseSetConfigInstruction,
   parseSetKeeperRewardInstruction,
+  parseSetMarketTierInstruction,
   parseSetPausedInstruction,
+  parseSetRiskTierInstruction,
   parseSettlePositionInstruction,
   parseUpgradePositionInstruction,
   type AddMarginAsyncInput,
@@ -144,7 +148,9 @@ import {
   type ParsedSetBorrowCurveInstruction,
   type ParsedSetConfigInstruction,
   type ParsedSetKeeperRewardInstruction,
+  type ParsedSetMarketTierInstruction,
   type ParsedSetPausedInstruction,
+  type ParsedSetRiskTierInstruction,
   type ParsedSettlePositionInstruction,
   type ParsedUpgradePositionInstruction,
   type ProcessClosingAsyncInput,
@@ -156,7 +162,9 @@ import {
   type SetBorrowCurveAsyncInput,
   type SetConfigAsyncInput,
   type SetKeeperRewardAsyncInput,
+  type SetMarketTierAsyncInput,
   type SetPausedAsyncInput,
+  type SetRiskTierAsyncInput,
   type SettlePositionAsyncInput,
   type UpgradePositionInput,
 } from "../instructions";
@@ -288,6 +296,7 @@ export enum VaultEvent {
   MarketCreated,
   MarketResolved,
   MarketSettled,
+  MarketTierSet,
   PausedSet,
   PositionClosed,
   PositionDeleveraged,
@@ -297,6 +306,7 @@ export enum VaultEvent {
   PositionSettled,
   ProtocolFeesCollected,
   ReduceOnlyMoved,
+  RiskTierSet,
   SnapshotPushed,
 }
 
@@ -451,6 +461,17 @@ export function identifyVaultEvent(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([60, 198, 136, 179, 201, 58, 147, 176]),
+      ),
+      0,
+    )
+  ) {
+    return VaultEvent.MarketTierSet;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([171, 125, 127, 156, 233, 81, 68, 66]),
       ),
       0,
@@ -550,6 +571,17 @@ export function identifyVaultEvent(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([254, 237, 146, 201, 161, 231, 131, 204]),
+      ),
+      0,
+    )
+  ) {
+    return VaultEvent.RiskTierSet;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([21, 197, 90, 39, 248, 244, 147, 247]),
       ),
       0,
@@ -587,7 +619,9 @@ export enum VaultInstruction {
   SetBorrowCurve,
   SetConfig,
   SetKeeperReward,
+  SetMarketTier,
   SetPaused,
+  SetRiskTier,
   SettlePosition,
   UpgradePosition,
 }
@@ -864,12 +898,34 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([166, 75, 215, 167, 240, 185, 15, 114]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.SetMarketTier;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([91, 60, 125, 192, 176, 225, 166, 218]),
       ),
       0,
     )
   ) {
     return VaultInstruction.SetPaused;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([13, 188, 127, 27, 34, 185, 177, 202]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.SetRiskTier;
   }
   if (
     containsBytes(
@@ -975,8 +1031,14 @@ export type ParsedVaultInstruction<
       instructionType: VaultInstruction.SetKeeperReward;
     } & ParsedSetKeeperRewardInstruction<TProgram>)
   | ({
+      instructionType: VaultInstruction.SetMarketTier;
+    } & ParsedSetMarketTierInstruction<TProgram>)
+  | ({
       instructionType: VaultInstruction.SetPaused;
     } & ParsedSetPausedInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.SetRiskTier;
+    } & ParsedSetRiskTierInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.SettlePosition;
     } & ParsedSettlePositionInstruction<TProgram>)
@@ -1157,11 +1219,25 @@ export function parseVaultInstruction<TProgram extends string>(
         ...parseSetKeeperRewardInstruction(instruction),
       };
     }
+    case VaultInstruction.SetMarketTier: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.SetMarketTier,
+        ...parseSetMarketTierInstruction(instruction),
+      };
+    }
     case VaultInstruction.SetPaused: {
       assertIsInstructionWithAccounts(instruction);
       return {
         instructionType: VaultInstruction.SetPaused,
         ...parseSetPausedInstruction(instruction),
+      };
+    }
+    case VaultInstruction.SetRiskTier: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.SetRiskTier,
+        ...parseSetRiskTierInstruction(instruction),
       };
     }
     case VaultInstruction.SettlePosition: {
@@ -1331,10 +1407,20 @@ export type VaultPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSetKeeperRewardInstructionAsync> &
     SelfPlanAndSendFunctions;
+  setMarketTier: (
+    input: SetMarketTierAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetMarketTierInstructionAsync> &
+    SelfPlanAndSendFunctions;
   setPaused: (
     input: SetPausedAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSetPausedInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setRiskTier: (
+    input: SetRiskTierAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetRiskTierInstructionAsync> &
     SelfPlanAndSendFunctions;
   settlePosition: (
     input: SettlePositionAsyncInput,
@@ -1588,10 +1674,26 @@ export function vaultProgram(
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          setMarketTier: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetMarketTierInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           setPaused: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getSetPausedInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setRiskTier: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetRiskTierInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
