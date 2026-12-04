@@ -37,7 +37,7 @@ type Marks = Record<string, MarkEntry>;
 
 async function main() {
   const env = getEnv();
-  const rpc = createRpc(env.rpcUrl);
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: env.rpcMaxRps });
   const operator = await loadKeypairSigner(env.operatorKeypair);
   let protocol: Protocol = await loadProtocol(rpc, env.programId);
   if (protocol.operator !== operator.address) throw new Error("OPERATOR_KEYPAIR is not the program operator");

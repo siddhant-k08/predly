@@ -10,7 +10,7 @@ async function main() {
   const env = getEnv();
   const spec = process.env.INDEXER_DB ?? `sqlite:data/indexer-${env.cluster}.sqlite`;
   const db = await openDb(spec, REPO_ROOT);
-  const rpc = createRpc(env.rpcUrl);
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: env.rpcMaxRps });
   const ingestor = new Ingestor(rpc, db, env.programId, log);
 
   const app = await createApi(db);

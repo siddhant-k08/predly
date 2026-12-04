@@ -16,6 +16,7 @@ import {
   SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
+  SolanaError,
   type Address,
   type Instruction,
   type RpcTransport,
@@ -27,8 +28,83 @@ import { getVaultErrorMessage, type VaultError } from "./generated";
 
 export type SolanaRpc = ReturnType<typeof createSolanaRpc>;
 
-export function createRpc(url: string, retry: RetryOptions = {}): SolanaRpc {
-  return createSolanaRpcFromTransport(withRetries(createDefaultRpcTransport({ url }), retry));
+export function createRpc(url: string, retry: RetryOptions = {}, limits: RpcLimits = {}): SolanaRpc {
+  return createSolanaRpcFromTransport(withRetries(createDefaultRpcTransport({ url }), retry, rpcGate(url, limits)));
+}
+
+export type RpcLimits = {
+  maxPerSecond?: number;
+  maxCooldownMs?: number;
+  maxWaitMs?: number;
+};
+const DEFAULT_LIMITS: Required<RpcLimits> = { maxPerSecond: 10, maxCooldownMs: 60_000, maxWaitMs: 20_000 };
+const STRIKES_FORGOTTEN_MS = 60_000;
+
+export function rateLimited(e: unknown): boolean {
+  return isSolanaError(e, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR) && e.context.statusCode === 429;
+}
+
+function retryAfterMs(e: unknown): number | undefined {
+  if (!isSolanaError(e, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR)) return undefined;
+  const seconds = Number(e.context.headers?.get("retry-after"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : undefined;
+}
+
+export class RpcGate {
+  private nextAt = 0;
+  private pausedUntil = 0;
+  private strikes = 0;
+  private lastLimitedAt = Number.NEGATIVE_INFINITY;
+  readonly limits: Required<RpcLimits>;
+
+  constructor(limits: RpcLimits = {}, private readonly now: () => number = Date.now) {
+    this.limits = { ...DEFAULT_LIMITS, ...limits };
+  }
+
+  pausedForMs(): number {
+    return Math.max(0, this.pausedUntil - this.now());
+  }
+
+  async take(signal?: AbortSignal): Promise<void> {
+    for (;;) {
+      const now = this.now();
+      const paused = this.pausedUntil - now;
+      if (paused > this.limits.maxWaitMs) {
+        throw new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
+          headers: new Headers({ "retry-after": String(Math.ceil(paused / 1_000)) }),
+          message: "Too Many Requests: waiting out the RPC's rate limit before sending more",
+          statusCode: 429,
+        });
+      }
+      const at = Math.max(this.pausedUntil, this.nextAt);
+      if (at <= now) {
+        this.nextAt = now + (this.limits.maxPerSecond > 0 ? 1_000 / this.limits.maxPerSecond : 0);
+        return;
+      }
+      await sleep(at - now);
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+    }
+  }
+
+  limited(retryAfter?: number): void {
+    const now = this.now();
+    if (now - this.lastLimitedAt > STRIKES_FORGOTTEN_MS) this.strikes = 0;
+    this.lastLimitedAt = now;
+    this.strikes = Math.min(this.strikes + 1, 7);
+    const backoff = 1_000 * 2 ** (this.strikes - 1) * (0.75 + Math.random() / 2);
+    this.pausedUntil = Math.max(this.pausedUntil, now + Math.min(this.limits.maxCooldownMs, Math.max(retryAfter ?? 0, backoff)));
+  }
+}
+
+const gates = new Map<string, RpcGate>();
+
+export function rpcGate(url: string, limits: RpcLimits = {}): RpcGate {
+  let gate = gates.get(url);
+  if (!gate) {
+    gate = new RpcGate(limits);
+    gates.set(url, gate);
+  }
+  return gate;
 }
 
 export type RetryOptions = {
@@ -54,15 +130,18 @@ export function retryDelayMs(e: unknown, attempt: number, opts: RetryOptions = {
   return Math.min(o.maxDelayMs, Math.max(retryAfterMs, backoff * (0.5 + Math.random() / 2)));
 }
 
-export function withRetries<T extends RpcTransport>(transport: T, opts: RetryOptions = {}): T {
+export function withRetries<T extends RpcTransport>(transport: T, opts: RetryOptions = {}, gate?: RpcGate): T {
   const retrying = async (config: Parameters<RpcTransport>[0]) => {
     for (let attempt = 0; ; attempt++) {
+      if (gate) await gate.take(config.signal);
       try {
         return await transport(config);
       } catch (e) {
+        const shared = gate !== undefined && rateLimited(e);
+        if (shared) gate.limited(retryAfterMs(e));
         const delay = config.signal?.aborted ? null : retryDelayMs(e, attempt, opts);
         if (delay === null) throw e;
-        await sleep(delay);
+        if (!shared) await sleep(delay);
       }
     }
   };

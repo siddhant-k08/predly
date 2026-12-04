@@ -48,7 +48,7 @@ const SYNC_FAILURES_ALERT = Number(process.env.SYNC_FAILURES_ALERT ?? 3);
 async function main() {
   if (!Number.isSafeInteger(SETTLE_BATCH) || SETTLE_BATCH < 1) throw new Error("SETTLE_BATCH must be a positive integer");
   const env = getEnv();
-  const rpc = createRpc(env.rpcUrl);
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: env.rpcMaxRps });
   const operator = await loadKeypairSigner(env.operatorKeypair);
   const protocol = await loadProtocol(rpc, env.programId);
   if (protocol.operator !== operator.address) throw new Error("OPERATOR_KEYPAIR is not the program operator");

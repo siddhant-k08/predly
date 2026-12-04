@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SolanaError, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, type RpcTransport } from "@solana/kit";
-import { retryDelayMs, withRetries } from "./tx";
+import { retryDelayMs, RpcGate, withRetries } from "./tx";
 
 const httpError = (statusCode: number, headers: Record<string, string> = {}) =>
   new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
@@ -70,4 +70,63 @@ test("backoff doubles per attempt, is capped, and honours Retry-After", () => {
   assert.equal(retryDelayMs(httpError(429), 6, opts), null);
   assert.equal(retryDelayMs(httpError(429, { "retry-after": "3" }), 0, opts), 3_000);
   assert.equal(retryDelayMs(httpError(429, { "retry-after": "60" }), 0, opts), 8_000);
+});
+
+test("a 429 pauses every request through the same gate, and nothing is sent until the pause ends", async () => {
+  const gate = new RpcGate({ maxPerSecond: 0, maxCooldownMs: 300, maxWaitMs: 2_000 });
+  const sent: number[] = [];
+  let first = true;
+  const transport = (async () => {
+    sent.push(Date.now());
+    if (first) {
+      first = false;
+      throw httpError(429);
+    }
+    return { jsonrpc: "2.0", id: 1, result: "ok" };
+  }) as unknown as RpcTransport;
+  const rpc = withRetries(transport, fast, gate);
+  const start = Date.now();
+  const a = rpc({ payload: {} });
+  await new Promise((r) => setTimeout(r, 20));
+  const b = rpc({ payload: {} });
+  await Promise.all([a, b]);
+  assert.equal(sent.length, 3, "the 429, then one send each");
+  assert.ok(sent[1]! - start >= 280 && sent[2]! - start >= 280, "both waited out the shared pause instead of retrying at once");
+});
+
+test("a pause longer than the wait limit fails requests at once without sending them", async () => {
+  const gate = new RpcGate({ maxPerSecond: 0, maxCooldownMs: 60_000, maxWaitMs: 1_000 });
+  const { transport, calls } = flaky([httpError(429, { "retry-after": "120" })]);
+  const rpc = withRetries(transport, fast, gate);
+  const limitedFast = (e: unknown) => e instanceof SolanaError && e.context.statusCode === 429;
+  await assert.rejects(rpc({ payload: {} }), limitedFast);
+  await assert.rejects(rpc({ payload: {} }), limitedFast);
+  assert.equal(calls(), 1, "only the first request reached the RPC");
+  assert.ok(gate.pausedForMs() > 59_000, "Retry-After is honoured up to the 60 s cap");
+});
+
+test("requests through a gate are spaced to its rate", async () => {
+  const gate = new RpcGate({ maxPerSecond: 20 });
+  const { transport } = flaky([]);
+  const rpc = withRetries(transport, fast, gate);
+  const start = Date.now();
+  for (let i = 0; i < 5; i++) await rpc({ payload: {} });
+  assert.ok(Date.now() - start >= 195, "five requests at 20 a second take at least 200 ms");
+});
+
+test("repeated 429s lengthen the pause, and a quiet minute resets it", () => {
+  let clock = 0;
+  const gate = new RpcGate({ maxCooldownMs: 60_000 }, () => clock);
+  const pauses: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    gate.limited();
+    pauses.push(gate.pausedForMs());
+    clock += gate.pausedForMs();
+  }
+  pauses.forEach((p, i) => assert.ok(p >= 750 * 2 ** i && p <= 1_250 * 2 ** i, `strike ${i + 1}: ${p} ms`));
+  clock += 61_000;
+  gate.limited();
+  assert.ok(gate.pausedForMs() <= 1_250, "after a quiet minute the pause starts small again");
+  gate.limited(30_000);
+  assert.ok(gate.pausedForMs() >= 30_000, "Retry-After wins when it asks for longer");
 });

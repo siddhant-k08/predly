@@ -28,7 +28,7 @@ export function saveDeployment(cluster: string, d: Deployment) {
 
 export async function context() {
   const env = getEnv();
-  const rpc = createRpc(env.rpcUrl);
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: env.rpcMaxRps });
   const operator = await loadKeypairSigner(env.operatorKeypair);
   const admin = existsSync(env.adminKeypair) ? await loadKeypairSigner(env.adminKeypair) : null;
   return {

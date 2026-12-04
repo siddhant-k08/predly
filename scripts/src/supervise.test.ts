@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
 import { dataRightsFrom } from "@solpred/common";
-import { defaultChildren, Supervisor, type SupervisorOptions } from "./supervise";
+import { defaultChildren, rpcBudget, Supervisor, type SupervisorOptions } from "./supervise";
 import {
   AlertGate,
   forwardedFor,
@@ -235,8 +235,18 @@ test("status names the commit the backend was built from", () => {
 test("the book recorder runs, with the price service's loopback port, only while Kalshi data is allowed", () => {
   const paused = defaultChildren(dataRightsFrom({}));
   assert.ok(!paused.some((c) => c.name === "tradability"), "the default pauses Kalshi, so no recorder");
-  assert.equal(paused.find((c) => c.name === "price")?.env, undefined);
+  assert.equal(paused.find((c) => c.name === "price")?.env?.INTERNAL_PORT, undefined);
   const allowed = defaultChildren(dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }));
   assert.ok(allowed.some((c) => c.name === "tradability"));
-  assert.deepEqual(allowed.find((c) => c.name === "price")?.env, { INTERNAL_PORT: "8789" });
+  assert.equal(allowed.find((c) => c.name === "price")?.env?.INTERNAL_PORT, "8789");
+});
+
+test("the backend's RPC budget is split between its services and never adds up to more than the total", () => {
+  for (const total of [10, 25]) {
+    const children = defaultChildren(dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }), total);
+    const shares = children.map((c) => Number(c.env?.RPC_MAX_RPS ?? 0));
+    for (const c of children.filter((c) => c.name !== "tradability")) assert.ok(Number(c.env?.RPC_MAX_RPS) > 0, `${c.name} has a budget`);
+    const sum = shares.reduce((a, b) => a + b, 0) + Number(rpcBudget("supervisor", total));
+    assert.ok(sum <= total + 1e-9 && sum >= total - 0.05, `${sum} of ${total}`);
+  }
 });

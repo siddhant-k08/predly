@@ -23,7 +23,7 @@ const log = createLogger("price");
 
 async function main() {
   const env = getEnv();
-  const rpc = createRpc(env.rpcUrl);
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: env.rpcMaxRps });
   const priceSigner = await loadKeypairSigner(env.priceSignerKeypair);
   const sponsor = await loadKeypairSigner(env.sponsorKeypair);
   let protocol = await loadProtocol(rpc, env.programId);
