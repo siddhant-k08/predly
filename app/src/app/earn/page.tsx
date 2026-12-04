@@ -128,7 +128,7 @@ export default function EarnPage() {
           {stats && (
             <StatStrip>
               <Stat label="Volume" value={amount(stats.volume, 0)} hint={`${COLLATERAL} · ${stats.opens} positions opened`} />
-              <Stat label="Fees to pool" value={amount(stats.fees)} hint={COLLATERAL} />
+              <Stat label="Fees charged" value={amount(stats.fees)} hint={`${COLLATERAL}, before the treasury and insurance shares${stats.penalties ? ` · ${amount(stats.penalties)} in penalties` : ""}`} />
               <Stat label="Liquidations" value={stats.liquidations} hint={`${stats.settlements} settled`} />
               <Stat label="Trader P&L" value={signedAmount(stats.traderPnl)} hint={`${COLLATERAL}; LPs are the other side`} />
             </StatStrip>

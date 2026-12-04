@@ -152,7 +152,7 @@ export async function createServer(deps: {
     const protocol = deps.getProtocol();
     return {
     cluster: env.cluster,
-    rpcUrl: env.rpcUrl,
+    rpcUrl: env.publicRpcUrl,
     programId: protocol.programAddress,
     usdcMint: protocol.usdcMint,
     lpMint: protocol.lpMint,

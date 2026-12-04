@@ -38,6 +38,7 @@ export type Cluster = "localnet" | "devnet";
 export type Env = {
   cluster: Cluster;
   rpcUrl: string;
+  publicRpcUrl: string;
   programId: Address;
   operatorKeypair: string;
   sponsorKeypair: string;
@@ -84,6 +85,7 @@ export function getEnv(): Env {
   cached = {
     cluster,
     rpcUrl: str("RPC_URL", defaultRpc),
+    publicRpcUrl: str("PUBLIC_RPC_URL", defaultRpc),
     programId: address(str("PROGRAM_ID", VAULT_PROGRAM_ADDRESS)),
     operatorKeypair,
     sponsorKeypair: expandHome(str("SPONSOR_KEYPAIR", "keys/sponsor.json")),

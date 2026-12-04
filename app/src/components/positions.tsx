@@ -222,7 +222,7 @@ export function PositionCard({
               Add
             </Button>
           </form>
-          <div className="flex items-end gap-2 sm:ml-auto">
+          <div className="flex flex-wrap items-end justify-end gap-2 sm:ml-auto sm:flex-nowrap">
             {canReduce && <div role="radiogroup" aria-label="How much to close" className="flex rounded-md border border-border p-0.5">
               {PARTS.map((v) => (
                 <button

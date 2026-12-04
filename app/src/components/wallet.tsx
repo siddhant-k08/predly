@@ -9,6 +9,7 @@ import {
 } from "@solana/kit";
 import { useSignTransaction } from "@solana/react";
 import { decodeTransaction, encodeTransaction } from "@solpred/sdk";
+import { burnerSecretKey } from "@/lib/burner-key";
 import {
   uiWalletAccountBelongsToUiWallet,
   uiWalletAccountsAreSame,
@@ -56,7 +57,8 @@ type Ctx = {
   connectStandard: (wallet: UiWallet, account: UiWalletAccount) => void;
   disconnect: () => void;
   clearIssue: () => void;
-  exportBurner: () => string | null;
+  exportBurner: () => Promise<string | null>;
+  burnerPersists: boolean;
 };
 
 type StoredStandard = { name: string; address: string };
@@ -70,6 +72,15 @@ export function useWallet(): Ctx {
 }
 
 const storage = {
+  available(): boolean {
+    try {
+      window.localStorage.setItem("solpred:probe", "1");
+      window.localStorage.removeItem("solpred:probe");
+      return true;
+    } catch {
+      return false;
+    }
+  },
   get(key: string): string | null {
     try {
       return window.localStorage.getItem(key);
@@ -330,7 +341,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const stopReconnect = useCallback(() => setPending(null), []);
   const clearIssue = useCallback(() => setIssue(null), []);
-  const exportBurner = useCallback(() => storage.get(BURNER_KEY), []);
+  const exportBurner = useCallback(async () => {
+    const stored = storage.get(BURNER_KEY);
+    const seed = stored ? b64decode(stored) : sessionSeed;
+    return seed ? burnerSecretKey(seed) : null;
+  }, []);
+  const [burnerPersists, setBurnerPersists] = useState(true);
+  useEffect(() => setBurnerPersists(storage.available()), []);
   const wallet = useMemo<AppWallet | null>(() => {
     if (!standard) return burner;
     return {
@@ -347,8 +364,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const reconnecting = pending !== null && !standard && !burner;
 
   const value = useMemo(
-    () => ({ wallet, ready, reconnecting, issue, selectBurner, connectStandard, disconnect, clearIssue, exportBurner }),
-    [wallet, ready, reconnecting, issue, selectBurner, connectStandard, disconnect, clearIssue, exportBurner],
+    () => ({ wallet, ready, reconnecting, issue, selectBurner, connectStandard, disconnect, clearIssue, exportBurner, burnerPersists }),
+    [wallet, ready, reconnecting, issue, selectBurner, connectStandard, disconnect, clearIssue, exportBurner, burnerPersists],
   );
 
   return (

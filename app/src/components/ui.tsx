@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/format";
+import { readableError } from "@/lib/errors";
 
 export const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -151,7 +152,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export function ErrorState({ title, error, onRetry }: { title: string; error: unknown; onRetry?: () => void }) {
-  const message = error instanceof Error ? error.message : "This is usually a network hiccup.";
+  const message = readableError(error);
   return (
     <div role="alert" className="flex flex-col items-start gap-3 border border-border border-l-2 border-l-destructive bg-card p-4">
       <div className="flex items-center gap-2 text-destructive">

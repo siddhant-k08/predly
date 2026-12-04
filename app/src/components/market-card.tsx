@@ -4,7 +4,7 @@ import { maxLeverageBpsAt, SOURCE_NAMES } from "@solpred/sdk";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { amount, cents, cn, COLLATERAL, countdown, money } from "@/lib/format";
-import { isResolved, phaseLabel } from "@/lib/phase";
+import { isResolved, phaseLabel, RESULT_PRICE, sideResult } from "@/lib/phase";
 import { closedNote, formatReason, marketReason, steadySide, type Fails, type SideState } from "@/lib/steady";
 import type { ConfigParamsDto, MarketDto, OutcomeMarkDto } from "@/lib/types";
 import { Badge, Dot, focusRing } from "./ui";
@@ -58,11 +58,21 @@ function endsIn(m: MarketDto, now: number): string {
   return phaseLabel(m.status);
 }
 
-function PriceCell({ side, mark }: { side: "yes" | "no"; mark: OutcomeMarkDto | null | undefined }) {
+function PriceCell({ m, side, mark }: { m: MarketDto; side: "yes" | "no"; mark: OutcomeMarkDto | null | undefined }) {
+  const result = sideResult(m, side === "yes" ? 0 : 1);
+  if (result) {
+    return (
+      <td className="px-3 py-3 text-right align-top">
+        <span className={cn("font-mono text-sm tabular-nums", result === "won" ? (side === "yes" ? "text-yes" : "text-no") : "text-subtle")}>
+          {RESULT_PRICE[result]}
+        </span>
+      </td>
+    );
+  }
   const price = mark?.mark ?? null;
   const live = !!mark?.openable;
   return (
-    <td className="px-3 py-3 text-right align-top">
+    <td className="px-3 py-3 text-right align-top" title={m.status === "Closed" ? "Last price; trading has ended" : undefined}>
       <span
         className={cn(
           "font-mono text-sm tabular-nums",
@@ -98,8 +108,8 @@ function MarketRow({ m, now, params }: { m: MarketDto; now: number; params?: Con
           <span className="sm:hidden"> · {endsIn(m, now)}</span>
         </p>
       </td>
-      <PriceCell side="yes" mark={m.yes} />
-      <PriceCell side="no" mark={m.no} />
+      <PriceCell m={m} side="yes" mark={m.yes} />
+      <PriceCell m={m} side="no" mark={m.no} />
       <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums md:table-cell">{lev ? `${lev}x` : <span className="text-subtle">—</span>}</td>
       <td className="hidden px-3 py-3 text-right align-top font-mono tabular-nums text-muted-foreground sm:table-cell">{endsIn(m, now)}</td>
       <td className="hidden px-4 py-3 text-right align-top font-mono tabular-nums text-muted-foreground lg:table-cell">{amount(m.openInterest, 0)}</td>

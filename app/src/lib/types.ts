@@ -175,6 +175,7 @@ export type StatsDto = {
   liquidations: number;
   settlements: number;
   fees: string;
+  penalties?: string;
   traderPnl: string;
 };
 

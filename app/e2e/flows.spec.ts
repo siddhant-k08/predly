@@ -119,3 +119,13 @@ test("the docs outline follows scrolling, fragment links and the end of the arti
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(current).toHaveText("Shares and prices");
 });
+
+test("with /config unreachable the app still reads the chain through the cluster's public RPC", async ({ page }) => {
+  await page.route(/\/config$/, (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Service unavailable" }) }),
+  );
+  const rpcCall = page.waitForRequest((r) => r.method() === "POST" && r.url().startsWith("https://api.devnet.solana.com"), { timeout: 30_000 });
+  await page.goto("/portfolio");
+  await page.getByRole("button", { name: "Use burner wallet" }).click();
+  await rpcCall;
+});

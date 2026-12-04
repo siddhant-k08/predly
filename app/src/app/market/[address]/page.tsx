@@ -10,7 +10,7 @@ import { TradePanel } from "@/components/trade-panel";
 import { Card, CardHeader, EmptyState, ErrorState, focusRing, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { explorerTx } from "@/lib/api";
 import { amount, cents, cn, COLLATERAL, countdown, dateTime, money, shortAddress, timeAgo } from "@/lib/format";
-import { phaseLabel } from "@/lib/phase";
+import { phaseLabel, RESULT_PRICE, sideResult } from "@/lib/phase";
 import { useMarket, useNow, usePool, usePriceHistory, useServiceConfig, useSignedPrices, useTrades } from "@/lib/hooks";
 import { tradeLabel, tradePrice, tradeSize } from "@/lib/trades";
 import type { MarketDto, OutcomeMarkDto } from "@/lib/types";
@@ -33,6 +33,17 @@ function sideHint(s: OutcomeMarkDto | null | undefined): string | undefined {
   if (!s) return undefined;
   const parts = [s.spread != null ? `spread ${(s.spread * 100).toFixed(1)}¢` : null, `depth $${s.bidDepthUsd.toLocaleString()}`];
   return parts.filter(Boolean).join(" · ");
+}
+
+function SideStat({ m, outcome }: { m: MarketDto; outcome: 0 | 1 }) {
+  const label = outcome === 0 ? "Yes" : "No";
+  const side = outcome === 0 ? m.yes : m.no;
+  const result = sideResult(m, outcome);
+  if (result) {
+    return <Stat label={label} value={<span className={result === "won" ? (outcome === 0 ? "text-yes" : "text-no") : "text-subtle"}>{RESULT_PRICE[result]}</span>} hint={result === "void" ? "Market voided" : `${label.toUpperCase()} ${result}`} />;
+  }
+  const hint = m.paused ? "Trading paused" : m.status === "Closed" ? "Last price; trading has ended" : sideHint(side);
+  return <Stat label={label} value={<span className={m.status === "Closed" ? "text-muted-foreground" : outcome === 0 ? "text-yes" : "text-no"}>{cents(side?.mark)}</span>} hint={hint} />;
 }
 
 function Timing({ m, now }: { m: MarketDto; now: number }) {
@@ -124,8 +135,8 @@ export default function MarketPage() {
       )}
 
       <StatStrip>
-        <Stat label="Yes" value={<span className="text-yes">{cents(m.yes?.mark)}</span>} hint={m.paused ? "Trading paused" : sideHint(m.yes)} />
-        <Stat label="No" value={<span className="text-no">{cents(m.no?.mark)}</span>} hint={m.paused ? "Trading paused" : sideHint(m.no)} />
+        <SideStat m={m} outcome={0} />
+        <SideStat m={m} outcome={1} />
         <Timing m={m} now={now} />
         <Stat label="Open interest" value={amount(m.openInterest, 0)} hint={`${COLLATERAL} · ${m.openPositions} open positions`} />
         <Stat label="Exposure cap used" value={capUsed === null ? "—" : `${capUsed.toFixed(1)}%`} hint={cap ? `of ${money(cap, 0)} max payout` : undefined} />

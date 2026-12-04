@@ -21,3 +21,14 @@ export function isTrading(m: MarketDto | undefined): boolean {
 export function isResolved(m: MarketDto | undefined): boolean {
   return m?.status === "Settling" || m?.status === "Settled";
 }
+
+export type SideResult = "won" | "lost" | "void";
+
+export function sideResult(m: Pick<MarketDto, "status" | "winningOutcome"> | undefined, outcome: 0 | 1): SideResult | null {
+  if (!m) return null;
+  if (m.status === "Voided") return "void";
+  if ((m.status === "Settling" || m.status === "Settled") && (m.winningOutcome === 0 || m.winningOutcome === 1)) return m.winningOutcome === outcome ? "won" : "lost";
+  return null;
+}
+
+export const RESULT_PRICE: Record<SideResult, string> = { won: "100¢", lost: "0¢", void: "Void" };

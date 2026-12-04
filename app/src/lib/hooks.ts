@@ -7,6 +7,7 @@ import {
   fetchTokenBalance,
   findAta,
   loadPool,
+  loadProtocol,
 } from "@solpred/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -23,6 +24,12 @@ import type {
   TradeEventDto,
 } from "./types";
 
+const PUBLIC_RPC: Record<string, string> = {
+  "solana:devnet": "https://api.devnet.solana.com",
+  "solana:testnet": "https://api.testnet.solana.com",
+  "solana:mainnet": "https://api.mainnet-beta.solana.com",
+};
+
 export function useServiceConfig() {
   return useQuery({
     queryKey: ["config"],
@@ -34,7 +41,7 @@ export function useServiceConfig() {
 
 export function useRpc() {
   const { data } = useServiceConfig();
-  const url = process.env.NEXT_PUBLIC_RPC_URL ?? data?.rpcUrl;
+  const url = process.env.NEXT_PUBLIC_RPC_URL ?? data?.rpcUrl ?? PUBLIC_RPC[process.env.NEXT_PUBLIC_SOLANA_CHAIN ?? "solana:devnet"];
   return useMemo(() => (url ? createRpc(url, { retries: 1 }) : null), [url]);
 }
 
@@ -105,14 +112,24 @@ export function useTokenBalance(owner: Address | undefined, mint: string | undef
   });
 }
 
+function useMints(): { usdcMint?: Address; lpMint?: Address } {
+  const { data: cfg, isError } = useServiceConfig();
+  const rpc = useRpc();
+  const { data: onChain } = useQuery({
+    queryKey: ["protocolFromChain"],
+    queryFn: () => loadProtocol(rpc!),
+    enabled: !cfg && isError && !!rpc,
+    staleTime: Infinity,
+  });
+  return { usdcMint: (cfg?.usdcMint as Address | undefined) ?? onChain?.usdcMint, lpMint: (cfg?.lpMint as Address | undefined) ?? onChain?.lpMint };
+}
+
 export function useUsdcBalance(owner: Address | undefined) {
-  const { data: cfg } = useServiceConfig();
-  return useTokenBalance(owner, cfg?.usdcMint);
+  return useTokenBalance(owner, useMints().usdcMint);
 }
 
 export function useLpBalance(owner: Address | undefined) {
-  const { data: cfg } = useServiceConfig();
-  return useTokenBalance(owner, cfg?.lpMint);
+  return useTokenBalance(owner, useMints().lpMint);
 }
 
 export const HISTORY_PAGE = 200;

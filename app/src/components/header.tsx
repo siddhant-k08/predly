@@ -51,7 +51,7 @@ function WalletOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void
 }
 
 function WalletMenu() {
-  const { wallet, selectBurner, disconnect, exportBurner, ready, reconnecting, issue } = useWallet();
+  const { wallet, selectBurner, disconnect, exportBurner, burnerPersists, ready, reconnecting, issue } = useWallet();
   const wallets = useWallets().filter(
     (w) =>
       w.features.includes("standard:connect") &&
@@ -128,14 +128,17 @@ function WalletMenu() {
                     type="button"
                     role="menuitem"
                     onClick={async () => {
-                      const secret = exportBurner();
+                      const secret = await exportBurner();
                       if (secret) await navigator.clipboard.writeText(secret);
                     }}
                     className="flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-sm transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <KeyRound className="h-4 w-4" aria-hidden />
-                    Copy burner secret (devnet only)
+                    Copy burner private key (devnet only)
                   </button>
+                  {!burnerPersists && (
+                    <p className="px-3 pb-2 text-xs text-warning">This browser keeps no storage, so this burner is gone when the page closes. Copy its key to keep it.</p>
+                  )}
                 </li>
               )}
               <li>
