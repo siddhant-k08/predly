@@ -1,4 +1,4 @@
-export type PendingTx = { txId: string; path: string; signed?: string; createdAt: number };
+export type PendingTx = { txId: string; path: string; signed?: string; createdAt: number; market?: string };
 
 const KEY = "solpred:pending-tx:v1";
 export const PENDING_MAX_AGE_MS = 15 * 60_000;
@@ -14,6 +14,20 @@ export const TX_LABELS: Record<string, string> = {
 };
 
 export const activeTx = new Set<string>();
+
+const listeners = new Set<() => void>();
+
+export function subscribePending(listener: () => void): () => void {
+  listeners.add(listener);
+  const fromOtherTab = (e: StorageEvent) => {
+    if (e.key === KEY) listener();
+  };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", fromOtherTab);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") window.removeEventListener("storage", fromOtherTab);
+  };
+}
 
 function store(): Storage | null {
   try {
@@ -37,12 +51,14 @@ function read(now = Date.now()): PendingTx[] {
 function write(list: PendingTx[]): void {
   const s = store();
   if (!s) return;
+  const before = s.getItem(KEY);
   try {
     if (list.length === 0) s.removeItem(KEY);
     else s.setItem(KEY, JSON.stringify(list));
   } catch {
     return;
   }
+  if (s.getItem(KEY) !== before) listeners.forEach((l) => l());
 }
 
 export function rememberPending(entry: PendingTx): void {
@@ -51,6 +67,10 @@ export function rememberPending(entry: PendingTx): void {
 
 export function forgetPending(txId: string): void {
   write(read().filter((p) => p.txId !== txId));
+}
+
+export function pendingOpenOn(market: string, now = Date.now()): string | null {
+  return read(now).find((p) => p.path === "/tx/open" && p.market === market)?.txId ?? null;
 }
 
 export function pendingTxs(now = Date.now()): PendingTx[] {

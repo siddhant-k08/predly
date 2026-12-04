@@ -118,7 +118,7 @@ export async function runServerTx<T extends { txId: string; transaction: string 
   const built = await postJson<T>(path, body);
   const signed = await sign(built.transaction);
   const txId = built.txId;
-  rememberPending({ txId, path, signed, createdAt: Date.now() });
+  rememberPending({ txId, path, signed, createdAt: Date.now(), market: typeof body.market === "string" ? body.market : undefined });
   activeTx.add(txId);
   try {
     let res: SubmitResult | null = null;

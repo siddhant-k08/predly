@@ -4,13 +4,14 @@ import { BPS, entryMarginReason, entryRequirement, maxEntryLeverageBps, PRICE_SC
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Flame } from "lucide-react";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { runServerTx } from "@/lib/api";
 import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, money, parseUsd, pct } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { liquidationRule } from "@/lib/liquidation";
+import { pendingOpenOn, subscribePending } from "@/lib/pending-tx";
 import type { MarketDto, OpenQuote } from "@/lib/types";
 import { PENDING_TOAST, txErrorToast, useToast } from "./toast";
 import { Button, focusRing, Input, Label, Segmented } from "./ui";
@@ -45,6 +46,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const [amount, setAmount] = useState("100");
   const [levPick, setLevPick] = useState(DEFAULT_LEVERAGE);
   const [busy, setBusy] = useState(false);
+  const pendingOpen = useSyncExternalStore(subscribePending, () => pendingOpenOn(market.address), () => null);
   const [error, setError] = useState<string | null>(null);
 
   const params = cfg?.params;
@@ -134,6 +136,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const pausedNow = !!market.paused || !!params?.paused;
   const problem = (() => {
     if (market.paused) return market.paused;
+    if (pendingOpen && !busy) return "Your last open on this market hasn't confirmed yet. It's being followed; you can open again once it settles.";
     if (market.status === "ReduceOnly" || (market.status === "Active" && pastClose)) {
       return "New positions are closed: the market is reduce-only. Leveraged positions are cut to 1x before it closes.";
     }

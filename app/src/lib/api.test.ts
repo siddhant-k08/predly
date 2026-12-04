@@ -149,3 +149,27 @@ test("an explicit pre-broadcast rejection remains actionable", async () => {
   await assert.rejects(api.runServerTx(sign, "/tx/open", {}), /Journal unavailable/);
   assert.ok(!seen.includes("GET /tx/status"));
 });
+
+test("an open stays pending on its market until it settles, so a second open there waits", async () => {
+  mem.clear();
+  let changes = 0;
+  const stop = pending.subscribePending(() => changes++);
+  serve({ "POST /tx/open": [built], "POST /tx/submit": [{ status: 502, body: null }], "GET /tx/status": Array.from({ length: 80 }, () => ({ status: 200, body: { txId: "t1", status: "pending", signature: "S7" } })) });
+  const realNow = Date.now;
+  const realTimeout = globalThis.setTimeout;
+  let t = realNow();
+  Date.now = () => (t += 5_000);
+  globalThis.setTimeout = ((fn: () => void) => realTimeout(fn, 0)) as typeof setTimeout;
+  try {
+    await assert.rejects(api.runServerTx(sign, "/tx/open", { market: "MarketA" }), (e: unknown) => e instanceof api.TxUnconfirmedError && !e.lost);
+  } finally {
+    Date.now = realNow;
+    globalThis.setTimeout = realTimeout;
+  }
+  assert.equal(pending.pendingOpenOn("MarketA", t), "t1", "a 502 during submit leaves the open being followed");
+  assert.equal(pending.pendingOpenOn("MarketB", t), null, "other markets stay open for trading");
+  assert.ok(changes >= 1, "the trade panel hears about it");
+  pending.forgetPending("t1");
+  assert.equal(pending.pendingOpenOn("MarketA", t), null, "once it settles, opening is allowed again");
+  stop();
+});
