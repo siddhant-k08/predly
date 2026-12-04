@@ -111,8 +111,10 @@ export type RetryOptions = {
   retries?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
+  timeoutMs?: number;
 };
-const DEFAULT_RETRY: Required<RetryOptions> = { retries: 6, baseDelayMs: 500, maxDelayMs: 8_000 };
+const DEFAULT_RETRY: Required<RetryOptions> = { retries: 6, baseDelayMs: 500, maxDelayMs: 8_000, timeoutMs: 30_000 };
+const timedOut = (e: unknown) => e instanceof DOMException && e.name === "TimeoutError";
 const RETRY_HTTP_STATUS = new Set([429, 502, 503, 504]);
 
 export function retryDelayMs(e: unknown, attempt: number, opts: RetryOptions = {}): number | null {
@@ -123,7 +125,7 @@ export function retryDelayMs(e: unknown, attempt: number, opts: RetryOptions = {
     if (!RETRY_HTTP_STATUS.has(e.context.statusCode)) return null;
     const seconds = Number(e.context.headers?.get("retry-after"));
     if (Number.isFinite(seconds) && seconds > 0) retryAfterMs = seconds * 1_000;
-  } else if (!(e instanceof TypeError)) {
+  } else if (!(e instanceof TypeError) && !timedOut(e)) {
     return null;
   }
   const backoff = Math.min(o.maxDelayMs, o.baseDelayMs * 2 ** attempt);
@@ -131,17 +133,25 @@ export function retryDelayMs(e: unknown, attempt: number, opts: RetryOptions = {
 }
 
 export function withRetries<T extends RpcTransport>(transport: T, opts: RetryOptions = {}, gate?: RpcGate): T {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_RETRY.timeoutMs;
   const retrying = async (config: Parameters<RpcTransport>[0]) => {
     for (let attempt = 0; ; attempt++) {
       if (gate) await gate.take(config.signal);
+      const deadline = timeoutMs > 0 ? new AbortController() : undefined;
+      const timer = deadline
+        ? setTimeout(() => deadline.abort(new DOMException("The RPC request timed out", "TimeoutError")), timeoutMs)
+        : undefined;
       try {
-        return await transport(config);
+        const signal = deadline ? (config.signal ? AbortSignal.any([config.signal, deadline.signal]) : deadline.signal) : config.signal;
+        return await transport({ ...config, signal });
       } catch (e) {
         const shared = gate !== undefined && rateLimited(e);
         if (shared) gate.limited(retryAfterMs(e));
         const delay = config.signal?.aborted ? null : retryDelayMs(e, attempt, opts);
         if (delay === null) throw e;
         if (!shared) await sleep(delay);
+      } finally {
+        clearTimeout(timer);
       }
     }
   };

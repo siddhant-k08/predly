@@ -23,6 +23,33 @@ function flaky(errors: unknown[]) {
 
 const fast = { baseDelayMs: 1, maxDelayMs: 5 };
 
+function silent(answersOnCall = Infinity) {
+  let calls = 0;
+  const transport = ((config: { signal?: AbortSignal }) => {
+    calls++;
+    if (calls >= answersOnCall) return Promise.resolve({ jsonrpc: "2.0", id: 1, result: "ok" });
+    return new Promise((_, reject) => config.signal?.addEventListener("abort", () => reject(config.signal!.reason)));
+  }) as unknown as RpcTransport;
+  return { transport, calls: () => calls };
+}
+
+test("a request that never answers fails at its timeout instead of hanging", async () => {
+  const { transport, calls } = silent();
+  const started = Date.now();
+  await assert.rejects(withRetries(transport, { ...fast, retries: 0, timeoutMs: 50 })({ payload: {} }), (e) =>
+    e instanceof DOMException && e.name === "TimeoutError",
+  );
+  assert.ok(Date.now() - started < 2_000);
+  assert.equal(calls(), 1);
+});
+
+test("a timed-out request is retried like a dropped connection", async () => {
+  const { transport, calls } = silent(2);
+  const res = await withRetries(transport, { ...fast, timeoutMs: 50 })({ payload: {} });
+  assert.deepEqual(res, { jsonrpc: "2.0", id: 1, result: "ok" });
+  assert.equal(calls(), 2);
+});
+
 test("rate limits, gateway errors and dropped connections are retried", async () => {
   const { transport, calls } = flaky([httpError(429), httpError(503), new TypeError("fetch failed")]);
   const res = await withRetries(transport, fast)({ payload: {} });

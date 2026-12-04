@@ -44,7 +44,7 @@ export function useServiceConfig() {
 export function useRpc() {
   const { data } = useServiceConfig();
   const url = process.env.NEXT_PUBLIC_RPC_URL ?? data?.rpcUrl ?? PUBLIC_RPC[process.env.NEXT_PUBLIC_SOLANA_CHAIN ?? "solana:devnet"];
-  return useMemo(() => (url ? createRpc(url, { retries: 1 }, { maxPerSecond: 2 }) : null), [url]);
+  return useMemo(() => (url ? createRpc(url, { retries: 1, timeoutMs: 10_000 }, { maxPerSecond: 2 }) : null), [url]);
 }
 
 export function useMarkets() {
