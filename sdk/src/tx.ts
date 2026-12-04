@@ -37,7 +37,7 @@ export type RpcLimits = {
   maxCooldownMs?: number;
   maxWaitMs?: number;
 };
-const DEFAULT_LIMITS: Required<RpcLimits> = { maxPerSecond: 10, maxCooldownMs: 60_000, maxWaitMs: 20_000 };
+const DEFAULT_LIMITS: Required<RpcLimits> = { maxPerSecond: 4, maxCooldownMs: 60_000, maxWaitMs: 20_000 };
 const STRIKES_FORGOTTEN_MS = 60_000;
 
 export function rateLimited(e: unknown): boolean {

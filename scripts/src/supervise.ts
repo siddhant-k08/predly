@@ -22,7 +22,7 @@ export function rpcBudget(name: string, totalRps: number): string {
   return String(Math.round(totalRps * (RPC_SHARES[name] ?? 0) * 100) / 100);
 }
 
-export function defaultChildren(rights: DataRights, totalRps = 10): ChildSpec[] {
+export function defaultChildren(rights: DataRights, totalRps = 4): ChildSpec[] {
   const kalshi = !sourcePaused(rights, SOURCE_KALSHI);
   const rpc = (name: string) => ({ RPC_MAX_RPS: rpcBudget(name, totalRps) });
   return [
@@ -355,7 +355,7 @@ function sol(lamports: bigint): string {
 async function main() {
   const env = getEnv();
   const num = (name: string, dflt: number) => Number(process.env[name] ?? dflt);
-  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: Number(rpcBudget("supervisor", num("RPC_MAX_RPS_TOTAL", 10))) });
+  const rpc = createRpc(env.rpcUrl, {}, { maxPerSecond: Number(rpcBudget("supervisor", num("RPC_MAX_RPS_TOTAL", 4))) });
   let wallets: Wallet[];
   if (process.env.WATCH_WALLETS) {
     wallets = parseWallets(process.env.WATCH_WALLETS);
@@ -366,7 +366,7 @@ async function main() {
     if (sponsor.address !== operator.address) wallets.push({ label: "sponsor", address: sponsor.address });
   }
   const sup = new Supervisor({
-    children: process.env.CHILDREN ? (JSON.parse(process.env.CHILDREN) as ChildSpec[]) : defaultChildren(dataRightsFrom(), num("RPC_MAX_RPS_TOTAL", 10)),
+    children: process.env.CHILDREN ? (JSON.parse(process.env.CHILDREN) as ChildSpec[]) : defaultChildren(dataRightsFrom(), num("RPC_MAX_RPS_TOTAL", 4)),
     cwd: REPO_ROOT,
     upstream: { price: num("PRICE_PORT", 8787), indexer: num("INDEXER_PORT", 8788) },
     healthIntervalMs: num("HEALTH_INTERVAL_SECS", 15) * 1000,

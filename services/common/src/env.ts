@@ -87,7 +87,7 @@ export function getEnv(): Env {
     cluster,
     rpcUrl: str("RPC_URL", defaultRpc),
     publicRpcUrl: str("PUBLIC_RPC_URL", defaultRpc),
-    rpcMaxRps: num("RPC_MAX_RPS", 10),
+    rpcMaxRps: num("RPC_MAX_RPS", 4),
     programId: address(str("PROGRAM_ID", VAULT_PROGRAM_ADDRESS)),
     operatorKeypair,
     sponsorKeypair: expandHome(str("SPONSOR_KEYPAIR", "keys/sponsor.json")),

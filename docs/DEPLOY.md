@@ -184,14 +184,14 @@ what keeps the sponsor funded.
 | `READS_PER_IP_MINUTE` | 600 | reads (every GET except `/health`) for one network |
 | `STREAMS_PER_IP` / `STREAMS_TOTAL` | 4 / 200 | open `/stream` connections per network and in all |
 | `TRUST_PROXY_HOPS` | 0 | proxies in front of the service; `deploy/aws` sets 2 (Caddy, then the supervisor's gateway) |
-| `RPC_MAX_RPS_TOTAL` | 10 | requests a second the backend sends to its Solana RPC, split between the services (the public devnet RPC allows 100 per 10 s per IP) |
+| `RPC_MAX_RPS_TOTAL` | 4 | requests a second the backend sends to its Solana RPC, split between the services. The public devnet RPC's free tier refills about 270 requests a minute per IP; going over drives its `x-ratelimit-endpoint-remaining` header below zero, and every call is refused with 429 until it refills |
 
 A refused request gets HTTP 429 with a `Retry-After` header and a message saying when to try again.
 
 The services, scripts and web app also limit their own Solana RPC calls. A 429 from the RPC pauses every
 call from that process for the time it asks, or a backoff that doubles up to a minute; nothing is sent
 during the pause, calls that would wait longer than 20 s fail at once, and afterwards calls resume at the
-process's rate (`RPC_MAX_RPS`, set per service by the supervisor; 3 a second per browser tab).
+process's rate (`RPC_MAX_RPS`, set per service by the supervisor; 2 a second per browser tab).
 Each wallet is also limited to 30 transactions a minute and to the program's daily faucet amount.
 
 ## Operate
