@@ -136,6 +136,13 @@ export class RateLimits {
     ]);
   }
 
+  newLpAccount(now = Date.now()): Refusal | null {
+    return this.all(GLOBAL, now, [
+      [this.walletsDay, (s) => `The sponsor has paid for its daily number of new accounts. Try again in ${wait(s)}, or deposit from a wallet that has deposited before.`],
+      [this.walletsHour, (s) => `Many new accounts are being opened right now. Try again in ${wait(s)}, or deposit from a wallet that has deposited before.`],
+    ]);
+  }
+
   transaction(ip: string, kind: string, now = Date.now()): Refusal | null {
     const rules: [SlidingWindow, (secs: number) => string][] = [[this.tx, (s) => `Too many requests from this network. Try again in ${wait(s)}.`]];
     if (kind === "open") rules.push([this.opens, (s) => `Too many new positions from this network. Try again in ${wait(s)}.`]);

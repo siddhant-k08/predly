@@ -493,6 +493,11 @@ export class CoSigner {
     return !account.exists;
   }
 
+  async lpDepositCreatesAccount(owner: Address): Promise<boolean> {
+    const account = await fetchEncodedAccount(this.rpc, await findAta(owner, this.protocol.lpMint));
+    return !account.exists;
+  }
+
   async buildFaucet(input: { owner: Address; amount: bigint }) {
     const limit = this.protocol.configData.faucetDailyLimit;
     if (input.amount <= 0n || input.amount > limit)

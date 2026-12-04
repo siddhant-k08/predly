@@ -137,10 +137,10 @@ export function api(f: Facts): TopicBody {
           ul(
             "Builds: 60 a minute, of which opens 60 an hour",
             "Submissions: 60 a minute",
-            "Faucet: 3 an hour and 10 a day; claims that create a new USDC account also count toward 20 an hour and 60 a day across everyone",
+            "Faucet: 3 an hour and 10 a day",
             "Every build also counts toward 30 a minute for its wallet",
           ),
-          p("Over a limit, the response is 429 with the time to wait."),
+          p("Across everyone, the sponsor pays rent for at most 20 new accounts an hour and 60 a day. A faucet claim that creates a wallet's USDC account counts, and so does a wallet's first LP deposit, which creates its LP account. Over a limit, the response is 429 with the time to wait."),
         ],
       },
       {

@@ -2,6 +2,8 @@ import { getCompiledTransactionMessageDecoder } from "@solana/kit";
 
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 export const LIGHTHOUSE_PROGRAM = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+const LIGHTHOUSE_INSTRUCTIONS = 18;
+const LIGHTHOUSE_PAYER_AT: Record<number, number> = { 0: 2, 1: 1 };
 export const MAX_PRIORITY_FEE_LAMPORTS = 100_000n;
 const DEFAULT_UNITS_PER_INSTRUCTION = 200_000n;
 const MAX_UNITS = 1_400_000n;
@@ -98,7 +100,17 @@ export function checkWalletChanges(built: Uint8Array, signed: Uint8Array): Walle
       continue;
     }
     if (ix.program === LIGHTHOUSE_PROGRAM) {
-      added.push("lighthouse-assertion");
+      const kind = ix.data[0];
+      if (kind === undefined || kind >= LIGHTHOUSE_INSTRUCTIONS) return fail("an unknown Lighthouse instruction was added");
+      const payerAt = LIGHTHOUSE_PAYER_AT[kind];
+      if (payerAt === undefined) {
+        added.push("lighthouse-assertion");
+        continue;
+      }
+      const payer = ix.accounts[payerAt];
+      if (!payer) return fail("a Lighthouse memory instruction without its payer was added");
+      if (payer.address === b.keys[0]) return fail("a Lighthouse memory instruction that the sponsor would pay for was added");
+      added.push("lighthouse-memory");
       continue;
     }
     return fail(`an instruction for program ${ix.program} was added`);

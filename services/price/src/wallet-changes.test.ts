@@ -124,3 +124,67 @@ test("a priority fee above the cap is refused, since the sponsor pays it", () =>
 test("garbage is refused, not thrown", () => {
   assert.deepEqual(checkWalletChanges(message([ours()]), Uint8Array.of(1, 2, 3)), { ok: false, reason: "the signed transaction could not be decoded" });
 });
+
+const memoryWrite = (payer: Address): Instruction => ({
+  programAddress: address(LIGHTHOUSE_PROGRAM),
+  accounts: [
+    { address: address(LIGHTHOUSE_PROGRAM), role: AccountRole.READONLY },
+    { address: SYSTEM, role: AccountRole.READONLY },
+    { address: payer, role: AccountRole.WRITABLE_SIGNER },
+    { address: OTHER, role: AccountRole.WRITABLE },
+    { address: MINT, role: AccountRole.READONLY },
+  ],
+  data: Uint8Array.of(0, 0, 254, 0, 0),
+});
+
+const memoryClose = (payer: Address): Instruction => ({
+  programAddress: address(LIGHTHOUSE_PROGRAM),
+  accounts: [
+    { address: address(LIGHTHOUSE_PROGRAM), role: AccountRole.READONLY },
+    { address: payer, role: AccountRole.WRITABLE_SIGNER },
+    { address: OTHER, role: AccountRole.WRITABLE },
+  ],
+  data: Uint8Array.of(1, 0, 254),
+});
+
+test("a Lighthouse memory instruction that names the sponsor as its payer is refused", () => {
+  const built = message([ours()]);
+  for (const ix of [memoryWrite(SPONSOR), memoryClose(SPONSOR)]) {
+    assert.deepEqual(checkWalletChanges(built, message([ours(), ix])), {
+      ok: false,
+      reason: "a Lighthouse memory instruction that the sponsor would pay for was added",
+    });
+  }
+});
+
+test("a Lighthouse memory instruction the wallet pays for itself is accepted", () => {
+  const owned = (data = Uint8Array.of(7, 1, 2, 3)): Instruction => ({
+    ...ours(data),
+    accounts: [
+      { address: SPONSOR, role: AccountRole.WRITABLE_SIGNER },
+      { address: OWNER, role: AccountRole.WRITABLE_SIGNER },
+      { address: MINT, role: AccountRole.WRITABLE },
+    ],
+  });
+  const r = checkWalletChanges(message([owned()]), message([memoryWrite(OWNER), owned(), memoryClose(OWNER)]));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.ok && r.added, ["lighthouse-memory", "lighthouse-memory"]);
+});
+
+test("an unknown or empty Lighthouse instruction is refused", () => {
+  const built = message([ours()]);
+  for (const data of [Uint8Array.of(18), Uint8Array.of(255, 1), new Uint8Array()]) {
+    assert.deepEqual(checkWalletChanges(built, message([ours(), { ...lighthouse, data }])), {
+      ok: false,
+      reason: "an unknown Lighthouse instruction was added",
+    });
+  }
+});
+
+test("every Lighthouse assertion is accepted, whichever accounts it reads", () => {
+  const built = message([ours()]);
+  for (let kind = 2; kind < 18; kind++) {
+    const r = checkWalletChanges(built, message([ours(), { ...lighthouse, data: Uint8Array.of(kind, 0) }]));
+    assert.deepEqual(r.ok && r.added, ["lighthouse-assertion"], `assertion ${kind}`);
+  }
+});

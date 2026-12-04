@@ -50,11 +50,13 @@ test("limits come from the environment, with defaults, and reject nonsense", () 
   assert.throws(() => rateLimitConfig({ TX_PER_IP_MINUTE: "lots" }));
 });
 
-async function server(opts: { hops: number; faucetPerIpHour?: number; createsAccount?: boolean }) {
+async function server(opts: { hops: number; faucetPerIpHour?: number; createsAccount?: boolean; lpCreatesAccount?: boolean }) {
   const quiet = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Logger;
   const cosigner = {
     faucetCreatesAccount: async () => opts.createsAccount ?? false,
     buildFaucet: async () => ({ txId: "t", transaction: "x", expiresAt: 0 }),
+    lpDepositCreatesAccount: async () => opts.lpCreatesAccount ?? false,
+    buildLpDeposit: async () => ({ txId: "t", transaction: "x", expiresAt: 0 }),
   };
   const limits = new RateLimits({ ...DEFAULT_RATE_LIMITS, trustProxyHops: opts.hops, faucetPerIpHour: opts.faucetPerIpHour ?? 2, newWalletsPerHour: 1 });
   return createServer({
@@ -114,4 +116,20 @@ test("on the AWS chain (Caddy, then the supervisor's gateway) the client is the 
   assert.equal((await claim(app, "127.0.0.1", "1.2.3.4, 172.18.0.3")).statusCode, 200);
   assert.equal((await claim(app, "127.0.0.1", "6.6.6.6, 1.2.3.4, 172.18.0.3")).statusCode, 429, "a spoofed first entry is still 1.2.3.4");
   assert.equal((await claim(app, "127.0.0.1", "5.6.7.8, 172.18.0.3")).statusCode, 200);
+});
+
+const deposit = (app: Awaited<ReturnType<typeof server>>, remoteAddress: string) =>
+  app.inject({ method: "POST", url: "/tx/lp-deposit", remoteAddress, payload: { owner: OWNER, amount: "1000000" } });
+
+test("an LP deposit that would create the owner's LP account draws on the faucet's new-account budget", async () => {
+  const fresh = await server({ hops: 0, faucetPerIpHour: 10, createsAccount: true, lpCreatesAccount: true });
+  assert.equal((await deposit(fresh, "3.3.3.3")).statusCode, 200);
+  const second = await deposit(fresh, "4.4.4.4");
+  assert.equal(second.statusCode, 429);
+  assert.ok(Number(second.headers["retry-after"]) > 0);
+  assert.match(second.json().error, /new accounts/);
+  assert.equal((await claim(fresh, "5.5.5.5")).statusCode, 429, "the faucet shares the budget");
+
+  const known = await server({ hops: 0, faucetPerIpHour: 10, lpCreatesAccount: false });
+  for (const ip of ["3.3.3.3", "4.4.4.4", "5.5.5.5"]) assert.equal((await deposit(known, ip)).statusCode, 200, "deposits into an existing LP account are not limited");
 });

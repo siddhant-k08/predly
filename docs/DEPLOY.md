@@ -160,13 +160,15 @@ Discord webhook) when deploying; the supervisor then posts each alert there.
 ## Rate limits
 
 The price service limits what one network (IP address) can make it pay for, and how many new
-wallets the faucet funds overall. A faucet claim that creates a wallet's token account costs the
-sponsor about 0.002 SOL of rent, so the new-wallet budget is what keeps the sponsor funded.
+token accounts the sponsor pays rent for overall. A faucet claim that creates a wallet's USDC
+account, or a wallet's first LP deposit, which creates its LP account, costs the sponsor about
+0.002 SOL of rent; the owner can close the account and keep that rent, so the new-account budget is
+what keeps the sponsor funded.
 
 | Variable | Default | Limits |
 | --- | --- | --- |
 | `FAUCET_PER_IP_HOUR` / `FAUCET_PER_IP_DAY` | 3 / 10 | faucet claims per network |
-| `FAUCET_NEW_WALLETS_PER_HOUR` / `_PER_DAY` | 20 / 60 | claims that create a token account, across all networks |
+| `FAUCET_NEW_WALLETS_PER_HOUR` / `_PER_DAY` | 20 / 60 | faucet claims and LP deposits that create a token account, across all networks |
 | `TX_PER_IP_MINUTE` | 60 | transactions built for one network |
 | `OPENS_PER_IP_HOUR` | 60 | new positions per network (each holds rent until it closes) |
 | `SUBMITS_PER_IP_MINUTE` | 60 | signed transactions submitted for the sponsor to pay |

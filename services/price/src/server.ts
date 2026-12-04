@@ -289,13 +289,13 @@ export async function createServer(deps: {
   });
   app.get("/lp/quote", async () => cosigner.lpQuoteSummary());
 
-  app.post<{ Body: Body }>("/tx/lp-deposit", async (req) =>
-    cosigner.buildLpDeposit({
-      owner: addr(req.body?.owner, "owner"),
-      amount: big(req.body?.amount, "amount"),
-      minShares: req.body?.minShares === undefined ? undefined : big(req.body.minShares, "minShares"),
-    }),
-  );
+  app.post<{ Body: Body }>("/tx/lp-deposit", async (req) => {
+    const owner = addr(req.body?.owner, "owner");
+    const amount = big(req.body?.amount, "amount");
+    const minShares = req.body?.minShares === undefined ? undefined : big(req.body.minShares, "minShares");
+    if (await cosigner.lpDepositCreatesAccount(owner)) refuse(limits.newLpAccount());
+    return cosigner.buildLpDeposit({ owner, amount, minShares });
+  });
   app.post<{ Body: Body }>("/tx/lp-withdraw", async (req) =>
     cosigner.buildLpWithdraw({
       owner: addr(req.body?.owner, "owner"),
