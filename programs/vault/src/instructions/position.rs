@@ -719,12 +719,12 @@ pub struct Liquidate<'info> {
     #[account(mut, dup)]
     pub rent_payer: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = usdc_mint)]
-    pub keeper_usdc: Option<Box<Account<'info, TokenAccount>>>,
-
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+
+    #[account(mut, token::mint = usdc_mint)]
+    pub keeper_usdc: Option<Box<Account<'info, TokenAccount>>>,
 }
 
 pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {

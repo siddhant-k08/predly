@@ -1513,11 +1513,6 @@
           ]
         },
         {
-          "name": "keeper_usdc",
-          "writable": true,
-          "optional": true
-        },
-        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
@@ -1528,6 +1523,11 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "keeper_usdc",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": []

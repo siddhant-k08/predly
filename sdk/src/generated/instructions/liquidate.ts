@@ -59,13 +59,13 @@ export type LiquidateInstruction<
   TAccountUsdcMint extends string | AccountMeta<string> = string,
   TAccountOwnerUsdc extends string | AccountMeta<string> = string,
   TAccountRentPayer extends string | AccountMeta<string> = string,
-  TAccountKeeperUsdc extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TAccountAssociatedTokenProgram extends string | AccountMeta<string> =
     "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   TAccountSystemProgram extends string | AccountMeta<string> =
     "11111111111111111111111111111111",
+  TAccountKeeperUsdc extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -108,9 +108,6 @@ export type LiquidateInstruction<
       TAccountRentPayer extends string
         ? WritableAccount<TAccountRentPayer>
         : TAccountRentPayer,
-      TAccountKeeperUsdc extends string
-        ? WritableAccount<TAccountKeeperUsdc>
-        : TAccountKeeperUsdc,
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
@@ -120,6 +117,9 @@ export type LiquidateInstruction<
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
+      TAccountKeeperUsdc extends string
+        ? WritableAccount<TAccountKeeperUsdc>
+        : TAccountKeeperUsdc,
       ...TRemainingAccounts,
     ]
   >;
@@ -165,13 +165,13 @@ export type LiquidateAsyncInput<
   TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountRentPayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountKeeperUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountKeeperUsdc extends InstructionAccountInput = InstructionAccountInput,
 > = {
   keeper: TAccountKeeper;
   config?: TAccountConfig;
@@ -185,10 +185,10 @@ export type LiquidateAsyncInput<
   usdcMint: TAccountUsdcMint;
   ownerUsdc?: TAccountOwnerUsdc;
   rentPayer: TAccountRentPayer;
-  keeperUsdc?: TAccountKeeperUsdc;
   tokenProgram?: TAccountTokenProgram;
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
+  keeperUsdc?: TAccountKeeperUsdc;
 };
 
 export async function getLiquidateInstructionAsync<
@@ -204,10 +204,10 @@ export async function getLiquidateInstructionAsync<
   TAccountUsdcMint extends InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput,
   TAccountRentPayer extends InstructionAccountInput,
-  TAccountKeeperUsdc extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountKeeperUsdc extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LiquidateAsyncInput<
@@ -223,10 +223,10 @@ export async function getLiquidateInstructionAsync<
     TAccountUsdcMint,
     TAccountOwnerUsdc,
     TAccountRentPayer,
-    TAccountKeeperUsdc,
     TAccountTokenProgram,
     TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountSystemProgram,
+    TAccountKeeperUsdc
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -283,10 +283,6 @@ export async function getLiquidateInstructionAsync<
       InstructionAccountInputAddress<TAccountRentPayer>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountKeeperUsdc,
-      InstructionAccountInputAddress<TAccountKeeperUsdc>
-    >,
-    ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
     >,
@@ -297,6 +293,10 @@ export async function getLiquidateInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountKeeperUsdc,
+      InstructionAccountInputAddress<TAccountKeeperUsdc>
     >
   >
 > {
@@ -345,11 +345,6 @@ export async function getLiquidateInstructionAsync<
       isSigner: false,
       isWritable: true,
     },
-    keeperUsdc: {
-      value: input.keeperUsdc ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
     tokenProgram: {
       value: input.tokenProgram ?? null,
       isSigner: false,
@@ -364,6 +359,11 @@ export async function getLiquidateInstructionAsync<
       value: input.systemProgram ?? null,
       isSigner: false,
       isWritable: false,
+    },
+    keeperUsdc: {
+      value: input.keeperUsdc ?? null,
+      isSigner: false,
+      isWritable: true,
     },
   };
   const accounts = originalAccounts as Record<
@@ -441,10 +441,10 @@ export async function getLiquidateInstructionAsync<
       getAccountMeta("usdcMint", accounts.usdcMint),
       getAccountMeta("ownerUsdc", accounts.ownerUsdc),
       getAccountMeta("rentPayer", accounts.rentPayer),
-      getAccountMeta("keeperUsdc", accounts.keeperUsdc),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("keeperUsdc", accounts.keeperUsdc),
     ],
     data: getLiquidateInstructionDataEncoder().encode({}),
     programAddress,
@@ -499,10 +499,6 @@ export async function getLiquidateInstructionAsync<
       InstructionAccountInputAddress<TAccountRentPayer>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountKeeperUsdc,
-      InstructionAccountInputAddress<TAccountKeeperUsdc>
-    >,
-    ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
     >,
@@ -513,6 +509,10 @@ export async function getLiquidateInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountKeeperUsdc,
+      InstructionAccountInputAddress<TAccountKeeperUsdc>
     >
   >);
 }
@@ -531,13 +531,13 @@ export type LiquidateInput<
   TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountRentPayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountKeeperUsdc extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
+  TAccountKeeperUsdc extends InstructionAccountInput = InstructionAccountInput,
 > = {
   keeper: TAccountKeeper;
   config: TAccountConfig;
@@ -551,10 +551,10 @@ export type LiquidateInput<
   usdcMint: TAccountUsdcMint;
   ownerUsdc: TAccountOwnerUsdc;
   rentPayer: TAccountRentPayer;
-  keeperUsdc?: TAccountKeeperUsdc;
   tokenProgram?: TAccountTokenProgram;
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
+  keeperUsdc?: TAccountKeeperUsdc;
 };
 
 export function getLiquidateInstruction<
@@ -570,10 +570,10 @@ export function getLiquidateInstruction<
   TAccountUsdcMint extends InstructionAccountInput,
   TAccountOwnerUsdc extends InstructionAccountInput,
   TAccountRentPayer extends InstructionAccountInput,
-  TAccountKeeperUsdc extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
+  TAccountKeeperUsdc extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: LiquidateInput<
@@ -589,10 +589,10 @@ export function getLiquidateInstruction<
     TAccountUsdcMint,
     TAccountOwnerUsdc,
     TAccountRentPayer,
-    TAccountKeeperUsdc,
     TAccountTokenProgram,
     TAccountAssociatedTokenProgram,
-    TAccountSystemProgram
+    TAccountSystemProgram,
+    TAccountKeeperUsdc
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -648,10 +648,6 @@ export function getLiquidateInstruction<
     InstructionAccountInputAddress<TAccountRentPayer>
   >,
   ResolvedInstructionAccountMeta<
-    TAccountKeeperUsdc,
-    InstructionAccountInputAddress<TAccountKeeperUsdc>
-  >,
-  ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
   >,
@@ -662,6 +658,10 @@ export function getLiquidateInstruction<
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
     InstructionAccountInputAddress<TAccountSystemProgram>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountKeeperUsdc,
+    InstructionAccountInputAddress<TAccountKeeperUsdc>
   >
 > {
   const programAddressInput = config?.programAddress ?? VAULT_PROGRAM_ADDRESS;
@@ -709,11 +709,6 @@ export function getLiquidateInstruction<
       isSigner: false,
       isWritable: true,
     },
-    keeperUsdc: {
-      value: input.keeperUsdc ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
     tokenProgram: {
       value: input.tokenProgram ?? null,
       isSigner: false,
@@ -728,6 +723,11 @@ export function getLiquidateInstruction<
       value: input.systemProgram ?? null,
       isSigner: false,
       isWritable: false,
+    },
+    keeperUsdc: {
+      value: input.keeperUsdc ?? null,
+      isSigner: false,
+      isWritable: true,
     },
   };
   const accounts = originalAccounts as Record<
@@ -762,10 +762,10 @@ export function getLiquidateInstruction<
       getAccountMeta("usdcMint", accounts.usdcMint),
       getAccountMeta("ownerUsdc", accounts.ownerUsdc),
       getAccountMeta("rentPayer", accounts.rentPayer),
-      getAccountMeta("keeperUsdc", accounts.keeperUsdc),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
+      getAccountMeta("keeperUsdc", accounts.keeperUsdc),
     ],
     data: getLiquidateInstructionDataEncoder().encode({}),
     programAddress,
@@ -820,10 +820,6 @@ export function getLiquidateInstruction<
       InstructionAccountInputAddress<TAccountRentPayer>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountKeeperUsdc,
-      InstructionAccountInputAddress<TAccountKeeperUsdc>
-    >,
-    ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
     >,
@@ -834,6 +830,10 @@ export function getLiquidateInstruction<
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountKeeperUsdc,
+      InstructionAccountInputAddress<TAccountKeeperUsdc>
     >
   >);
 }
@@ -856,10 +856,10 @@ export type ParsedLiquidateInstruction<
     usdcMint: TAccountMetas[9];
     ownerUsdc: TAccountMetas[10];
     rentPayer: TAccountMetas[11];
-    keeperUsdc?: TAccountMetas[12] | undefined;
-    tokenProgram: TAccountMetas[13];
-    associatedTokenProgram: TAccountMetas[14];
-    systemProgram: TAccountMetas[15];
+    tokenProgram: TAccountMetas[12];
+    associatedTokenProgram: TAccountMetas[13];
+    systemProgram: TAccountMetas[14];
+    keeperUsdc?: TAccountMetas[15] | undefined;
   };
   data: LiquidateInstructionData;
 };
@@ -908,10 +908,10 @@ export function parseLiquidateInstruction<
       usdcMint: getNextAccount(),
       ownerUsdc: getNextAccount(),
       rentPayer: getNextAccount(),
-      keeperUsdc: getNextOptionalAccount(),
       tokenProgram: getNextAccount(),
       associatedTokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
+      keeperUsdc: getNextOptionalAccount(),
     },
     data: getLiquidateInstructionDataDecoder().decode(instruction.data),
   };
