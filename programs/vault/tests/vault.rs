@@ -66,3 +66,6 @@ mod open_range;
 
 #[path = "suite/payout_account.rs"]
 mod payout_account;
+
+#[path = "suite/accounting.rs"]
+mod accounting;

@@ -116,4 +116,6 @@ pub enum VaultError {
     BorrowStartInvalid,
     #[msg("The account already has the current layout")]
     AccountUpToDate,
+    #[msg("The holding fee owed is more than the margin plus this deposit; add more or close the position")]
+    FeesExceedMargin,
 }

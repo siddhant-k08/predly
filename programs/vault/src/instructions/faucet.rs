@@ -75,15 +75,14 @@ pub struct Faucet<'info> {
 pub fn handle_faucet(ctx: Context<Faucet>, amount: u64) -> Result<()> {
     require!(amount > 0, VaultError::InvalidAmount);
     let now = Clock::get()?.unix_timestamp;
-    let day = now.div_euclid(SECONDS_PER_DAY);
 
     let claim = &mut ctx.accounts.claim;
     if claim.user == Pubkey::default() {
         claim.user = ctx.accounts.user.key();
         claim.bump = ctx.bumps.claim;
     }
-    if claim.day != day {
-        claim.day = day;
+    if now < claim.window_start || now - claim.window_start >= SECONDS_PER_DAY {
+        claim.window_start = now;
         claim.minted_today = 0;
     }
     let minted_today = claim

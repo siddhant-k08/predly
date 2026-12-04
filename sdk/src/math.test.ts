@@ -120,6 +120,13 @@ test("deleverage refuses 1x and insolvent positions, like the program", () => {
   assert.throws(() => deleverageAmounts(99_800_000n, 400_000_000n, 500_000n, 240_000n, 0n, 1_000n, 3_000n), /PositionInsolvent/);
 });
 
+test("a cut takes a holding fee above the margin from the realised gain, matching the program", () => {
+  const d = deleverageAmounts(20_000_000n, 400_000_000n, 500_000n, 600_000n, 30_000_000n, 1_000n, 3_000n);
+  assert.deepEqual([d.shares, d.margin, d.pnl, d.profitFee, d.holdingFee], [44_055_551n, 22_034_999n, 35_594_444n, 3_559_445n, 30_000_000n]);
+  assert.equal(d.lpDelta + d.marginDelta + d.toProtocol, 0n);
+});
+
+
 
 const M4 = 99_600_000n;
 const S4 = 1_000_000_000n;

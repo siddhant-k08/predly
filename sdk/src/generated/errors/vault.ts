@@ -64,6 +64,7 @@ export const VAULT_ERROR__OPEN_PRICE_OUT_OF_RANGE = 0x17a5;
 export const VAULT_ERROR__INVALID_BORROW_CURVE = 0x17a6;
 export const VAULT_ERROR__BORROW_START_INVALID = 0x17a7;
 export const VAULT_ERROR__ACCOUNT_UP_TO_DATE = 0x17a8;
+export const VAULT_ERROR__FEES_EXCEED_MARGIN = 0x17a9;
 
 export type VaultError =
   | typeof VAULT_ERROR__ACCOUNT_UP_TO_DATE
@@ -76,6 +77,7 @@ export type VaultError =
   | typeof VAULT_ERROR__CONFIG_UP_TO_DATE
   | typeof VAULT_ERROR__CUT_NOT_LIQUIDATE
   | typeof VAULT_ERROR__FAUCET_LIMIT_EXCEEDED
+  | typeof VAULT_ERROR__FEES_EXCEED_MARGIN
   | typeof VAULT_ERROR__HOLD_TIME_NOT_MET
   | typeof VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY
   | typeof VAULT_ERROR__INVALID_AMOUNT
@@ -137,6 +139,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__CONFIG_UP_TO_DATE]: `The config account already has the current layout`,
     [VAULT_ERROR__CUT_NOT_LIQUIDATE]: `In reduce-only, a position with equity left is cut to 1x, not liquidated`,
     [VAULT_ERROR__FAUCET_LIMIT_EXCEEDED]: `Daily faucet limit exceeded`,
+    [VAULT_ERROR__FEES_EXCEED_MARGIN]: `The holding fee owed is more than the margin plus this deposit; add more or close the position`,
     [VAULT_ERROR__HOLD_TIME_NOT_MET]: `This position must be held for the minimum time before it can be closed`,
     [VAULT_ERROR__INSUFFICIENT_POOL_LIQUIDITY]: `Pool does not have enough free liquidity`,
     [VAULT_ERROR__INVALID_AMOUNT]: `Amount must be greater than zero`,

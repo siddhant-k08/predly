@@ -205,6 +205,7 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
             .holding_fee_paid
             .checked_add(d.holding_fee)
             .ok_or(error!(VaultError::MathOverflow))?;
+        position.keep_fee_share(shares_before, d.shares)?;
         position.last_fee_ts = position.last_fee_ts.max(fee_end);
         position.borrow_index = borrow_index;
         position.leverage_bps = BPS as u32;

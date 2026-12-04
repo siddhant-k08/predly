@@ -547,8 +547,10 @@ pub fn deleverage_amounts(
 ) -> Result<DeleverageAmounts> {
     require!(mark <= PRICE_SCALE, VaultError::InvalidPrice);
     let cost = mul_div_ceil(shares, entry_price, PRICE_SCALE)?;
-    let margin_after_fee = margin.saturating_sub(accrued_holding_fee);
-    require!(margin_after_fee < cost, VaultError::AlreadyDeleveraged);
+    require!(
+        (margin as i128) - (accrued_holding_fee as i128) < cost as i128,
+        VaultError::AlreadyDeleveraged
+    );
     let eq = equity(margin, pnl(shares, entry_price, mark)?, accrued_holding_fee);
     require!(eq > 0 && mark > 0, VaultError::PositionInsolvent);
 
@@ -576,11 +578,13 @@ pub fn deleverage_amounts(
         } else {
             0
         };
-        let new_margin = margin_after_fee as i128 + realised - profit_fee as i128;
+        let available = margin as i128 + realised - profit_fee as i128;
+        let holding_fee = (accrued_holding_fee as i128).min(available.max(0));
+        let new_margin = available - holding_fee;
         let need = mul_div_ceil(keep, entry_price, PRICE_SCALE)? as i128;
         if new_margin >= need || keep == 0 {
             let to_protocol = mul_div_floor(profit_fee, protocol_share_bps as u64, BPS)?;
-            let holding_fee = margin - margin_after_fee;
+            let holding_fee = i128_to_u64(holding_fee)?;
             let margin_delta = new_margin - margin as i128;
             return Ok(DeleverageAmounts {
                 shares: keep,
@@ -770,6 +774,53 @@ mod tests {
         let o = open_amounts(100 * USD, 10_000, 500_000, 0).unwrap();
         assert!(deleverage_amounts(o.margin, o.shares, 500_000, 400_000, 0, 1_000, 3_000).is_err());
         assert!(deleverage_amounts(usd(99.80), 400 * SHARE, 500_000, 240_000, 0, 1_000, 3_000).is_err());
+    }
+
+    #[test]
+    fn deleverage_takes_a_fee_above_the_margin_from_the_realised_gain() {
+        let (m, s, e, x, fee) = (usd(20.0), 400 * SHARE, 500_000, 600_000, usd(30.0));
+        let d = deleverage_amounts(m, s, e, x, fee, 1_000, 3_000).unwrap();
+        assert_eq!(d.holding_fee, fee, "the whole fee is collected, none written off");
+        assert_eq!((d.shares, d.margin, d.pnl, d.profit_fee), (44_055_551, 22_034_999, 35_594_444, 3_559_445));
+        assert!(d.margin as u128 * PRICE_SCALE as u128 >= d.shares as u128 * e as u128);
+        assert_eq!(d.lp_delta + d.margin_delta + d.to_protocol as i128, 0);
+        let before = equity(m, pnl(s, e, x).unwrap(), fee);
+        let after = equity(d.margin, pnl(d.shares, e, x).unwrap(), 0);
+        assert!(before - after >= d.profit_fee as i128 && before - after <= d.profit_fee as i128 + 4);
+    }
+
+    #[test]
+    fn deleverage_keeps_the_kept_shares_paid_at_the_highest_profit_fee() {
+        for entry in [100_000u64, 500_000, 900_000] {
+            for lev in [15_000u32, 40_000] {
+                let o = open_amounts(100 * USD, lev, entry, 10).unwrap();
+                for fee in [0u64, o.margin / 2, o.margin + 5 * USD] {
+                    for mark in (50_000u64..=950_000).step_by(100_000) {
+                        if let Ok(d) = deleverage_amounts(o.margin, o.shares, entry, mark, fee, MAX_PROFIT_FEE_BPS, 3_000) {
+                            assert!(d.margin as u128 * PRICE_SCALE as u128 >= d.shares as u128 * entry as u128);
+                            assert_eq!(d.lp_delta + d.margin_delta + d.to_protocol as i128, 0);
+                            let available = o.margin as i128 + d.pnl - d.profit_fee as i128;
+                            assert_eq!(d.holding_fee as i128, (fee as i128).min(available.max(0)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn time_fees_round_down_by_less_than_one_micro_usdc() {
+        let day = BPS as u128 * SECONDS_PER_DAY as u128;
+        for (notional, bps, secs) in [(usd(123.456789), 5u16, 3_601i64), (usd(1.0), 7, 1), (usd(99_999.0), 100, 86_399)] {
+            let fee = holding_fee(notional, bps, 0, secs).unwrap() as u128;
+            let exact = notional as u128 * bps as u128 * secs as u128;
+            assert!(fee * day <= exact && exact - fee * day < day, "{notional} at {bps} bps for {secs}s");
+        }
+        for (base, grown) in [(usd(10.0), 7u128), (usd(123.456789), BORROW_INDEX_SCALE / 3), (1, BORROW_INDEX_SCALE - 1)] {
+            let fee = borrow_fee(base, grown, 0).unwrap() as u128;
+            let exact = base as u128 * grown;
+            assert!(fee * BORROW_INDEX_SCALE <= exact && exact - fee * BORROW_INDEX_SCALE < BORROW_INDEX_SCALE);
+        }
     }
 
     #[test]

@@ -3914,6 +3914,11 @@
       "code": 6056,
       "name": "AccountUpToDate",
       "msg": "The account already has the current layout"
+    },
+    {
+      "code": 6057,
+      "name": "FeesExceedMargin",
+      "msg": "The holding fee owed is more than the margin plus this deposit; add more or close the position"
     }
   ],
   "types": [
@@ -4386,7 +4391,7 @@
             "type": "pubkey"
           },
           {
-            "name": "day",
+            "name": "window_start",
             "type": "i64"
           },
           {

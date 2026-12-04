@@ -234,6 +234,17 @@ impl Position {
     pub fn needs_closing(&self) -> Result<bool> {
         crate::math::needs_closing(self.margin, self.open_fee, self.holding_fee_paid, self.shares, self.entry_price)
     }
+
+    pub fn keep_fee_share(&mut self, shares_before: u64, shares_after: u64) -> Result<()> {
+        if shares_before == 0 || shares_after >= shares_before {
+            return Ok(());
+        }
+        let closed = shares_before - shares_after;
+        self.open_fee -= crate::math::mul_div_floor(self.open_fee, closed, shares_before)?;
+        self.holding_fee_paid -= crate::math::mul_div_floor(self.holding_fee_paid, closed, shares_before)?;
+        self.margin_added -= crate::math::mul_div_floor(self.margin_added, closed, shares_before)?;
+        Ok(())
+    }
 }
 
 #[account]
@@ -263,7 +274,7 @@ pub struct Position {
 #[derive(InitSpace, Debug)]
 pub struct FaucetClaim {
     pub user: Pubkey,
-    pub day: i64,
+    pub window_start: i64,
     pub minted_today: u64,
     pub bump: u8,
 }

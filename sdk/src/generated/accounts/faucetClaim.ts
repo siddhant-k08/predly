@@ -50,14 +50,14 @@ export function getFaucetClaimDiscriminatorBytes(): ReadonlyUint8Array {
 export type FaucetClaim = {
   discriminator: ReadonlyUint8Array;
   user: Address;
-  day: bigint;
+  windowStart: bigint;
   mintedToday: bigint;
   bump: number;
 };
 
 export type FaucetClaimArgs = {
   user: Address | HasAddress;
-  day: number | bigint;
+  windowStart: number | bigint;
   mintedToday: number | bigint;
   bump: number;
 };
@@ -67,7 +67,7 @@ export function getFaucetClaimEncoder(): FixedSizeEncoder<FaucetClaimArgs> {
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["user", getAddressEncoder()],
-      ["day", getI64Encoder()],
+      ["windowStart", getI64Encoder()],
       ["mintedToday", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
@@ -79,7 +79,7 @@ export function getFaucetClaimDecoder(): FixedSizeDecoder<FaucetClaim> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["user", getAddressDecoder()],
-    ["day", getI64Decoder()],
+    ["windowStart", getI64Decoder()],
     ["mintedToday", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);

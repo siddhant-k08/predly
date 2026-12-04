@@ -536,8 +536,7 @@ export function deleverageAmounts(
 ): DeleverageAmounts {
   if (mark > PRICE_SCALE) throw new VaultMathError("InvalidPrice");
   const cost = mulDivCeil(shares, entryPrice, PRICE_SCALE);
-  const marginAfterFee = margin > accruedHoldingFee ? margin - accruedHoldingFee : 0n;
-  if (marginAfterFee >= cost) throw new VaultMathError("AlreadyDeleveraged");
+  if (margin - accruedHoldingFee >= cost) throw new VaultMathError("AlreadyDeleveraged");
   const eq = equity(margin, pnl(shares, entryPrice, mark), accruedHoldingFee);
   if (eq <= 0n || mark === 0n) throw new VaultMathError("PositionInsolvent");
   const keepFor = (fee: bigint) => minBig(mulDivFloor(maxBig(eq - fee - 2n, 0n), PRICE_SCALE, mark), shares);
@@ -553,7 +552,9 @@ export function deleverageAmounts(
     const closed = shares - keep;
     const realised = pnl(closed, entryPrice, mark);
     const profitFee = realised > 0n ? mulDivCeil(realised, profitFeeBps, BPS) : 0n;
-    const newMargin = marginAfterFee + realised - profitFee;
+    const available = margin + realised - profitFee;
+    const holdingFee = minBig(accruedHoldingFee, maxBig(available, 0n));
+    const newMargin = available - holdingFee;
     const need = mulDivCeil(keep, entryPrice, PRICE_SCALE);
     if (newMargin >= need || keep === 0n) {
       const toProtocol = mulDivFloor(profitFee, protocolShareBps, BPS);
@@ -565,7 +566,7 @@ export function deleverageAmounts(
         pnl: realised,
         profitFee,
         toProtocol,
-        holdingFee: margin - marginAfterFee,
+        holdingFee,
         lpDelta: -marginDelta - toProtocol,
         marginDelta,
       };

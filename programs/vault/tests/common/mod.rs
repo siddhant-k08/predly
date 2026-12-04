@@ -296,6 +296,7 @@ impl Env {
         let mut at_risk: std::collections::HashMap<Pubkey, u32> = Default::default();
         let mut side_payouts: std::collections::HashMap<Pubkey, [u64; 2]> = Default::default();
         let mut markets = Vec::new();
+        let (mut margins, mut positions) = (0u64, 0u64);
         for (addr, acc) in self.svm.get_program_accounts(&vault::ID) {
             let mut data: &[u8] = &acc.data;
             if let Ok(p) = Position::try_deserialize(&mut data) {
@@ -303,6 +304,8 @@ impl Env {
                     *at_risk.entry(p.market).or_default() += 1;
                 }
                 side_payouts.entry(p.market).or_default()[p.outcome as usize] += p.max_payout;
+                margins += p.margin;
+                positions += 1;
                 continue;
             }
             let mut data: &[u8] = &acc.data;
@@ -310,6 +313,10 @@ impl Env {
                 markets.push((addr, m));
             }
         }
+        assert_eq!(pool.total_margin, margins, "pool.total_margin vs the sum of position margins: {pool:?}");
+        assert_eq!(pool.open_positions, positions, "pool.open_positions vs the number of position accounts: {pool:?}");
+        let reserved: u64 = markets.iter().map(|(_, m)| m.reserved).sum();
+        assert_eq!(pool.reserved, reserved, "pool.reserved vs the sum of market reserves: {pool:?}");
         for (addr, m) in markets {
             let actual = at_risk.get(&addr).copied().unwrap_or(0);
             assert_eq!(m.at_risk_positions, actual, "market {addr}: stored at-risk count vs its positions");

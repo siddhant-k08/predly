@@ -314,7 +314,9 @@ pub fn handle_add_margin(ctx: Context<AddMargin>, amount: u64) -> Result<()> {
     let borrow_index = ctx.accounts.pool.borrow_index;
 
     let position = &ctx.accounts.position;
-    let accrued = time_fee(&ctx.accounts.config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?.min(position.margin);
+    let accrued = time_fee(&ctx.accounts.config, &ctx.accounts.pool, position, position.notional, position.max_payout, now)?;
+    let funds = position.margin.checked_add(amount).ok_or(error!(VaultError::MathOverflow))?;
+    require!(accrued <= funds, VaultError::FeesExceedMargin);
 
     pay_into_vault(
         &ctx.accounts.owner_usdc,
@@ -327,8 +329,8 @@ pub fn handle_add_margin(ctx: Context<AddMargin>, amount: u64) -> Result<()> {
     let pool = &mut ctx.accounts.pool;
     pool.total_margin = pool
         .total_margin
-        .checked_sub(accrued)
-        .and_then(|v| v.checked_add(amount))
+        .checked_add(amount)
+        .and_then(|v| v.checked_sub(accrued))
         .ok_or(error!(VaultError::MathOverflow))?;
     pool.lp_assets = pool
         .lp_assets
@@ -338,11 +340,7 @@ pub fn handle_add_margin(ctx: Context<AddMargin>, amount: u64) -> Result<()> {
     fund_insurance(pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
 
     let position = &mut ctx.accounts.position;
-    position.margin = position
-        .margin
-        .checked_sub(accrued)
-        .and_then(|v| v.checked_add(amount))
-        .ok_or(error!(VaultError::MathOverflow))?;
+    position.margin = funds - accrued;
     position.holding_fee_paid = position
         .holding_fee_paid
         .checked_add(accrued)
@@ -637,16 +635,11 @@ pub fn handle_reduce_position(
     fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
 
     let position = &mut ctx.accounts.position;
-    let open_fee_part = math::mul_div_floor(position.open_fee, close_shares, shares_before)?;
-    let fees_paid_part = math::mul_div_floor(position.holding_fee_paid, close_shares, shares_before)?;
-    let added_part = math::mul_div_floor(position.margin_added, close_shares, shares_before)?;
     position.shares = shares_left;
     position.margin = margin_left;
     position.notional = new_notional;
     position.max_payout = new_max_payout;
-    position.open_fee = position.open_fee.saturating_sub(open_fee_part);
-    position.holding_fee_paid = position.holding_fee_paid.saturating_sub(fees_paid_part);
-    position.margin_added = position.margin_added.saturating_sub(added_part);
+    position.keep_fee_share(shares_before, shares_left)?;
     let at_risk_after = position.needs_closing()?;
     ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
 
@@ -819,6 +812,7 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
             .holding_fee_paid
             .checked_add(l.holding_fee)
             .ok_or(error!(VaultError::MathOverflow))?;
+        position.keep_fee_share(shares_before, l.shares)?;
         position.last_fee_ts = now;
         position.borrow_index = borrow_index;
     }
@@ -971,6 +965,7 @@ pub fn handle_deleverage_position(ctx: Context<DeleveragePosition>) -> Result<()
         .holding_fee_paid
         .checked_add(d.holding_fee)
         .ok_or(error!(VaultError::MathOverflow))?;
+    position.keep_fee_share(shares_before, d.shares)?;
     position.last_fee_ts = now;
     position.borrow_index = borrow_index;
     position.leverage_bps = BPS as u32;
