@@ -155,6 +155,8 @@ export type PositionHistoryDto = {
   sharesLeft?: string;
   cutFees?: string;
   cutSignature?: string;
+  closing?: "cut" | "closed";
+  unpaidLoss?: string;
 };
 
 export type PoolHistoryPoint = {

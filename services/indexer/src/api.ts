@@ -44,8 +44,8 @@ function toEv(r: EventRow): Ev {
 export const ORDER_ASC = "slot asc, coalesce(tx_index, 2147483647) asc, signature asc, seq asc";
 export const ORDER_DESC = "slot desc, coalesce(tx_index, 2147483647) desc, signature desc, seq desc";
 
-const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
-const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
+export const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "ClosingProcessed", "PositionSettled"];
+export const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 
 export function limitOf(raw: string | undefined, fallback: number, max: number) {
   const n = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : 0;
@@ -182,6 +182,18 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
             });
           }
           break;
+        case "ClosingProcessed":
+          if (d.cut) {
+            Object.assign(row, {
+              closing: "cut", cutAt: e.time, cutPrice: d.mark, sharesAfterCut: d.sharesAfter, cutSignature: e.signature,
+            });
+          } else {
+            Object.assign(row, {
+              closing: "closed", status: "closed", exitPrice: d.mark, payout: d.payout, unpaidLoss: d.unpaidLoss,
+              closedAt: e.time, closeSignature: e.signature,
+            });
+          }
+          break;
         case "PositionSettled":
           Object.assign(row, {
             status: d.voided ? "voided" : d.won ? "won" : "lost",
@@ -245,6 +257,11 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
         else liquidations++;
         penalties += BigInt(d.penalty ?? "0");
         traderPnl += BigInt(d.returned ?? "0") + BigInt(d.marginAfter ?? "0") - BigInt(d.margin);
+      }
+      if (e.name === "ClosingProcessed") {
+        if (d.cut) cuts++;
+        else closes++;
+        traderPnl += BigInt(d.payout) + BigInt(d.marginAfter) - BigInt(d.marginBefore);
       }
       if (e.name === "PositionSettled") { settlements++; fees += BigInt(d.profitFee) + BigInt(d.holdingFee); traderPnl += BigInt(d.pnl); }
     }

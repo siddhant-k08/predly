@@ -12,16 +12,8 @@ import { explorerTx } from "@/lib/api";
 import { amount, cents, cn, COLLATERAL, countdown, dateTime, money, shortAddress, timeAgo } from "@/lib/format";
 import { phaseLabel } from "@/lib/phase";
 import { useMarket, useNow, usePool, usePriceHistory, useServiceConfig, useSignedPrices, useTrades } from "@/lib/hooks";
+import { tradeLabel, tradePrice, tradeSize } from "@/lib/trades";
 import type { MarketDto, OutcomeMarkDto } from "@/lib/types";
-
-const EVENT_LABEL: Record<string, string> = {
-  PositionOpened: "Opened",
-  PositionDeleveraged: "Cut to 1x",
-  PositionClosed: "Closed",
-  PositionLiquidated: "Liquidated",
-  PositionSettled: "Settled",
-  MarginAdded: "Margin added",
-};
 
 const th = "eyebrow px-4 py-2.5 font-medium";
 const td = "px-4 py-2.5";
@@ -181,10 +173,9 @@ export default function MarketPage() {
                 </thead>
                 <tbody>
                   {trades.map((t) => {
-                    const d = t.data;
-                    const outcome = Number(d.outcome);
-                    const p = (d.entryPrice ?? d.exitPrice ?? d.markPrice) as string | undefined;
-                    const shownPrice = t.name === "PositionClosed" ? (d.exitPrice as string) : t.name === "PositionLiquidated" ? (d.markPrice as string) : p;
+                    const outcome = Number(t.data.outcome);
+                    const price = tradePrice(t);
+                    const size = tradeSize(t);
                     return (
                       <tr key={`${t.signature}-${t.name}-${t.position}`} className="border-b border-border last:border-0">
                         <td className={td}>
@@ -192,13 +183,13 @@ export default function MarketPage() {
                             {!Number.isNaN(outcome) && (
                               <span className={cn("mr-2 font-mono text-xs font-semibold", outcome === 0 ? "text-yes" : "text-no")}>{outcome === 0 ? "YES" : "NO"}</span>
                             )}
-                            {t.name === "PositionLiquidated" && d.full === false ? "Partly liquidated" : (EVENT_LABEL[t.name] ?? t.name)}
+                            {tradeLabel(t)}
                           </a>
                         </td>
                         <td className={cn(td, "hidden font-mono text-xs tabular-nums text-muted-foreground sm:table-cell")}>{t.owner ? shortAddress(t.owner) : "—"}</td>
-                        <td className={cn(td, "text-right font-mono tabular-nums")}>{shownPrice ? cents(shownPrice) : "—"}</td>
+                        <td className={cn(td, "text-right font-mono tabular-nums")}>{price === null ? "—" : cents(price)}</td>
                         <td className={cn(td, "whitespace-nowrap text-right font-mono tabular-nums")}>
-                          {d.notional ? amount(d.notional as string, 0) : d.shares ? `${(Number(d.shares) / 1e6).toFixed(0)} sh` : "—"}
+                          {size === null ? "—" : "usdc" in size ? amount(size.usdc, 0) : `${(Number(size.shares) / 1e6).toFixed(0)} sh`}
                         </td>
                         <td className={cn(td, "whitespace-nowrap text-right text-xs text-muted-foreground")}>{timeAgo(t.time)}</td>
                       </tr>

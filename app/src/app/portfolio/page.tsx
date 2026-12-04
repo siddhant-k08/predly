@@ -210,7 +210,12 @@ function PortfolioHistory({ owner, byMarket }: { owner: Address; byMarket: Map<s
                       </td>
                       <td className={td}>
                         <Badge tone={STATUS_TONE[h.status]} className="capitalize">{h.status}</Badge>
-                        {h.cutPrice && <span className="mt-1 block text-xs text-muted-foreground">Cut to 1x at {cents(h.cutPrice)}</span>}
+                        {h.cutPrice && (
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            Cut to 1x at {h.closing === "cut" ? "the closing mark, " : ""}{cents(h.cutPrice)}
+                          </span>
+                        )}
+                        {h.closing === "closed" && <span className="mt-1 block text-xs text-muted-foreground">Closed out at the closing mark</span>}
                         {h.reduces ? (
                           <span className="mt-1 block text-xs text-muted-foreground">
                             Partly closed{h.reduces > 1 ? ` ${h.reduces} times` : ""}{h.lastReducePrice ? `, last at ${cents(h.lastReducePrice)}` : ""}

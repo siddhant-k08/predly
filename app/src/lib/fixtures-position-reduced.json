@@ -1,0 +1,30 @@
+{
+  "signature": "34mMCnH53YJxVeZ7mBQAho3ZuXzXaXFd7aBNjeuToDaXhdirrzd5XoAzBMYFFWqBLYqAUqTxjiBxwwpLH2z78BnV",
+  "slot": 529053811,
+  "time": 1796308054,
+  "name": "PositionReduced",
+  "position": "6ucoFgfwhQgeEFAVtTeXXK997ubrWiNPtg9j1tWrP2kZ",
+  "owner": "7xJ2sg2zwCEN8rU1rg3hZCZgKbd7HxhcWoXqCahrhg2a",
+  "market": "37hHJLByUYKAEwFVbBJigohojPwzVP19Ysa64voS4MLG",
+  "data": {
+    "position": "6ucoFgfwhQgeEFAVtTeXXK997ubrWiNPtg9j1tWrP2kZ",
+    "owner": "7xJ2sg2zwCEN8rU1rg3hZCZgKbd7HxhcWoXqCahrhg2a",
+    "market": "37hHJLByUYKAEwFVbBJigohojPwzVP19Ysa64voS4MLG",
+    "outcome": 0,
+    "entryPrice": "581644",
+    "exitPrice": "581885",
+    "sharesClosed": "171926470",
+    "sharesLeft": "171926470",
+    "marginClosed": "49900000",
+    "marginLeft": "49900000",
+    "pnl": "41434",
+    "profitFee": "4144",
+    "holdingFee": "1",
+    "toTrader": "49937289",
+    "toProtocol": "1243",
+    "priceTs": "1796308053",
+    "ts": "1796308054",
+    "poolLpAssets": "201056083511",
+    "poolReserved": "3202975943"
+  }
+}
