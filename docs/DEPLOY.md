@@ -116,6 +116,11 @@ curl https://<backend host>/status
 CLUSTER=devnet PRICE_SERVICE_URL=https://<backend host> INDEXER_URL=https://<backend host> pnpm e2e
 ```
 
+`git archive` writes the exported commit into `RELEASE` (`export-subst` in `.gitattributes`). The
+backend reports it as `release` in `/status`, and the web app's footer names it, so both show which
+commit is live. A build from a working copy, such as a plain `pnpm deploy:aws` or `vercel deploy`
+from a checkout, reports none.
+
 ## Upgrade the program in place
 
 An upgrade keeps the program ID, the pool, every market and every open position. Since P1-21 the

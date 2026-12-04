@@ -7,6 +7,8 @@ import { Header } from "@/components/header";
 import { PRICE_URL } from "@/lib/api";
 import { Providers } from "./providers";
 
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE ?? "";
+
 export function AppShell({ children }: { children: ReactNode }) {
   const segment = useSelectedLayoutSegment();
   if (segment === "docs") return children;
@@ -31,6 +33,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             /signed-prices
           </a>
           .
+          {RELEASE && (
+            <>
+              {" "}This build is release{" "}
+              <a
+                href={`https://github.com/akashbiswas0/solana-predictions-perps/commit/${RELEASE}`}
+                target="_blank"
+                rel="noreferrer"
+                className="link whitespace-nowrap font-mono"
+              >
+                {RELEASE.slice(0, 7)}
+              </a>
+              .
+            </>
+          )}
         </p>
       </footer>
     </Providers>

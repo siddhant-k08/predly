@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
-import { getEnv, loadKeypairSigner, REPO_ROOT } from "@solpred/common";
+import { getEnv, loadKeypairSigner, releaseCommit, REPO_ROOT } from "@solpred/common";
 import { createRpc } from "@solpred/sdk";
 import {
   AlertGate,
@@ -59,6 +59,7 @@ export type SupervisorOptions = {
   webhookUrl: string | null;
   alertRepeatMs: number;
   log: (line: string) => void;
+  release: string | null;
 };
 
 type ChildState = {
@@ -263,7 +264,7 @@ export class Supervisor {
     }
   }
 
-  status(): { ok: boolean; children: unknown[]; wallets: unknown[]; alerts: string[]; time: number } {
+  status(): { ok: boolean; release: string | null; children: unknown[]; wallets: unknown[]; alerts: string[]; time: number } {
     const children = this.children.map((c) => ({
       name: c.spec.name,
       running: c.proc !== null,
@@ -284,7 +285,7 @@ export class Supervisor {
       };
     });
     const ok = this.children.every((c) => c.proc !== null && c.healthy !== false && c.work.length === 0);
-    return { ok, children, wallets, alerts: this.alerts.active(), time: Math.floor(Date.now() / 1000) };
+    return { ok, release: this.o.release, children, wallets, alerts: this.alerts.active(), time: Math.floor(Date.now() / 1000) };
   }
 
   serve(port: number, host = "0.0.0.0"): Server {
@@ -369,6 +370,7 @@ async function main() {
     webhookUrl: process.env.ALERT_WEBHOOK_URL || null,
     alertRepeatMs: num("ALERT_REPEAT_HOURS", 6) * 3_600_000,
     log: (line) => console.log(line),
+    release: releaseCommit(),
   });
   const port = num("PORT", 8080);
   sup.serve(port);

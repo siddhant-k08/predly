@@ -48,6 +48,7 @@ function options(over: Partial<SupervisorOptions>): SupervisorOptions {
     webhookUrl: null,
     alertRepeatMs: 3_600_000,
     log: () => {},
+    release: null,
     ...over,
   };
 }
@@ -223,4 +224,9 @@ test("the public port proxies to the right process and reports status", async ()
     price.server.close();
     indexer.server.close();
   }
+});
+
+test("status names the commit the backend was built from", () => {
+  assert.equal(new Supervisor(options({ release: "f5e84e03b3200633c31c8a25af8053e4cf7f23c0" })).status().release, "f5e84e03b3200633c31c8a25af8053e4cf7f23c0");
+  assert.equal(new Supervisor(options({})).status().release, null);
 });

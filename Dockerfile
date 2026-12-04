@@ -19,6 +19,7 @@ RUN pnpm install --frozen-lockfile --filter "!@solpred/app"
 COPY sdk sdk
 COPY services services
 COPY scripts scripts
+COPY RELEASE ./
 
 EXPOSE 8080
 CMD ["pnpm", "--silent", "--filter", "@solpred/scripts", "supervise"]

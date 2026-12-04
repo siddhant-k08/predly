@@ -26,7 +26,7 @@ export function api(f: Facts): TopicBody {
             : "Paths under `/api/` belong to the indexer and every other path to the price service."),
           p("Any origin may call it: responses carry CORS headers for the caller's origin. Nothing sets cache headers, so poll at the rate you need; the app reads a market every 2 s."),
           ...(f.backend === "older"
-            ? [note("The backend at this address runs an earlier build than this page describes. Until it is updated, position history ignores `before` and `asOf` and has no `lastSlot`, events have no `txIndex`, pool history points have no `ordered`, `/lp/quote` has no `slot` or `valuedAt`, `/health` has no `work`, and a `limit` that isn't a whole number fails with a 500.")]
+            ? [note("The backend at this address runs an earlier build than this page describes. Until it is updated, position history ignores `before` and `asOf` and has no `lastSlot`, events have no `txIndex`, pool history points have no `ordered`, `/lp/quote` has no `slot` or `valuedAt`, `/health` has no `work`, `/status` has no `release`, and a `limit` that isn't a whole number fails with a 500.")]
             : []),
         ],
       },
@@ -150,8 +150,8 @@ export function api(f: Facts): TopicBody {
           p("The price service's own check: addresses, the number of markets tracked, the time, and `work.problems`, which lists any job that has failed three or more times in a row (live prices, pool valuation, the submission journal) or a loop that has failed five times."),
           sample("health", false, "`work` was added"),
           h3("GET /status"),
-          p("The supervisor's view: each worker's `running`, `healthy`, uptime and restarts, the SOL balance of the operational wallets, and active `alerts`. It answers 503 when anything is wrong, so it suits an uptime check."),
-          sample("status"),
+          p("The supervisor's view: `release`, the commit the backend was built from (null for a build from a working copy rather than a release export), each worker's `running`, `healthy`, uptime and restarts, the SOL balance of the operational wallets, and active `alerts`. It answers 503 when anything is wrong, so it suits an uptime check."),
+          sample("status", true, "`release` was added"),
         ],
       },
     ],
