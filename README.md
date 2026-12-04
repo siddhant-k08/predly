@@ -73,7 +73,7 @@ pnpm codegen
 pnpm dev:local
 ```
 
-The script starts the validator, backend services, and web app. Kalshi pricing is paused by default in local runs. Use `DATA_RIGHTS_PAUSED=none pnpm dev:local` to enable live markets. [Local app on port 3000](http://127.0.0.1:3000) · [Deployment guide](docs/DEPLOY.md)
+The script starts the validator, backend services, and web app. Kalshi pricing is paused by default in local runs. Use `DATA_RIGHTS_PAUSED=none pnpm dev:local` to enable live markets. [Local app on port 3000](http://127.0.0.1:3000)
 
 ## Tests
 
