@@ -146,7 +146,7 @@ async function main() {
     if (action.kind === "resolve") {
       const phase = action.winningOutcome === 0 ? SourcePhase.ResolvedYes : SourcePhase.ResolvedNo;
       const ixs: Instruction[] = [await resultSnapshotIx(market, phase)];
-      if (action.close) ixs.push(await closeMarketIx(protocol, { caller: operator, market }));
+      if (action.close) ixs.push(await closeMarketIx(protocol, { operator, market }));
       ixs.push(await resolveMarketIx(protocol, { operator, market }));
       await send(ixs, "resolved", { ...fields, winner: action.winningOutcome === 0 ? "YES" : "NO", openPositions: m.data.openPositions });
       return true;
@@ -154,7 +154,7 @@ async function main() {
       await send([await resultSnapshotIx(market, SourcePhase.Voided), await resolveMarketIx(protocol, { operator, market })], "voided", fields);
       return true;
     } else {
-      await send([await closeMarketIx(protocol, { caller: operator, market })], "closed", fields);
+      await send([await closeMarketIx(protocol, { operator, market })], "closed", fields);
     }
   }
 

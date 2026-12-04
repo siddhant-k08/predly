@@ -174,11 +174,6 @@ pub fn borrow_fee(base: u64, index_now: u128, index_entry: u128) -> Result<u64> 
     to_u64(num / BORROW_INDEX_SCALE)
 }
 
-pub fn keeper_reward(amount: u64, cap_bps: u16, value_liquidated: u64, free_liquidity: u64) -> Result<u64> {
-    let cap = mul_div_floor(value_liquidated, cap_bps as u64, BPS)?;
-    Ok(amount.min(cap).min(free_liquidity))
-}
-
 pub fn position_value(shares: u64, mark: u64) -> Result<u64> {
     mul_div_floor(shares, mark, PRICE_SCALE)
 }
