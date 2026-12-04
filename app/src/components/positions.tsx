@@ -8,6 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 import { runServerTx } from "@/lib/api";
 import { amount, cents, cn, COLLATERAL, dateTime, formatLeverage, money, pct, signedAmount } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
+import { priceLimit } from "@/lib/limits";
 import { priceForSize } from "@/lib/sizing";
 import { useServiceConfig } from "@/lib/hooks";
 import type { ConfigParamsDto, MarketDto } from "@/lib/types";
@@ -94,7 +95,7 @@ export function PositionCard({
       if (d.margin - sliceMargin < BigInt(params.minMargin)) return { blocked: `Leaves less than the ${money(params.minMargin)} minimum margin` };
       const fee = vaultMath.holdingFee(sliceNotional, BigInt(params.holdingFeeBpsPerDay), d.lastFeeTs, BigInt(Math.floor(now)));
       const c = vaultMath.closeAmounts(sliceMargin, closeShares, d.entryPrice, price, fee, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
-      return { value: c.toTrader };
+      return { value: c.toTrader, price };
     } catch {
       return { blocked: "Too small to split" };
     }
@@ -113,13 +114,19 @@ export function PositionCard({
     try {
       if (kind === "close" && part < 100 && canReduce) {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
-          wallet.sign, "/tx/reduce", { owner: wallet.address, position: pos.address, shares: closeShares.toString() }, { onPending: () => toast(PENDING_TOAST) },
+          wallet.sign, "/tx/reduce", {
+            owner: wallet.address, position: pos.address, shares: closeShares.toString(),
+            ...(partial?.price !== undefined && cfg ? { minPrice: priceLimit("close", partial.price, cfg.slippageBps).toString() } : {}),
+          }, { onPending: () => toast(PENDING_TOAST) },
         );
         toast({ kind: "success", title: `Closed ${part}% at ${cents(built.price)}`, body: `Received ${money(built.preview.toTrader)} (${signedAmount(built.preview.pnl)} P&L).`, signature });
         setPart(100);
       } else if (kind === "close") {
         const { built, signature } = await runServerTx<{ txId: string; transaction: string; price: string; preview: { toTrader: string; pnl: string } }>(
-          wallet.sign, "/tx/close", { owner: wallet.address, position: pos.address }, { onPending: () => toast(PENDING_TOAST) },
+          wallet.sign, "/tx/close", {
+            owner: wallet.address, position: pos.address,
+            ...(closePrice !== null && cfg ? { minPrice: priceLimit("close", closePrice, cfg.slippageBps).toString() } : {}),
+          }, { onPending: () => toast(PENDING_TOAST) },
         );
         toast({ kind: "success", title: `Closed at ${cents(built.price)}`, body: `Received ${money(built.preview.toTrader)} (${signedAmount(built.preview.pnl)} P&L).`, signature });
       } else {

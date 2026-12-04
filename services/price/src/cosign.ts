@@ -75,6 +75,17 @@ import { Cached, OncePerKey } from "./once";
 
 const LP_QUOTE_CACHE_MS = 3_000;
 
+export function priceLimitError(kind: "open" | "close", price: bigint, limit: bigint): HttpError | null {
+  const beyond = kind === "open" ? price > limit : price < limit;
+  if (!beyond) return null;
+  const c = (v: bigint) => `${(Number(v) / 1e4).toFixed(4).replace(/\.?0+$/, "")}¢`;
+  return new HttpError(
+    409,
+    `The ${kind === "open" ? "entry" : "exit"} price is now ${c(price)}, ${kind === "open" ? "above" : "below"} the ${c(limit)} you accepted. Review the new price and try again.`,
+    { price: price.toString(), limit: limit.toString() },
+  );
+}
+
 export class HttpError extends Error {
   constructor(
     readonly statusCode: number,
@@ -259,6 +270,7 @@ export class CoSigner {
     outcome: number;
     marginIn: bigint;
     leverageBps: number;
+    maxPrice?: bigint;
   }) {
     const { owner, market, outcome, marginIn, leverageBps } = input;
     if (outcome !== 0 && outcome !== 1) throw new HttpError(400, "outcome must be 0 (YES) or 1 (NO)");
@@ -274,6 +286,8 @@ export class CoSigner {
     const base = mark.openable ? executionPrice("open", mark) : null;
     if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
     const price = this.sizedOpenPrice(view, mark, base, vaultMath.openAmounts(marginIn, BigInt(leverageBps), base, BigInt(cfg.openFeeBps)).shares);
+    const overLimit = input.maxPrice === undefined ? null : priceLimitError("open", price, input.maxPrice);
+    if (overLimit) throw overLimit;
 
     const o = vaultMath.openAmounts(marginIn, BigInt(leverageBps), price, BigInt(cfg.openFeeBps));
     const maint = BigInt(cfg.maintMarginBps);
@@ -368,7 +382,7 @@ export class CoSigner {
     };
   }
 
-  async buildClose(input: { owner: Address; position: Address }) {
+  async buildClose(input: { owner: Address; position: Address; minPrice?: bigint }) {
     const pos = await loadPosition(this.rpc, input.position).catch(() => {
       throw new HttpError(404, "Position not found (already closed?)");
     });
@@ -378,6 +392,8 @@ export class CoSigner {
     if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
     const q = mark.bids ? sizeQuote(mark.bids, this.env.markNotionalUsd, Number(pos.data.shares) / 1e6, this.env.maxMarkDiscount) : null;
     const price = q ? sizedPrice("close", base, q.impact) : base;
+    const underLimit = input.minPrice === undefined ? null : priceLimitError("close", price, input.minPrice);
+    if (underLimit) throw underLimit;
     const cfg = this.protocol.configData;
     const now = BigInt(Math.floor(Date.now() / 1000));
     const heldUntil = pos.data.openedTs + BigInt(cfg.minHoldSecs);
@@ -424,7 +440,7 @@ export class CoSigner {
     };
   }
 
-  async buildReduce(input: { owner: Address; position: Address; shares: bigint }) {
+  async buildReduce(input: { owner: Address; position: Address; shares: bigint; minPrice?: bigint }) {
     const pos = await loadPosition(this.rpc, input.position).catch(() => {
       throw new HttpError(404, "Position not found (already closed?)");
     });
@@ -437,6 +453,8 @@ export class CoSigner {
     if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
     const q = mark.bids ? sizeQuote(mark.bids, this.env.markNotionalUsd, Number(input.shares) / 1e6, this.env.maxMarkDiscount) : null;
     const price = q ? sizedPrice("close", base, q.impact) : base;
+    const underLimit = input.minPrice === undefined ? null : priceLimitError("close", price, input.minPrice);
+    if (underLimit) throw underLimit;
     const cfg = this.protocol.configData;
     const now = BigInt(Math.floor(Date.now() / 1000));
     const heldUntil = pos.data.openedTs + BigInt(cfg.minHoldSecs);

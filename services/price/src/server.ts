@@ -274,16 +274,22 @@ export async function createServer(deps: {
       outcome: int(req.body?.outcome, "outcome"),
       marginIn: big(req.body?.marginIn, "marginIn"),
       leverageBps: int(req.body?.leverageBps, "leverageBps"),
+      maxPrice: req.body?.maxPrice === undefined ? undefined : big(req.body.maxPrice, "maxPrice"),
     }),
   );
   app.post<{ Body: Body }>("/tx/close", async (req) =>
-    cosigner.buildClose({ owner: addr(req.body?.owner, "owner"), position: addr(req.body?.position, "position") }),
+    cosigner.buildClose({
+      owner: addr(req.body?.owner, "owner"),
+      position: addr(req.body?.position, "position"),
+      minPrice: req.body?.minPrice === undefined ? undefined : big(req.body.minPrice, "minPrice"),
+    }),
   );
   app.post<{ Body: Body }>("/tx/reduce", async (req) =>
     cosigner.buildReduce({
       owner: addr(req.body?.owner, "owner"),
       position: addr(req.body?.position, "position"),
       shares: big(req.body?.shares, "shares"),
+      minPrice: req.body?.minPrice === undefined ? undefined : big(req.body.minPrice, "minPrice"),
     }),
   );
   app.post<{ Body: Body }>("/tx/add-margin", async (req) =>

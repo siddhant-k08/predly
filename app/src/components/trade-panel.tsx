@@ -10,6 +10,7 @@ import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, mon
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
+import { priceLimit } from "@/lib/limits";
 import { liquidationRule } from "@/lib/liquidation";
 import { estimatedWinPayout } from "@/lib/payout";
 import { pendingOpenOn, subscribePending } from "@/lib/pending-tx";
@@ -173,6 +174,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         outcome,
         marginIn: marginIn.toString(),
         leverageBps: Math.round(leverage * 10_000),
+        ...(entryPrice !== null && cfg ? { maxPrice: priceLimit("open", entryPrice, cfg.slippageBps).toString() } : {}),
       }, { onPending: () => toast(PENDING_TOAST) });
       toast({
         kind: "success",
