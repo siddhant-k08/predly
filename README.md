@@ -61,7 +61,7 @@ On December 3, 2026, a trader opened a 2× YES position on an hourly BTC market 
 
 ## Run locally
 
-Requires Node.js 22.12+, pnpm 10, Rust 1.89, Solana CLI 3.x, and Anchor 1.2.2 installed via AVM. The local validator uses a Solana keypair at `~/.config/solana/id.json` by default. Create one with `solana-keygen new` if you need it.
+Requires Node.js 22.12+, pnpm 10, Rust 1.89, Solana CLI 4.x (Agave; tested with 4.4.2, since the program is built for SBPF v3, which 3.x validators reject), and Anchor 1.2.2 installed via AVM. The local validator uses a Solana keypair at `~/.config/solana/id.json` by default. Create one with `solana-keygen new` if you need it.
 
 From a fresh clone, create and sync a local program key, then build the vault and regenerate the SDK for that address. Keep the generated address changes local.
 

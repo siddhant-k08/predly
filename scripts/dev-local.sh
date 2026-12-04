@@ -22,7 +22,14 @@ PIDS=()
 cleanup() { echo; echo "stopping..."; kill "${PIDS[@]}" 2>/dev/null || true; wait 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-echo "starting validator (program $PROGRAM_ID)"
+VALIDATOR_VERSION="$(solana-test-validator --version | awk '{print $2}')"
+if [ "${VALIDATOR_VERSION%%.*}" -lt 4 ] 2>/dev/null; then
+  echo "solana-test-validator $VALIDATOR_VERSION cannot run the vault, which is built for SBPF v3."
+  echo "Install Agave 4.x (tested with 4.4.2) and put its bin directory first on PATH."
+  exit 1
+fi
+
+echo "starting validator (program $PROGRAM_ID, Agave $VALIDATOR_VERSION)"
 solana-test-validator --reset --quiet --ledger .anchor/test-ledger --mint "$ADMIN" \
   --upgradeable-program "$PROGRAM_ID" target/deploy/vault.so "$ADMIN_KEYPAIR" \
   --rpc-port 8899 > logs/validator.log 2>&1 &
