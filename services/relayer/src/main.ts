@@ -39,10 +39,11 @@ import {
   type Market,
   vaultMath,
 } from "@solpred/sdk";
-import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
+import { earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 const log = createLogger("relayer");
 const SETTLE_BATCH = Number(process.env.SETTLE_BATCH ?? 4);
+const SYNC_FAILURES_ALERT = Number(process.env.SYNC_FAILURES_ALERT ?? 3);
 
 async function main() {
   if (!Number.isSafeInteger(SETTLE_BATCH) || SETTLE_BATCH < 1) throw new Error("SETTLE_BATCH must be a positive integer");
@@ -54,6 +55,7 @@ async function main() {
   const rights = dataRightsFrom();
   const sources = createSourceRegistry(env, rights);
   const frozenSeen = new Set<string>();
+  const syncFailures = new FailureStreaks();
   const heldSeen = new Set<string>();
 
   async function send(ixs: Instruction[], label: string, fields: Record<string, unknown>) {
@@ -191,20 +193,30 @@ async function main() {
     const held: string[] = [];
     let frozen = 0;
     let resolutionAttempted = false;
+    const checked = new Set<string>();
     for (const m of markets) {
       if (!needsSync(m.data.status)) continue;
+      checked.add(m.address);
       try {
         if (sourcePaused(rights, m.data.source)) {
           if (await pausedMarket(m)) frozen++;
-          continue;
+        } else if (await syncMarket(m, held)) {
+          resolutionAttempted = true;
         }
-        if (await syncMarket(m, held)) resolutionAttempted = true;
-        workOk("market sync");
+        syncFailures.record(m.address, null);
       } catch (e) {
-        workFail("market sync", `${m.data.sourceId}: ${(e as Error).message}`);
+        syncFailures.record(m.address, `${m.data.sourceId}: ${(e as Error).message}`);
         log.warn("sync failed", { market: m.address, sourceId: m.data.sourceId, err: e as Error });
       }
     }
+    syncFailures.keepOnly(checked);
+    const failing = syncFailures.atLeast(SYNC_FAILURES_ALERT);
+    setGauge(
+      "markets failing to sync",
+      failing.length,
+      0,
+      failing.length ? failing.map((f) => `${f.error} (${f.count} times in a row)`).join("; ") : null,
+    );
     let worstLate = 0;
     let lateMarkets = 0;
     let settlementError: Error | undefined;

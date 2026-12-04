@@ -1,4 +1,4 @@
-import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
+import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, workFail, workOk, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
 import {
   createMarketIx,
   fetchAllMarkets,
@@ -98,17 +98,21 @@ async function syncSeries(k: KalshiAdapter, spec: string, leads: ReduceOnlyLeads
       const event = await soonestEvent(k, series!, leads);
       if (event.length === 0) {
         console.log(`${series}: no open event with ${MIN_TRADING_SECS / 60}+ minutes of trading left`);
+        workOk(`listing ${series}`);
         continue;
       }
       const usable = event.filter((m) => listed.has(m.sourceId) && inListingRange(m)).length;
-      if (usable >= count) continue;
-      const unlisted = event.filter((m) => !listed.has(m.sourceId));
-      const picks = await pickBalanced(k, unlisted.slice(0, count - usable + 6), count - usable);
-      for (const p of picks) {
-        const r = await listOne(p.info, leads);
-        if (r !== "exists") console.log(`${series}: ${p.info.sourceId} YES ${p.mark.toFixed(2)} -> ${r}`);
+      if (usable < count) {
+        const unlisted = event.filter((m) => !listed.has(m.sourceId));
+        const picks = await pickBalanced(k, unlisted.slice(0, count - usable + 6), count - usable);
+        for (const p of picks) {
+          const r = await listOne(p.info, leads);
+          if (r !== "exists") console.log(`${series}: ${p.info.sourceId} YES ${p.mark.toFixed(2)} -> ${r}`);
+        }
       }
+      workOk(`listing ${series}`);
     } catch (e) {
+      workFail(`listing ${series}`, e);
       console.error(`${series}: ${(e as Error).message}`);
     }
   }

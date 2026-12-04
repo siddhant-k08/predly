@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import { healthReport } from "@solpred/common";
 import Fastify from "fastify";
 import type { Db } from "./db";
 
@@ -52,8 +53,9 @@ export function limitOf(raw: string | undefined, fallback: number, max: number) 
   return n >= 1 ? Math.min(n, max) : fallback;
 }
 
-export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: () => number } = {}) {
+export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStuckSecs?: number; now?: () => number } = {}) {
   const queueAlertSecs = opts.queueAlertSecs ?? Number(process.env.INDEXER_QUEUE_ALERT_SECS ?? 300);
+  const syncStuckSecs = opts.syncStuckSecs ?? Number(process.env.INDEXER_SYNC_STUCK_SECS ?? 600);
   const now = opts.now ?? Date.now;
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
@@ -63,18 +65,25 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
     return (await db.all<EventRow>(sql, params)).map(toEv);
   };
 
-  app.get("/health", async () => {
+  app.get("/health", async (_req, reply) => {
     const [c] = await db.all<{ n: number | string }>("select count(*) as n from events");
     const [cur] = await db.all<{ last_slot: number | string | null }>("select last_slot from cursor where id = 1");
     const [q] = await db.all<{ n: number | string; oldest: number | string | null }>("select count(*) as n, min(first_seen) as oldest from missed");
     const queued = Number(q?.n ?? 0);
     const oldestSecs = q?.oldest === null || q?.oldest === undefined ? null : Math.max(0, Math.round((now() - Number(q.oldest)) / 1000));
-    const problems =
-      oldestSecs !== null && oldestSecs > queueAlertSecs
+    const loops = healthReport(syncStuckSecs * 1000, now());
+    const sync = loops.loops.sync;
+    const stuck = sync !== undefined && sync.startedAgoMs > syncStuckSecs * 1000;
+    const problems = [
+      ...(oldestSecs !== null && oldestSecs > queueAlertSecs
         ? [`${queued} transaction${queued === 1 ? "" : "s"} not indexed yet, the oldest queued ${oldestSecs}s ago`]
-        : [];
+        : []),
+      ...loops.work.problems,
+      ...(stuck ? [`sync last started ${Math.round(sync.startedAgoMs / 1000)}s ago`] : []),
+    ];
+    if (stuck) void reply.code(503);
     return {
-      ok: true,
+      ok: !stuck,
       db: db.kind,
       events: Number(c?.n ?? 0),
       lastSlot: cur?.last_slot ? Number(cur.last_slot) : null,

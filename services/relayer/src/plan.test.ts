@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MarketStatus } from "@solpred/sdk";
 import { reduceOnlyLeadSecs } from "@solpred/common";
-import { earlierReduceOnly, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
+import { earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 test("only trading or closed markets are checked against the source", () => {
   assert.equal(needsSync(MarketStatus.Active), true);
@@ -101,4 +101,18 @@ test("a market the source has paused is held: reduce-only stays, nothing is froz
   assert.equal(freezeMode({ ...listed, closingFrozenAt: 0n, atRiskPositions: 2 }, paused.status), null);
   assert.equal(syncAction(listed.status, paused), null);
   assert.equal(earlierReduceOnly(listed, { ...paused, status: "open" }, now + 3_600, 86_400), null, "reopened at the same close: nothing to move");
+});
+
+test("sync failures are counted per market, so one market's success no longer hides another's failures", () => {
+  const streaks = new FailureStreaks();
+  for (let tick = 0; tick < 3; tick++) {
+    streaks.record("market-a", "KXBTCD-26DEC0401-T51499.99: fetch failed");
+    streaks.record("market-b", null);
+  }
+  assert.deepEqual(streaks.atLeast(3), [{ key: "market-a", count: 3, error: "KXBTCD-26DEC0401-T51499.99: fetch failed" }]);
+  streaks.record("market-a", null);
+  assert.deepEqual(streaks.atLeast(1), [], "one success clears that market's streak");
+  streaks.record("market-c", "KXETHD: fetch failed");
+  streaks.keepOnly(new Set(["market-a"]));
+  assert.deepEqual(streaks.atLeast(1), [], "a market no longer checked, such as a settled one, is forgotten");
 });

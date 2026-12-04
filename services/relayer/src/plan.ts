@@ -72,3 +72,20 @@ export function freezeMode(
   if (sourceStatus === "resolved") return "existing";
   return null;
 }
+
+export class FailureStreaks {
+  private readonly streaks = new Map<string, { count: number; error: string }>();
+
+  record(key: string, error: string | null): void {
+    if (error === null) this.streaks.delete(key);
+    else this.streaks.set(key, { count: (this.streaks.get(key)?.count ?? 0) + 1, error });
+  }
+
+  keepOnly(keys: ReadonlySet<string>): void {
+    for (const key of [...this.streaks.keys()]) if (!keys.has(key)) this.streaks.delete(key);
+  }
+
+  atLeast(count: number): { key: string; count: number; error: string }[] {
+    return [...this.streaks].filter(([, s]) => s.count >= count).map(([key, s]) => ({ key, ...s }));
+  }
+}
