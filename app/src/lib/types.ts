@@ -40,6 +40,7 @@ export type MarketDto = {
   group: string | null;
   priceTs: number | null;
   priceAgeSecs?: number | null;
+  receivedAt?: number;
   stale?: boolean;
   paused?: string | null;
   yes: OutcomeMarkDto;

@@ -41,7 +41,10 @@ export function useRpc() {
 export function useMarkets() {
   return useQuery({
     queryKey: ["markets"],
-    queryFn: () => getJson<MarketDto[]>(`${PRICE_URL}/markets`),
+    queryFn: () => getJson<MarketDto[]>(`${PRICE_URL}/markets`).then((list) => {
+      const receivedAt = Date.now();
+      return list.map((m) => ({ ...m, receivedAt }));
+    }),
     refetchInterval: 3_000,
   });
 }
@@ -49,7 +52,7 @@ export function useMarkets() {
 export function useMarket(addr: string | undefined) {
   return useQuery({
     queryKey: ["market", addr],
-    queryFn: () => getJson<MarketDto>(`${PRICE_URL}/markets/${addr}`),
+    queryFn: () => getJson<MarketDto>(`${PRICE_URL}/markets/${addr}`).then((m) => ({ ...m, receivedAt: Date.now() })),
     enabled: !!addr,
     refetchInterval: 2_000,
   });
