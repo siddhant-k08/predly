@@ -48,7 +48,7 @@ export function earlierReduceOnly(
   nowSecs: number,
   leadSecs: number,
 ): bigint | null {
-  if (m.status !== MarketStatus.Active) return null;
+  if (m.status !== MarketStatus.Active || source.status === "paused") return null;
   const now = BigInt(Math.floor(nowSecs));
   let to: bigint;
   if (source.status !== "open" && source.status !== "upcoming") {

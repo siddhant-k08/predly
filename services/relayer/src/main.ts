@@ -10,6 +10,7 @@ import {
   nowSecs,
   reduceOnlyLeadSecs,
   setGauge,
+  sourceHold,
   snapshotFrom,
   sourcePaused,
   startHealthFromEnv,
@@ -53,6 +54,7 @@ async function main() {
   const rights = dataRightsFrom();
   const sources = createSourceRegistry(env, rights);
   const frozenSeen = new Set<string>();
+  const heldSeen = new Set<string>();
 
   async function send(ixs: Instruction[], label: string, fields: Record<string, unknown>) {
     try {
@@ -86,7 +88,7 @@ async function main() {
     }
   }
 
-  async function syncMarket(m: Account<Market>) {
+  async function syncMarket(m: Account<Market>, held: string[]) {
     const { status, sourceId, source } = m.data;
     if (!needsSync(status)) return;
     const adapter = sources.get(source);
@@ -94,6 +96,13 @@ async function main() {
     const info = await adapter.fetchMarket(sourceId);
     const market = m.address as Address;
     const fields = { market, sourceId, sourceStatus: info.status };
+    if (sourceHold(info, adapter.name)) {
+      held.push(`${sourceId} (${info.rawStatus ?? "unknown status"})`);
+      if (!heldSeen.has(m.address)) log.warn("source paused the market: holding it, no new positions", { ...fields, rawStatus: info.rawStatus });
+      heldSeen.add(m.address);
+      return;
+    }
+    if (heldSeen.delete(m.address)) log.info("source reopened the market", fields);
 
     const earlier = earlierReduceOnly(m.data, info, nowSecs(), reduceOnlyLeadSecs(sourceId, env));
     if (earlier !== null) {
@@ -179,6 +188,7 @@ async function main() {
 
   every(Number(process.env.RELAYER_INTERVAL_MS ?? 15_000), async () => {
     const markets = await fetchAllMarkets(rpc, env.programId);
+    const held: string[] = [];
     let frozen = 0;
     let resolutionAttempted = false;
     for (const m of markets) {
@@ -188,7 +198,7 @@ async function main() {
           if (await pausedMarket(m)) frozen++;
           continue;
         }
-        if (await syncMarket(m)) resolutionAttempted = true;
+        if (await syncMarket(m, held)) resolutionAttempted = true;
         workOk("market sync");
       } catch (e) {
         workFail("market sync", `${m.data.sourceId}: ${(e as Error).message}`);
@@ -223,6 +233,12 @@ async function main() {
       frozen,
       Number.MAX_SAFE_INTEGER,
       frozen ? `${frozen} market${frozen === 1 ? "" : "s"} with open positions wait for the exit and settlement plan` : null,
+    );
+    setGauge(
+      "markets paused at the source",
+      held.length,
+      0,
+      held.length ? `${held.join(", ")}: no new positions until the source reopens` : null,
     );
     setGauge(
       "settlement overdue (s)",

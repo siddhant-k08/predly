@@ -42,8 +42,13 @@ export function mapKalshiStatus(status: string, result?: string): { status: Sour
       if (result === "yes") return { status: "resolved", result: 0 };
       if (result === "no") return { status: "resolved", result: 1 };
       return { status: "voided" };
-    default:
+    case "closed":
+    case "determined":
+    case "disputed":
+    case "amended":
       return { status: "closed" };
+    default:
+      return { status: "paused" };
   }
 }
 
@@ -106,6 +111,7 @@ export class KalshiAdapter implements SourceAdapter {
       noLabel: m.no_sub_title ? `Not ${m.no_sub_title}` : "No",
       closeTime: Math.floor(Date.parse(m.close_time) / 1000),
       status,
+      rawStatus: m.status,
       result,
       url,
       apiUrl: `${this.baseUrl}/markets/${encodeURIComponent(m.ticker)}/orderbook`,

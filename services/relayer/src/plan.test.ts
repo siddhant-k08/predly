@@ -92,3 +92,13 @@ test("after the source moves its close earlier, every later tick keeps reduce-on
   }
   assert.equal(earlierReduceOnly(m, { ...source, closeTime: source.closeTime - 600 }, now, lead), moved! - 600n, "a second move goes by exactly the new difference");
 });
+
+test("a market the source has paused is held: reduce-only stays, nothing is frozen or closed, and it trades again when the source reopens", () => {
+  const listed = { status: MarketStatus.Active, closeTs: 1_798_779_599n, reduceOnlyTs: 1_798_693_199n };
+  const now = 1_796_310_000;
+  const paused = { status: "paused", closeTime: Number(listed.closeTs) };
+  assert.equal(earlierReduceOnly(listed, paused, now, 86_400), null);
+  assert.equal(freezeMode({ ...listed, closingFrozenAt: 0n, atRiskPositions: 2 }, paused.status), null);
+  assert.equal(syncAction(listed.status, paused), null);
+  assert.equal(earlierReduceOnly(listed, { ...paused, status: "open" }, now + 3_600, 86_400), null, "reopened at the same close: nothing to move");
+});

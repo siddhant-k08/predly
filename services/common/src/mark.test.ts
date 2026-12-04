@@ -5,6 +5,7 @@ import { computeMarks, computeOutcomeMark, maxOpenNotionalUsd } from "./mark";
 import { mapKalshiStatus } from "./sources/kalshi";
 import { kalshiSlug } from "./sources/kalshi";
 import { ManualAdapter } from "./sources/manual";
+import { sourceHold } from "./sources/types";
 
 const cfg = { notionalUsd: 500, maxSpread: 0.04, minOpenPrice: 0.02, maxOpenPrice: 0.98, maxMarkDiscount: 0.03 };
 
@@ -126,4 +127,12 @@ test("large quotes when the $500 reference stays flat but the deeper bids disapp
   assert.equal(closeAt(deep, largest), 550_000n);
   assert.equal(closeAt(thin, largest), 552_396n);
   assert.ok(closeAt(thin, 1_000_000) >= 550_000n);
+});
+
+test("Kalshi's halted status and any status it adds later hold a market instead of closing it", () => {
+  for (const s of ["inactive", "deactivated", ""]) assert.deepEqual(mapKalshiStatus(s), { status: "paused" }, JSON.stringify(s));
+  for (const s of ["closed", "determined", "disputed", "amended"]) assert.deepEqual(mapKalshiStatus(s, "yes"), { status: "closed" }, s);
+  assert.equal(sourceHold({ status: "open" }, "Kalshi"), null);
+  assert.equal(sourceHold(undefined, "Kalshi"), null);
+  assert.equal(sourceHold({ status: "paused", rawStatus: "inactive" }, "Kalshi"), 'Kalshi has paused trading on this market (status "inactive"); new positions wait until it reopens');
 });

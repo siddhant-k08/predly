@@ -1,4 +1,4 @@
-import { sourcePaused, type DataRights } from "@solpred/common";
+import { sourceHold, sourcePaused, type DataRights } from "@solpred/common";
 import { EventEmitter } from "node:events";
 import type { Address } from "@solana/kit";
 import {
@@ -152,6 +152,8 @@ export class MarketTracker extends EventEmitter {
       try {
         const books = await adapter.fetchBooks(view.onchain.sourceId);
         const [yes, no] = computeMarks(books.yes, books.no, cfg);
+        const hold = sourceHold(view.info, adapter.name);
+        if (hold) for (const side of [yes, no]) Object.assign(side, { openable: false, reason: hold });
         const guards = (view.guards ??= { yes: new MarkGuard(this.guardConfig()), no: new MarkGuard(this.guardConfig()) });
         yes.mark = guards.yes.update(yes.rawMark, books.fetchedAt);
         no.mark = guards.no.update(no.rawMark, books.fetchedAt);

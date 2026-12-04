@@ -1,6 +1,6 @@
 import type { Level } from "../mark";
 
-export type SourceStatus = "upcoming" | "open" | "closed" | "resolved" | "voided";
+export type SourceStatus = "upcoming" | "open" | "paused" | "closed" | "resolved" | "voided";
 
 export type SourceMarketInfo = {
   source: number;
@@ -10,6 +10,7 @@ export type SourceMarketInfo = {
   noLabel: string;
   closeTime: number;
   status: SourceStatus;
+  rawStatus?: string;
   result?: 0 | 1;
   url: string;
   apiUrl: string;
@@ -32,4 +33,9 @@ export interface SourceAdapter {
   fetchMarket(sourceId: string): Promise<SourceMarketInfo>;
   fetchBooks(sourceId: string): Promise<SourceBooks>;
   fetchHistory?(sourceId: string, fromSecs: number, toSecs: number): Promise<HistoryPoint[]>;
+}
+
+export function sourceHold(info: Pick<SourceMarketInfo, "status" | "rawStatus"> | undefined, sourceName: string): string | null {
+  if (info?.status !== "paused") return null;
+  return `${sourceName} has paused trading on this market${info.rawStatus ? ` (status "${info.rawStatus}")` : ""}; new positions wait until it reopens`;
 }
