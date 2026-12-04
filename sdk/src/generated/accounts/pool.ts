@@ -41,8 +41,12 @@ import {
 import {
   getBorrowCurveDecoder,
   getBorrowCurveEncoder,
+  getKeeperRewardDecoder,
+  getKeeperRewardEncoder,
   type BorrowCurve,
   type BorrowCurveArgs,
+  type KeeperReward,
+  type KeeperRewardArgs,
 } from "../types";
 
 export const POOL_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -72,6 +76,7 @@ export type Pool = {
   borrowIndex: bigint;
   borrowIndexTs: bigint;
   borrow: BorrowCurve;
+  keeperReward: KeeperReward;
 };
 
 export type PoolArgs = {
@@ -92,6 +97,7 @@ export type PoolArgs = {
   borrowIndex: number | bigint;
   borrowIndexTs: number | bigint;
   borrow: BorrowCurveArgs;
+  keeperReward: KeeperRewardArgs;
 };
 
 export function getPoolEncoder(): FixedSizeEncoder<PoolArgs> {
@@ -115,6 +121,7 @@ export function getPoolEncoder(): FixedSizeEncoder<PoolArgs> {
       ["borrowIndex", getU128Encoder()],
       ["borrowIndexTs", getI64Encoder()],
       ["borrow", getBorrowCurveEncoder()],
+      ["keeperReward", getKeeperRewardEncoder()],
     ]),
     (value) => ({ ...value, discriminator: POOL_DISCRIMINATOR }),
   );
@@ -140,6 +147,7 @@ export function getPoolDecoder(): FixedSizeDecoder<Pool> {
     ["borrowIndex", getU128Decoder()],
     ["borrowIndexTs", getI64Decoder()],
     ["borrow", getBorrowCurveDecoder()],
+    ["keeperReward", getKeeperRewardDecoder()],
   ]);
 }
 
@@ -217,5 +225,5 @@ export async function fetchAllMaybePool(
 }
 
 export function getPoolSize(): number {
-  return 204;
+  return 214;
 }

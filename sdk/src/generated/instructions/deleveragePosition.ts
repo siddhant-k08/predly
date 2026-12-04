@@ -46,7 +46,7 @@ export function getDeleveragePositionDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type DeleveragePositionInstruction<
   TProgram extends string = typeof VAULT_PROGRAM_ADDRESS,
-  TAccountOperator extends string | AccountMeta<string> = string,
+  TAccountKeeper extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountPool extends string | AccountMeta<string> = string,
   TAccountMarket extends string | AccountMeta<string> = string,
@@ -62,10 +62,10 @@ export type DeleveragePositionInstruction<
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
-      TAccountOperator extends string
-        ? ReadonlySignerAccount<TAccountOperator> &
-            AccountSignerMeta<TAccountOperator>
-        : TAccountOperator,
+      TAccountKeeper extends string
+        ? ReadonlySignerAccount<TAccountKeeper> &
+            AccountSignerMeta<TAccountKeeper>
+        : TAccountKeeper,
       TAccountConfig extends string
         ? ReadonlyAccount<TAccountConfig>
         : TAccountConfig,
@@ -127,7 +127,7 @@ export function getDeleveragePositionInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type DeleveragePositionAsyncInput<
-  TAccountOperator extends InstructionSignerInput = InstructionSignerInput,
+  TAccountKeeper extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountPool extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
@@ -140,7 +140,7 @@ export type DeleveragePositionAsyncInput<
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
-  operator: TAccountOperator;
+  keeper: TAccountKeeper;
   config?: TAccountConfig;
   pool?: TAccountPool;
   market: TAccountMarket;
@@ -153,7 +153,7 @@ export type DeleveragePositionAsyncInput<
 };
 
 export async function getDeleveragePositionInstructionAsync<
-  TAccountOperator extends InstructionSignerInput,
+  TAccountKeeper extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountPool extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
@@ -166,7 +166,7 @@ export async function getDeleveragePositionInstructionAsync<
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: DeleveragePositionAsyncInput<
-    TAccountOperator,
+    TAccountKeeper,
     TAccountConfig,
     TAccountPool,
     TAccountMarket,
@@ -184,8 +184,8 @@ export async function getDeleveragePositionInstructionAsync<
   DeleveragePositionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountOperator,
-      InstructionAccountInputAddress<TAccountOperator>
+      TAccountKeeper,
+      InstructionAccountInputAddress<TAccountKeeper>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -234,11 +234,7 @@ export async function getDeleveragePositionInstructionAsync<
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   const originalAccounts = {
-    operator: {
-      value: input.operator ?? null,
-      isSigner: true,
-      isWritable: false,
-    },
+    keeper: { value: input.keeper ?? null, isSigner: true, isWritable: false },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
@@ -298,7 +294,7 @@ export async function getDeleveragePositionInstructionAsync<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("operator", accounts.operator),
+      getAccountMeta("keeper", accounts.keeper),
       getAccountMeta("config", accounts.config),
       getAccountMeta("pool", accounts.pool),
       getAccountMeta("market", accounts.market),
@@ -314,8 +310,8 @@ export async function getDeleveragePositionInstructionAsync<
   } as DeleveragePositionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountOperator,
-      InstructionAccountInputAddress<TAccountOperator>
+      TAccountKeeper,
+      InstructionAccountInputAddress<TAccountKeeper>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -357,7 +353,7 @@ export async function getDeleveragePositionInstructionAsync<
 }
 
 export type DeleveragePositionInput<
-  TAccountOperator extends InstructionSignerInput = InstructionSignerInput,
+  TAccountKeeper extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountPool extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
@@ -370,7 +366,7 @@ export type DeleveragePositionInput<
   TAccountTokenProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
-  operator: TAccountOperator;
+  keeper: TAccountKeeper;
   config: TAccountConfig;
   pool: TAccountPool;
   market: TAccountMarket;
@@ -383,7 +379,7 @@ export type DeleveragePositionInput<
 };
 
 export function getDeleveragePositionInstruction<
-  TAccountOperator extends InstructionSignerInput,
+  TAccountKeeper extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountPool extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
@@ -396,7 +392,7 @@ export function getDeleveragePositionInstruction<
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: DeleveragePositionInput<
-    TAccountOperator,
+    TAccountKeeper,
     TAccountConfig,
     TAccountPool,
     TAccountMarket,
@@ -413,8 +409,8 @@ export function getDeleveragePositionInstruction<
 ): DeleveragePositionInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<
-    TAccountOperator,
-    InstructionAccountInputAddress<TAccountOperator>
+    TAccountKeeper,
+    InstructionAccountInputAddress<TAccountKeeper>
   >,
   ResolvedInstructionAccountMeta<
     TAccountConfig,
@@ -462,11 +458,7 @@ export function getDeleveragePositionInstruction<
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   const originalAccounts = {
-    operator: {
-      value: input.operator ?? null,
-      isSigner: true,
-      isWritable: false,
-    },
+    keeper: { value: input.keeper ?? null, isSigner: true, isWritable: false },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
@@ -509,7 +501,7 @@ export function getDeleveragePositionInstruction<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("operator", accounts.operator),
+      getAccountMeta("keeper", accounts.keeper),
       getAccountMeta("config", accounts.config),
       getAccountMeta("pool", accounts.pool),
       getAccountMeta("market", accounts.market),
@@ -525,8 +517,8 @@ export function getDeleveragePositionInstruction<
   } as DeleveragePositionInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountOperator,
-      InstructionAccountInputAddress<TAccountOperator>
+      TAccountKeeper,
+      InstructionAccountInputAddress<TAccountKeeper>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -573,7 +565,7 @@ export type ParsedDeleveragePositionInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    operator: TAccountMetas[0];
+    keeper: TAccountMetas[0];
     config: TAccountMetas[1];
     pool: TAccountMetas[2];
     market: TAccountMetas[3];
@@ -613,7 +605,7 @@ export function parseDeleveragePositionInstruction<
   return {
     programAddress: instruction.programAddress,
     accounts: {
-      operator: getNextAccount(),
+      keeper: getNextAccount(),
       config: getNextAccount(),
       pool: getNextAccount(),
       market: getNextAccount(),

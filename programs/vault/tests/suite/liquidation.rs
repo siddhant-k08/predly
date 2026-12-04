@@ -26,17 +26,22 @@ fn liquidates_exactly_at_the_boundary() {
 }
 
 #[test]
-fn only_the_operator_liquidates() {
+fn only_the_operator_sets_the_prices_a_liquidation_uses() {
     let mut env = Env::with_pool(100_000 * USD);
     let market = env.create_market("LIQ-AUTH", 3_600);
     let trader = env.user(100 * USD);
     let p = env.open(&trader, &market, 0, 100 * USD, 40_000, price(0.40)).unwrap();
     let rando = Keypair::new();
     env.svm.airdrop(&rando.pubkey(), LAMPORTS).unwrap();
-    env.push_snapshot(&market, [price(0.10), price(0.90)], [price(0.10), price(0.90)], env.now(), SourcePhase::Open)
-        .unwrap();
-    let ix = env.ix_liquidate(&rando.pubkey(), &p);
+    let marks = [price(0.10), price(0.90)];
+    let ix = env.ix_push_snapshot(&rando.pubkey(), &market, marks, marks, env.now(), SourcePhase::Open);
     assert_vault_err(env.send(&[ix], &rando, &[]), VaultError::Unauthorized);
+    let ix = env.ix_liquidate(&rando.pubkey(), &p);
+    assert!(env.send(&[ix], &rando, &[]).is_err(), "no operator snapshot yet, so nothing to liquidate against");
+    env.push_snapshot(&market, marks, marks, env.now(), SourcePhase::Open).unwrap();
+    let ix = env.ix_liquidate(&rando.pubkey(), &p);
+    env.send(&[ix], &rando, &[]).unwrap();
+    assert!(!env.exists(&p));
 }
 
 #[test]

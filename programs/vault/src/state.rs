@@ -121,6 +121,12 @@ pub struct BorrowCurve {
     pub max_bps_per_day: u16,
 }
 
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, InitSpace, Debug)]
+pub struct KeeperReward {
+    pub amount: u64,
+    pub cap_bps: u16,
+}
+
 #[account]
 #[derive(InitSpace, Debug)]
 pub struct Pool {
@@ -141,6 +147,7 @@ pub struct Pool {
     pub borrow_index: u128,
     pub borrow_index_ts: i64,
     pub borrow: BorrowCurve,
+    pub keeper_reward: KeeperReward,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]

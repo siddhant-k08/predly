@@ -472,6 +472,16 @@ impl Env {
         )
     }
 
+    pub fn set_keeper_reward(&mut self, reward: vault::KeeperReward) -> TxResult {
+        let admin = self.admin.insecure_clone();
+        let ix = Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::SetKeeperReward { reward }.data(),
+            vault::accounts::SetKeeperReward { admin: admin.pubkey(), config: self.config, pool: self.pool }.to_account_metas(None),
+        );
+        self.send(&[ix], &admin, &[])
+    }
+
     pub fn set_borrow_curve(&mut self, curve: vault::BorrowCurve) -> TxResult {
         let admin = self.admin.insecure_clone();
         let ix = self.ix_set_borrow_curve(&admin.pubkey(), curve);
@@ -562,20 +572,11 @@ impl Env {
         )
     }
 
-    fn operator_market_metas(&self, operator: &Pubkey, market: &Pubkey) -> Vec<AccountMeta> {
-        vault::accounts::OperatorMarket {
-            operator: *operator,
-            config: self.config,
-            market: *market,
-        }
-        .to_account_metas(None)
-    }
-
-    pub fn ix_close_market(&self, operator: &Pubkey, market: &Pubkey) -> Instruction {
+    pub fn ix_close_market(&self, caller: &Pubkey, market: &Pubkey) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,
             &vault::instruction::CloseMarket {}.data(),
-            self.operator_market_metas(operator, market),
+            vault::accounts::CloseMarket { caller: *caller, config: self.config, market: *market }.to_account_metas(None),
         )
     }
 
@@ -1033,13 +1034,17 @@ impl Env {
         )
     }
 
-    pub fn ix_liquidate(&self, operator: &Pubkey, position: &Pubkey) -> Instruction {
+    pub fn ix_liquidate(&self, keeper: &Pubkey, position: &Pubkey) -> Instruction {
+        self.ix_liquidate_paying(keeper, position, None)
+    }
+
+    pub fn ix_liquidate_paying(&self, keeper: &Pubkey, position: &Pubkey, keeper_usdc: Option<Pubkey>) -> Instruction {
         let pos = self.position_state(position);
         Instruction::new_with_bytes(
             vault::ID,
             &vault::instruction::Liquidate {}.data(),
             vault::accounts::Liquidate {
-                operator: *operator,
+                keeper: *keeper,
                 config: self.config,
                 pool: self.pool,
                 market: pos.market,
@@ -1051,6 +1056,7 @@ impl Env {
                 usdc_mint: self.usdc_mint,
                 owner_usdc: ata(&pos.owner, &self.usdc_mint),
                 rent_payer: pos.rent_payer,
+                keeper_usdc,
                 token_program: anchor_spl::token::ID,
                 associated_token_program: anchor_spl::associated_token::ID,
                 system_program: anchor_lang::system_program::ID,
@@ -1059,13 +1065,13 @@ impl Env {
         )
     }
 
-    pub fn ix_deleverage(&self, operator: &Pubkey, position: &Pubkey) -> Instruction {
+    pub fn ix_deleverage(&self, keeper: &Pubkey, position: &Pubkey) -> Instruction {
         let pos = self.position_state(position);
         Instruction::new_with_bytes(
             vault::ID,
             &vault::instruction::DeleveragePosition {}.data(),
             vault::accounts::DeleveragePosition {
-                operator: *operator,
+                keeper: *keeper,
                 config: self.config,
                 pool: self.pool,
                 market: pos.market,

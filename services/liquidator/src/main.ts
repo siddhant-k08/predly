@@ -160,7 +160,7 @@ async function main() {
   async function deleverage(pos: Account<Position>, entry: MarkEntry, mark: bigint) {
     try {
       const ix = await deleverageIx(protocol, {
-        operator,
+        keeper: operator,
         position: { address: pos.address as Address, data: pos.data },
       });
       const ixs = [await snapshotIx(pos.data.market, entry), ix];
@@ -208,7 +208,7 @@ async function main() {
         confirmedTicks,
       });
       const ix = await liquidateIx(protocol, {
-        operator,
+        keeper: operator,
         position: { address: pos.address as Address, data: pos.data },
       });
       const ixs = [await snapshotIx(pos.data.market, entry), ix];

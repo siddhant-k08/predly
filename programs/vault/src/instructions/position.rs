@@ -670,14 +670,9 @@ pub fn handle_reduce_position(
 #[derive(Accounts)]
 pub struct Liquidate<'info> {
     #[account(mut)]
-    pub operator: Signer<'info>,
+    pub keeper: Signer<'info>,
 
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-        has_one = operator @ VaultError::Unauthorized,
-        has_one = usdc_mint,
-    )]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = usdc_mint)]
     pub config: Box<Account<'info, Config>>,
 
     #[account(mut, seeds = [POOL_SEED], bump = pool.bump, has_one = vault, has_one = insurance_vault)]
@@ -720,9 +715,12 @@ pub struct Liquidate<'info> {
     pub owner_usdc: UncheckedAccount<'info>,
 
     /// CHECK: Receives the position's rent refund; must match `position.rent_payer`.
-    /// May be the operator itself (sponsored positions), hence `dup`.
+    /// May be the keeper itself (sponsored positions), hence `dup`.
     #[account(mut, dup)]
     pub rent_payer: UncheckedAccount<'info>,
+
+    #[account(mut, token::mint = usdc_mint)]
+    pub keeper_usdc: Option<Box<Account<'info, TokenAccount>>>,
 
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
@@ -791,7 +789,7 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
             ctx.accounts.owner.to_account_info(),
             &ctx.accounts.usdc_mint,
             &ctx.accounts.pool,
-            ctx.accounts.operator.to_account_info(),
+            ctx.accounts.keeper.to_account_info(),
             ctx.accounts.system_program.to_account_info(),
             ctx.accounts.token_program.to_account_info(),
             l.to_trader,
@@ -840,6 +838,25 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
         )?;
     }
 
+    let reward = match ctx.accounts.keeper_usdc.as_ref() {
+        Some(destination) => {
+            let pool = &ctx.accounts.pool;
+            let reward = math::keeper_reward(
+                pool.keeper_reward.amount,
+                pool.keeper_reward.cap_bps,
+                math::position_value(l.closed_shares, price)?,
+                pool.lp_assets.saturating_sub(pool.reserved),
+            )?;
+            if reward > 0 {
+                pay_from_vault(&ctx.accounts.vault, destination, &ctx.accounts.usdc_mint, &ctx.accounts.pool, reward)?;
+                let pool = &mut ctx.accounts.pool;
+                pool.lp_assets = pool.lp_assets.checked_sub(reward).ok_or(error!(VaultError::MathOverflow))?;
+            }
+            reward
+        }
+        None => 0,
+    };
+
     let position = &ctx.accounts.position;
     emit!(PositionLiquidated {
         position: position.key(),
@@ -867,6 +884,15 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
         pool_lp_assets: ctx.accounts.pool.lp_assets,
         pool_reserved: ctx.accounts.pool.reserved,
     });
+    if reward > 0 {
+        emit!(KeeperRewarded {
+            keeper: ctx.accounts.keeper.key(),
+            position: position.key(),
+            market: position.market,
+            amount: reward,
+            ts: now,
+        });
+    }
     if l.full {
         let rent_payer = ctx.accounts.rent_payer.to_account_info();
         ctx.accounts.position.close(rent_payer)?;
@@ -877,14 +903,9 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
 
 #[derive(Accounts)]
 pub struct DeleveragePosition<'info> {
-    pub operator: Signer<'info>,
+    pub keeper: Signer<'info>,
 
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-        has_one = operator @ VaultError::Unauthorized,
-        has_one = usdc_mint,
-    )]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = usdc_mint)]
     pub config: Box<Account<'info, Config>>,
 
     #[account(mut, seeds = [POOL_SEED], bump = pool.bump, has_one = vault, has_one = insurance_vault)]

@@ -3,6 +3,7 @@ export * from "./closingSnapshotFrozen";
 export * from "./configUpdated";
 export * from "./faucetMinted";
 export * from "./insuranceDrawn";
+export * from "./keeperRewarded";
 export * from "./lpDeposited";
 export * from "./lpWithdrawn";
 export * from "./marginAdded";

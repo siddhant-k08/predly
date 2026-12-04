@@ -262,11 +262,8 @@
       ],
       "accounts": [
         {
-          "name": "operator",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
+          "name": "caller",
+          "signer": true
         },
         {
           "name": "config",
@@ -681,11 +678,8 @@
       ],
       "accounts": [
         {
-          "name": "operator",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
+          "name": "keeper",
+          "signer": true
         },
         {
           "name": "config",
@@ -1295,12 +1289,9 @@
       ],
       "accounts": [
         {
-          "name": "operator",
+          "name": "keeper",
           "writable": true,
-          "signer": true,
-          "relations": [
-            "config"
-          ]
+          "signer": true
         },
         {
           "name": "config",
@@ -1514,12 +1505,17 @@
         {
           "name": "rent_payer",
           "docs": [
-            "May be the operator itself (sponsored positions), hence `dup`."
+            "May be the keeper itself (sponsored positions), hence `dup`."
           ],
           "writable": true,
           "relations": [
             "position"
           ]
+        },
+        {
+          "name": "keeper_usdc",
+          "writable": true,
+          "optional": true
         },
         {
           "name": "token_program",
@@ -2951,6 +2947,73 @@
       ]
     },
     {
+      "name": "set_keeper_reward",
+      "discriminator": [
+        72,
+        2,
+        226,
+        109,
+        200,
+        82,
+        237,
+        9
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "reward",
+          "type": {
+            "defined": {
+              "name": "KeeperReward"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "set_paused",
       "discriminator": [
         91,
@@ -3405,6 +3468,19 @@
         58,
         96,
         84
+      ]
+    },
+    {
+      "name": "KeeperRewarded",
+      "discriminator": [
+        90,
+        33,
+        161,
+        53,
+        189,
+        69,
+        8,
+        10
       ]
     },
     {
@@ -3919,6 +3995,11 @@
       "code": 6057,
       "name": "FeesExceedMargin",
       "msg": "The holding fee owed is more than the margin plus this deposit; add more or close the position"
+    },
+    {
+      "code": 6058,
+      "name": "InvalidKeeperReward",
+      "msg": "The keeper reward is at most 10 devnet test USDC and at most 10% of the value liquidated"
     }
   ],
   "types": [
@@ -4462,6 +4543,50 @@
       }
     },
     {
+      "name": "KeeperReward",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "cap_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "KeeperRewarded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "position",
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "ts",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "LpDeposited",
       "type": {
         "kind": "struct",
@@ -4963,6 +5088,14 @@
             "type": {
               "defined": {
                 "name": "BorrowCurve"
+              }
+            }
+          },
+          {
+            "name": "keeper_reward",
+            "type": {
+              "defined": {
+                "name": "KeeperReward"
               }
             }
           }

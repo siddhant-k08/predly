@@ -39,14 +39,16 @@ fn deleverage_only_in_reduce_only() {
 }
 
 #[test]
-fn only_the_operator_deleverages() {
+fn only_the_operator_sets_the_prices_a_cut_uses() {
     let (mut env, market, _trader, p) = setup();
     env.warp(3_600 - 300);
     let rando = env.user(0);
-    env.push_snapshot(&market, [price(0.55), price(0.45)], [price(0.55), price(0.45)], env.now(), SourcePhase::Open)
-        .unwrap();
-    let ix = env.ix_deleverage(&rando.pubkey(), &p);
+    let marks = [price(0.55), price(0.45)];
+    let ix = env.ix_push_snapshot(&rando.pubkey(), &market, marks, marks, env.now(), SourcePhase::Open);
     assert_vault_err(env.send(&[ix], &rando, &[]), VaultError::Unauthorized);
+    env.push_snapshot(&market, marks, marks, env.now(), SourcePhase::Open).unwrap();
+    let ix = env.ix_deleverage(&rando.pubkey(), &p);
+    env.send(&[ix], &rando, &[]).unwrap();
 }
 
 #[test]

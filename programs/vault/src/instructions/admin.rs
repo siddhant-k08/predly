@@ -143,6 +143,26 @@ pub fn handle_set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve)
 }
 
 #[derive(Accounts)]
+pub struct SetKeeperReward<'info> {
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
+    pub pool: Account<'info, Pool>,
+}
+
+pub fn handle_set_keeper_reward(ctx: Context<SetKeeperReward>, reward: KeeperReward) -> Result<()> {
+    require!(
+        reward.amount <= MAX_KEEPER_REWARD && reward.cap_bps <= MAX_KEEPER_REWARD_CAP_BPS,
+        VaultError::InvalidKeeperReward
+    );
+    ctx.accounts.pool.keeper_reward = reward;
+    Ok(())
+}
+
+#[derive(Accounts)]
 pub struct SetConfig<'info> {
     pub admin: Signer<'info>,
 

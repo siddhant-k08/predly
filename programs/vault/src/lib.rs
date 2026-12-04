@@ -58,7 +58,7 @@ pub mod vault {
         instructions::market::handle_create_market(ctx, market_id, source, source_id, close_ts, reduce_only_ts)
     }
 
-    pub fn close_market(ctx: Context<OperatorMarket>) -> Result<()> {
+    pub fn close_market(ctx: Context<CloseMarket>) -> Result<()> {
         instructions::market::handle_close_market(ctx)
     }
 
@@ -171,6 +171,10 @@ pub mod vault {
 
     pub fn set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve) -> Result<()> {
         instructions::admin::handle_set_borrow_curve(ctx, curve)
+    }
+
+    pub fn set_keeper_reward(ctx: Context<SetKeeperReward>, reward: KeeperReward) -> Result<()> {
+        instructions::admin::handle_set_keeper_reward(ctx, reward)
     }
 
     pub fn reduce_position(

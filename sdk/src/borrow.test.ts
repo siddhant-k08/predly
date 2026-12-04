@@ -62,10 +62,14 @@ test("accounts written before the upgrade decode with zero borrow fields", () =>
     vault: "11111111111111111111111111111111", insuranceVault: "11111111111111111111111111111111", lpMint: "11111111111111111111111111111111",
     lpAssets: 100n, reserved: 40n, totalMargin: 3n, protocolFees: 0n, insurance: 0n, openPositions: 2n, totalVolume: 9n, bump: 1, vaultBump: 2,
     lpMintBump: 3, insuranceBump: 4, borrowIndex: 5n, borrowIndexTs: 6n, borrow: { ...CURVE, startTs: 7n },
+    keeperReward: { amount: 8n, capBps: 9 },
   } as Pool));
-  const pool = decodePoolData(encodedPool.slice(0, -40));
+  const pool = decodePoolData(encodedPool.slice(0, -50));
   assert.equal(pool.borrowIndex, 0n);
   assert.equal(pool.borrow.startTs, 0n);
   assert.equal(pool.insuranceBump, 4);
-  assert.equal(decodePoolData(encodedPool).borrow.startTs, 7n);
+  const beforeKeepers = decodePoolData(encodedPool.slice(0, -10));
+  assert.equal(beforeKeepers.borrow.startTs, 7n);
+  assert.deepEqual(beforeKeepers.keeperReward, { amount: 0n, capBps: 0 });
+  assert.deepEqual(decodePoolData(encodedPool).keeperReward, { amount: 8n, capBps: 9 });
 });

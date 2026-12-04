@@ -97,23 +97,23 @@ pub fn handle_create_market(
 
 
 #[derive(Accounts)]
-pub struct OperatorMarket<'info> {
-    pub operator: Signer<'info>,
+pub struct CloseMarket<'info> {
+    pub caller: Signer<'info>,
 
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-        has_one = operator @ VaultError::Unauthorized,
-    )]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
 
     #[account(mut, seeds = [MARKET_SEED, market.market_id.as_ref()], bump = market.bump)]
     pub market: Account<'info, Market>,
 }
 
-pub fn handle_close_market(ctx: Context<OperatorMarket>) -> Result<()> {
+pub fn handle_close_market(ctx: Context<CloseMarket>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let market = &mut ctx.accounts.market;
+    require!(
+        ctx.accounts.caller.key() == ctx.accounts.config.operator || now >= market.close_ts,
+        VaultError::Unauthorized
+    );
     require!(market.is_trading(now), VaultError::MarketClosed);
     market.status = MarketStatus::Closed;
     emit!(MarketClosed { market: market.key(), ts: now });

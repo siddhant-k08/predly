@@ -118,4 +118,6 @@ pub enum VaultError {
     AccountUpToDate,
     #[msg("The holding fee owed is more than the margin plus this deposit; add more or close the position")]
     FeesExceedMargin,
+    #[msg("The keeper reward is at most 10 devnet test USDC and at most 10% of the value liquidated")]
+    InvalidKeeperReward,
 }

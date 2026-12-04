@@ -10,8 +10,10 @@ import {
   getResizeConfigInstructionAsync,
   getResizePoolInstructionAsync,
   getSetBorrowCurveInstructionAsync,
+  getSetKeeperRewardInstructionAsync,
   getUpgradePositionInstruction,
   type BorrowCurveArgs,
+  type KeeperRewardArgs,
   getCollectProtocolFeesInstructionAsync,
   getCreateMarketInstructionAsync,
   getFaucetInstructionAsync,
@@ -129,11 +131,11 @@ export async function addMarginIx(
 
 export async function liquidateIx(
   p: Protocol,
-  a: { operator: TransactionSigner; position: PositionRef },
+  a: { keeper: TransactionSigner; position: PositionRef; keeperUsdc?: Address },
 ): Promise<Instruction> {
   return getLiquidateInstructionAsync(
     {
-      operator: a.operator,
+      keeper: a.keeper,
       config: p.config,
       pool: p.pool,
       market: a.position.data.market,
@@ -144,6 +146,7 @@ export async function liquidateIx(
       usdcMint: p.usdcMint,
       ownerUsdc: await findAta(a.position.data.owner, p.usdcMint),
       rentPayer: a.position.data.rentPayer,
+      keeperUsdc: a.keeperUsdc,
     },
     cfg(p),
   );
@@ -151,11 +154,11 @@ export async function liquidateIx(
 
 export async function deleverageIx(
   p: Protocol,
-  a: { operator: TransactionSigner; position: PositionRef },
+  a: { keeper: TransactionSigner; position: PositionRef },
 ): Promise<Instruction> {
   return getDeleveragePositionInstructionAsync(
     {
-      operator: a.operator,
+      keeper: a.keeper,
       config: p.config,
       pool: p.pool,
       market: a.position.data.market,
@@ -328,6 +331,10 @@ export async function setBorrowCurveIx(p: Protocol, a: { admin: TransactionSigne
   return getSetBorrowCurveInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool, curve: a.curve }, cfg(p));
 }
 
+export async function setKeeperRewardIx(p: Protocol, a: { admin: TransactionSigner; reward: KeeperRewardArgs }): Promise<Instruction> {
+  return getSetKeeperRewardInstructionAsync({ admin: a.admin, config: p.config, pool: p.pool, reward: a.reward }, cfg(p));
+}
+
 export function legacyLpInstruction(ix: Instruction): Instruction {
   const accounts = ix.accounts ?? [];
   const last = accounts[accounts.length - 1];
@@ -411,10 +418,10 @@ export async function createMarketIx(
 
 export async function closeMarketIx(
   p: Protocol,
-  a: { operator: TransactionSigner; market: Address },
+  a: { caller: TransactionSigner; market: Address },
 ): Promise<Instruction> {
   return getCloseMarketInstructionAsync(
-    { operator: a.operator, config: p.config, market: a.market },
+    { caller: a.caller, config: p.config, market: a.market },
     cfg(p),
   );
 }

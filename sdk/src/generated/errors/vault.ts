@@ -65,6 +65,7 @@ export const VAULT_ERROR__INVALID_BORROW_CURVE = 0x17a6;
 export const VAULT_ERROR__BORROW_START_INVALID = 0x17a7;
 export const VAULT_ERROR__ACCOUNT_UP_TO_DATE = 0x17a8;
 export const VAULT_ERROR__FEES_EXCEED_MARGIN = 0x17a9;
+export const VAULT_ERROR__INVALID_KEEPER_REWARD = 0x17aa;
 
 export type VaultError =
   | typeof VAULT_ERROR__ACCOUNT_UP_TO_DATE
@@ -83,6 +84,7 @@ export type VaultError =
   | typeof VAULT_ERROR__INVALID_AMOUNT
   | typeof VAULT_ERROR__INVALID_BORROW_CURVE
   | typeof VAULT_ERROR__INVALID_CONFIG
+  | typeof VAULT_ERROR__INVALID_KEEPER_REWARD
   | typeof VAULT_ERROR__INVALID_MARKET_ID
   | typeof VAULT_ERROR__INVALID_MINT_DECIMALS
   | typeof VAULT_ERROR__INVALID_OUTCOME
@@ -145,6 +147,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [VAULT_ERROR__INVALID_AMOUNT]: `Amount must be greater than zero`,
     [VAULT_ERROR__INVALID_BORROW_CURVE]: `The borrow curve must rise (lowest <= kink <= highest), stay within 10000 bps a day and kink below 100% utilization`,
     [VAULT_ERROR__INVALID_CONFIG]: `Invalid configuration value`,
+    [VAULT_ERROR__INVALID_KEEPER_REWARD]: `The keeper reward is at most 10 devnet test USDC and at most 10% of the value liquidated`,
     [VAULT_ERROR__INVALID_MARKET_ID]: `Market id does not match sha256(source, source_id)`,
     [VAULT_ERROR__INVALID_MINT_DECIMALS]: `Mint has the wrong decimals`,
     [VAULT_ERROR__INVALID_OUTCOME]: `Invalid outcome index`,

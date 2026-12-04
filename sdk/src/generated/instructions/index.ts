@@ -21,6 +21,7 @@ export * from "./resizePool";
 export * from "./resolveMarket";
 export * from "./setBorrowCurve";
 export * from "./setConfig";
+export * from "./setKeeperReward";
 export * from "./setPaused";
 export * from "./settlePosition";
 export * from "./upgradePosition";
