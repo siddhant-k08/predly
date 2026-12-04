@@ -71,6 +71,7 @@ import {
 } from "@solpred/sdk";
 import { EXPIRED_MESSAGE, JournalError, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
 import type { MarketTracker, MarketView } from "./tracker";
+import { OncePerKey } from "./once";
 
 export class HttpError extends Error {
   constructor(
@@ -147,6 +148,7 @@ function metaOf(p: Pending): SubmissionMeta {
 
 export class CoSigner {
   private readonly pending = new Map<string, Pending>();
+  private readonly submitting = new OncePerKey<SubmitResult>();
   readonly submissions: Submissions;
   private readonly watching = new Set<string>();
   private reconciling = false;
@@ -664,7 +666,11 @@ export class CoSigner {
     return { ...built, preview: { sharePrice: v.sharePrice, amount, minUsdc: input.minUsdc ?? amount, unpriced: v.unpriced, openPositions: v.openPositions } };
   }
 
-  async submit(input: { txId: string; transaction: string }): Promise<SubmitResult> {
+  submit(input: { txId: string; transaction: string }): Promise<SubmitResult> {
+    return this.submitting.run(input.txId, () => this.submitOnce(input));
+  }
+
+  private async submitOnce(input: { txId: string; transaction: string }): Promise<SubmitResult> {
     const p = this.pending.get(input.txId);
     if (!p) throw new HttpError(410, "Unknown or expired transaction; request a new quote");
     let tx;
