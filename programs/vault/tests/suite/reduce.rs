@@ -106,3 +106,20 @@ fn the_minimum_hold_applies_to_a_reduce_too() {
     env.warp(60);
     env.reduce(&trader, &p, half, price(0.40)).unwrap();
 }
+
+#[test]
+fn a_partial_close_quote_works_once_and_a_newer_price_is_needed_for_the_next() {
+    let mut env = Env::with_pool(100_000 * USD);
+    let market = env.create_market("RED-ONCE", 2 * 86_400);
+    let trader = env.user(100 * USD);
+    let p = env.open(&trader, &market, 0, 100 * USD, 20_000, price(0.40)).unwrap();
+    let quarter = env.position_state(&p).shares / 4;
+    let now = env.now();
+    let q = env.reduce_quote(&trader.pubkey(), &p, quarter, price(0.40), now);
+    let ixs = [Env::ix_quote(&env.price_signer, &q), env.ix_reduce(&trader.pubkey(), &p, quarter, price(0.40), q.price_ts, q.expiry)];
+    env.send(&ixs, &trader, &[]).unwrap();
+    assert_eq!(env.position_state(&p).last_quote_ts, now);
+    assert_vault_err(env.send(&ixs, &trader, &[]), VaultError::NonceReused);
+    env.warp(1);
+    env.reduce(&trader, &p, quarter, price(0.40)).unwrap();
+}

@@ -460,6 +460,8 @@ export class CoSigner {
     if (input.shares <= 0n || input.shares >= pos.data.shares)
       throw new HttpError(400, "Close between one share and the whole position; use Close to close all of it");
     const { mark, priceTs } = this.liveMark(pos.data.market, pos.data.outcome, "close");
+    if (BigInt(priceTs) <= pos.data.lastQuoteTs)
+      throw new HttpError(409, "This position already had a partial close at the current price; try again in a few seconds, after the next price update.", { retryAfterSecs: 3 });
     const base = mark.tradable ? executionPrice("close", mark) : null;
     if (base === null) throw new HttpError(409, `Not tradable: ${mark.reason ?? "no mark"}`);
     const q = mark.bids ? sizeQuote(mark.bids, this.env.markNotionalUsd, Number(input.shares) / 1e6, this.env.maxMarkDiscount) : null;

@@ -168,8 +168,11 @@ impl Run {
             38..=47 => {
                 if let Some(i) = self.pick_position() {
                     let (key, owner) = (self.positions[i].key, self.positions[i].owner);
-                    let shares = self.env.position_state(&key).shares;
-                    let part = shares * self.rng.range(10, 90) / 100;
+                    let pos = self.env.position_state(&key);
+                    if pos.last_quote_ts >= self.env.now() {
+                        self.env.warp(1);
+                    }
+                    let part = pos.shares * self.rng.range(10, 90) / 100;
                     let price = self.price();
                     let trader = self.traders[owner].insecure_clone();
                     ok("reduce", self.env.reduce(&trader, &key, part, price));

@@ -580,6 +580,7 @@ pub fn handle_reduce_position(
         expiry,
     };
     verify_quote(&ctx.accounts.instructions, &config.price_signer, &quote)?;
+    require!(price_ts > ctx.accounts.position.last_quote_ts, VaultError::NonceReused);
     let held_until = ctx
         .accounts
         .position
@@ -643,6 +644,7 @@ pub fn handle_reduce_position(
     position.notional = new_notional;
     position.max_payout = new_max_payout;
     position.keep_fee_share(shares_before, shares_left)?;
+    position.last_quote_ts = price_ts;
     let at_risk_after = position.needs_closing()?;
     ctx.accounts.market.track_at_risk(at_risk_before, at_risk_after)?;
 

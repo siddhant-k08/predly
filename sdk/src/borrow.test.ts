@@ -53,9 +53,10 @@ test("accounts written before the upgrade decode with zero borrow fields", () =>
   const position = decodePositionData(new Uint8Array(getPositionEncoder().encode({
     owner: "11111111111111111111111111111111", market: "11111111111111111111111111111111", rentPayer: "11111111111111111111111111111111",
     nonce: 7n, outcome: 1, bump: 255, shares: 10n, entryPrice: 400_000n, notional: 4n, margin: 2n, maxPayout: 6n, openFee: 0n,
-    holdingFeePaid: 0n, marginAdded: 0n, leverageBps: 20_000, openedTs: 5n, lastFeeTs: 6n, borrowIndex: 99n,
-  } as Position)).slice(0, -16));
+    holdingFeePaid: 0n, marginAdded: 0n, leverageBps: 20_000, openedTs: 5n, lastFeeTs: 6n, borrowIndex: 99n, lastQuoteTs: 8n,
+  } as Position)).slice(0, -24));
   assert.equal(position.borrowIndex, 0n);
+  assert.equal(position.lastQuoteTs, 0n);
   assert.equal(position.lastFeeTs, 6n);
   assert.equal(position.nonce, 7n);
   const encodedPool = new Uint8Array(getPoolEncoder().encode({
@@ -68,4 +69,16 @@ test("accounts written before the upgrade decode with zero borrow fields", () =>
   assert.equal(pool.borrow.startTs, 0n);
   assert.equal(pool.insuranceBump, 4);
   assert.equal(decodePoolData(encodedPool).borrow.startTs, 7n);
+});
+
+test("a position written before partial-close quotes were single-use reads its last quote time as 0", () => {
+  const full = new Uint8Array(getPositionEncoder().encode({
+    owner: "11111111111111111111111111111111", market: "11111111111111111111111111111111", rentPayer: "11111111111111111111111111111111",
+    nonce: 7n, outcome: 1, bump: 255, shares: 10n, entryPrice: 400_000n, notional: 4n, margin: 2n, maxPayout: 6n, openFee: 0n,
+    holdingFeePaid: 0n, marginAdded: 0n, leverageBps: 20_000, openedTs: 5n, lastFeeTs: 6n, borrowIndex: 99n, lastQuoteTs: 8n,
+  } as Position));
+  const before = decodePositionData(full.slice(0, -8));
+  assert.equal(before.borrowIndex, 99n);
+  assert.equal(before.lastQuoteTs, 0n);
+  assert.equal(decodePositionData(full).lastQuoteTs, 8n);
 });

@@ -69,6 +69,7 @@ export type Position = {
   openedTs: bigint;
   lastFeeTs: bigint;
   borrowIndex: bigint;
+  lastQuoteTs: bigint;
 };
 
 export type PositionArgs = {
@@ -90,6 +91,7 @@ export type PositionArgs = {
   openedTs: number | bigint;
   lastFeeTs: number | bigint;
   borrowIndex: number | bigint;
+  lastQuoteTs: number | bigint;
 };
 
 export function getPositionEncoder(): FixedSizeEncoder<PositionArgs> {
@@ -114,6 +116,7 @@ export function getPositionEncoder(): FixedSizeEncoder<PositionArgs> {
       ["openedTs", getI64Encoder()],
       ["lastFeeTs", getI64Encoder()],
       ["borrowIndex", getU128Encoder()],
+      ["lastQuoteTs", getI64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: POSITION_DISCRIMINATOR }),
   );
@@ -140,6 +143,7 @@ export function getPositionDecoder(): FixedSizeDecoder<Position> {
     ["openedTs", getI64Decoder()],
     ["lastFeeTs", getI64Decoder()],
     ["borrowIndex", getU128Decoder()],
+    ["lastQuoteTs", getI64Decoder()],
   ]);
 }
 
@@ -217,5 +221,5 @@ export async function fetchAllMaybePosition(
 }
 
 export function getPositionSize(): number {
-  return 214;
+  return 222;
 }

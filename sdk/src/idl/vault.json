@@ -5246,6 +5246,10 @@
           {
             "name": "borrow_index",
             "type": "u128"
+          },
+          {
+            "name": "last_quote_ts",
+            "type": "i64"
           }
         ]
       }

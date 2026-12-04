@@ -329,6 +329,7 @@ pub struct Position {
     pub opened_ts: i64,
     pub last_fee_ts: i64,
     pub borrow_index: u128,
+    pub last_quote_ts: i64,
 }
 
 #[account]
