@@ -14,7 +14,7 @@ use crate::{
     quote::{verify_quote, PriceQuote},
     ops::{
         accrue_borrow, apply_close, book, cover_shortfall, event_i64, fund_insurance, pay_from_vault, pay_into_vault, pay_owner,
-        release_position, shrink_position, time_fee,
+        release_position, shrink_position, time_fee, time_fee_until,
     },
     state::*,
 };
@@ -1063,6 +1063,7 @@ pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
     let market_status = ctx.accounts.market.status;
     let winning_outcome = ctx.accounts.market.winning_outcome;
     let resolved_ts = ctx.accounts.market.resolved_ts;
+    let resolved_borrow_index = ctx.accounts.market.resolved_borrow_index;
     let config = &ctx.accounts.config;
     let position = &ctx.accounts.position;
     let at_risk = position.needs_closing()?;
@@ -1074,7 +1075,15 @@ pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
     let (won, voided, pnl, profit_fee, holding_fee, to_protocol, payout, to_insurance, shortfall) = match market_status {
         MarketStatus::Settling => {
             let won = position.outcome == winning_outcome;
-            let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, now.min(resolved_ts))?;
+            let accrued = time_fee_until(
+                config,
+                &ctx.accounts.pool,
+                position,
+                position.notional,
+                position.max_payout,
+                now.min(resolved_ts),
+                resolved_borrow_index,
+            )?;
             let c = math::close_amounts(
                 position.margin,
                 position.shares,

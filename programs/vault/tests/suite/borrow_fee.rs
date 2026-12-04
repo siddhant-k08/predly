@@ -8,7 +8,7 @@ use crate::common::*;
 const DAY: i64 = 86_400;
 const CURVE: BorrowCurve = BorrowCurve { start_ts: 0, min_bps_per_day: 5, kink_utilization_bps: 6_000, kink_bps_per_day: 25, max_bps_per_day: 400 };
 const POOL_NEW_BYTES: usize = 40;
-const POSITION_NEW_BYTES: usize = 16;
+const POSITION_NEW_BYTES: usize = 24;
 
 fn borrow_params(operator: Pubkey) -> ConfigParams {
     ConfigParams { market_cap_bps: 10_000, ..default_params(operator) }
@@ -239,4 +239,71 @@ fn the_start_is_never_in_the_past_never_moves_and_a_new_curve_applies_from_its_c
     let flat = math::holding_fee(p.notional, 5, p.last_fee_ts, start).unwrap();
     let idx2 = math::borrow_index_after(idx1, math::borrow_rate_bps_per_day(&steeper, u2), DAY).unwrap();
     assert_eq!(fee, flat + math::borrow_fee(p.max_payout, idx2, 0).unwrap());
+}
+
+#[test]
+fn settling_days_after_the_result_costs_no_more_borrow_than_settling_at_once() {
+    let mut env = Env::with_pool_and(10_000 * USD, borrow_params);
+    let market = env.create_market("LATE-SETTLE", DAY);
+    let (a, b) = (env.user(1_000 * USD), env.user(1_000 * USD));
+    env.set_borrow_curve(starting_now(&env)).unwrap();
+    let pa = env.open(&a, &market, 0, 300 * USD, 40_000, price(0.40)).unwrap();
+    let pb = env.open(&b, &market, 0, 300 * USD, 40_000, price(0.40)).unwrap();
+    env.warp(DAY);
+    env.resolve(&market, 0, false).unwrap();
+    assert_eq!(env.market_state(&market).resolved_borrow_index, env.pool_state().borrow_index);
+    let (wa, wb) = (wallet(&env, &a), wallet(&env, &b));
+    let settler = env.user(0);
+    env.settle(&settler, &pa).unwrap();
+    env.warp(3 * DAY);
+    env.settle(&settler, &pb).unwrap();
+    let (paid_a, paid_b) = (wallet(&env, &a) - wa, wallet(&env, &b) - wb);
+    assert!(paid_a > 300 * USD, "the winner was paid");
+    assert_eq!(paid_b, paid_a, "a later settlement charges no borrow for time after the result");
+}
+
+#[test]
+fn processing_hours_after_the_freeze_costs_no_more_borrow_than_processing_at_once() {
+    let mut env = Env::with_pool_and(10_000 * USD, borrow_params);
+    let market = env.create_market_reduce_only("LATE-CLOSING", 2 * DAY, DAY);
+    let (a, b) = (env.user(1_000 * USD), env.user(1_000 * USD));
+    env.set_borrow_curve(starting_now(&env)).unwrap();
+    let pa = env.open(&a, &market, 0, 300 * USD, 40_000, price(0.40)).unwrap();
+    let pb = env.open(&b, &market, 0, 300 * USD, 40_000, price(0.40)).unwrap();
+    env.warp(DAY);
+    env.freeze_closing(&market, [price(0.40), price(0.60)]).unwrap();
+    let frozen = env.market_state(&market).frozen_borrow_index;
+    assert!(frozen > 0, "the freeze records the pool's borrow index");
+    let op = env.operator.insecure_clone();
+    env.process_closing(&op, &pa).unwrap();
+    env.warp(DAY / 2);
+    env.process_closing(&op, &pb).unwrap();
+    let (sa, sb) = (env.position_state(&pa), env.position_state(&pb));
+    assert_eq!((sb.margin, sb.shares, sb.holding_fee_paid), (sa.margin, sa.shares, sa.holding_fee_paid));
+    assert_eq!((sa.borrow_index, sb.borrow_index), (frozen, frozen), "the cut positions pay borrow from the freeze onward");
+}
+
+#[test]
+fn a_client_that_does_not_pass_the_pool_still_freezes_and_resolves() {
+    let mut env = Env::with_pool_and(10_000 * USD, borrow_params);
+    let market = env.create_market_reduce_only("OLD-CLIENT", 2 * DAY, DAY);
+    let trader = env.user(1_000 * USD);
+    let p = env.open(&trader, &market, 0, 300 * USD, 40_000, price(0.40)).unwrap();
+    env.warp(DAY);
+    let operator = env.operator.insecure_clone();
+    let mark = [price(0.40), price(0.60)];
+    let push = env.ix_push_snapshot(&operator.pubkey(), &market, mark, mark, env.now(), vault::SourcePhase::Closed);
+    let mut freeze = env.ix_freeze_closing(&operator.pubkey(), &market);
+    freeze.accounts.pop();
+    env.send(&[push, freeze], &operator, &[]).unwrap();
+    env.process_closing(&operator, &p).unwrap();
+    env.warp(DAY + 60);
+    let push = env.ix_push_snapshot(&operator.pubkey(), &market, [vault::PRICE_SCALE, 0], [vault::PRICE_SCALE, 0], env.now(), vault::SourcePhase::ResolvedYes);
+    let mut resolve = env.ix_resolve_market(&operator.pubkey(), &market);
+    resolve.accounts.pop();
+    env.send(&[push, resolve], &operator, &[]).unwrap();
+    let m = env.market_state(&market);
+    assert_eq!((m.frozen_borrow_index, m.resolved_borrow_index), (0, 0));
+    let settler = env.user(0);
+    env.settle(&settler, &p).unwrap();
 }

@@ -455,6 +455,15 @@ impl Env {
         )
     }
 
+    pub fn ix_upgrade_market(&self, payer: &Pubkey, market: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            vault::ID,
+            &vault::instruction::UpgradeMarket {}.data(),
+            vault::accounts::UpgradeMarket { payer: *payer, market: *market, system_program: anchor_lang::system_program::ID }
+                .to_account_metas(None),
+        )
+    }
+
     pub fn ix_upgrade_position(&self, payer: &Pubkey, position: &Pubkey) -> Instruction {
         Instruction::new_with_bytes(
             vault::ID,
@@ -625,6 +634,7 @@ impl Env {
                 config: self.config,
                 market: *market,
                 market_risk: Self::market_risk_address(market),
+                pool: Some(self.pool),
             }
             .to_account_metas(None),
         )
@@ -685,6 +695,7 @@ impl Env {
                 config: self.config,
                 market: *market,
                 market_risk: Self::market_risk_address(market),
+                pool: Some(self.pool),
             }
             .to_account_metas(None),
         )

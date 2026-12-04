@@ -25,4 +25,5 @@ export * from "./setMarketTier";
 export * from "./setPaused";
 export * from "./setRiskTier";
 export * from "./settlePosition";
+export * from "./upgradeMarket";
 export * from "./upgradePosition";

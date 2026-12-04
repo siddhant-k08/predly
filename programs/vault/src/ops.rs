@@ -120,10 +120,22 @@ pub fn accrue_borrow(pool: &mut Pool, now: i64) -> Result<()> {
 }
 
 pub fn time_fee(config: &Config, pool: &Pool, position: &Position, notional: u64, max_payout: u64, flat_until: i64) -> Result<u64> {
+    time_fee_until(config, pool, position, notional, max_payout, flat_until, pool.borrow_index)
+}
+
+pub fn time_fee_until(
+    config: &Config,
+    pool: &Pool,
+    position: &Position,
+    notional: u64,
+    max_payout: u64,
+    flat_until: i64,
+    borrow_until: u128,
+) -> Result<u64> {
     let start = pool.borrow.start_ts;
     let flat_end = if start > 0 { flat_until.min(start) } else { flat_until };
     let flat = math::holding_fee(notional, config.holding_fee_bps_per_day, position.last_fee_ts, flat_end)?;
-    let borrow = if start > 0 { math::borrow_fee(max_payout, pool.borrow_index, position.borrow_index)? } else { 0 };
+    let borrow = if start > 0 { math::borrow_fee(max_payout, borrow_until.min(pool.borrow_index), position.borrow_index)? } else { 0 };
     flat.checked_add(borrow).ok_or(error!(VaultError::MathOverflow))
 }
 

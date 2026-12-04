@@ -32,7 +32,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findMarketRiskPda } from "../pdas";
+import { findConfigPda, findMarketRiskPda, findPoolPda } from "../pdas";
 import { VAULT_PROGRAM_ADDRESS } from "../programs";
 
 export const FREEZE_CLOSING_SNAPSHOT_DISCRIMINATOR: ReadonlyUint8Array =
@@ -50,6 +50,7 @@ export type FreezeClosingSnapshotInstruction<
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountMarket extends string | AccountMeta<string> = string,
   TAccountMarketRisk extends string | AccountMeta<string> = string,
+  TAccountPool extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -68,6 +69,9 @@ export type FreezeClosingSnapshotInstruction<
       TAccountMarketRisk extends string
         ? ReadonlyAccount<TAccountMarketRisk>
         : TAccountMarketRisk,
+      TAccountPool extends string
+        ? WritableAccount<TAccountPool>
+        : TAccountPool,
       ...TRemainingAccounts,
     ]
   >;
@@ -109,11 +113,13 @@ export type FreezeClosingSnapshotAsyncInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput = InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput = InstructionAccountInput,
 > = {
   operator: TAccountOperator;
   config?: TAccountConfig;
   market: TAccountMarket;
   marketRisk?: TAccountMarketRisk;
+  pool?: TAccountPool;
 };
 
 export async function getFreezeClosingSnapshotInstructionAsync<
@@ -121,13 +127,15 @@ export async function getFreezeClosingSnapshotInstructionAsync<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: FreezeClosingSnapshotAsyncInput<
     TAccountOperator,
     TAccountConfig,
     TAccountMarket,
-    TAccountMarketRisk
+    TAccountMarketRisk,
+    TAccountPool
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -150,6 +158,10 @@ export async function getFreezeClosingSnapshotInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >
 > {
@@ -174,6 +186,7 @@ export async function getFreezeClosingSnapshotInstructionAsync<
       isSigner: false,
       isWritable: false,
     },
+    pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -194,6 +207,9 @@ export async function getFreezeClosingSnapshotInstructionAsync<
       { programAddress },
     );
   }
+  if (!accounts.pool.value) {
+    accounts.pool.value = await findPoolPda({ programAddress });
+  }
 
   return Object.freeze({
     accounts: [
@@ -201,6 +217,7 @@ export async function getFreezeClosingSnapshotInstructionAsync<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("marketRisk", accounts.marketRisk),
+      getAccountMeta("pool", accounts.pool),
     ],
     data: getFreezeClosingSnapshotInstructionDataEncoder().encode({}),
     programAddress,
@@ -221,6 +238,10 @@ export async function getFreezeClosingSnapshotInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >);
 }
@@ -230,11 +251,13 @@ export type FreezeClosingSnapshotInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput = InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput = InstructionAccountInput,
 > = {
   operator: TAccountOperator;
   config: TAccountConfig;
   market: TAccountMarket;
   marketRisk: TAccountMarketRisk;
+  pool?: TAccountPool;
 };
 
 export function getFreezeClosingSnapshotInstruction<
@@ -242,13 +265,15 @@ export function getFreezeClosingSnapshotInstruction<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: FreezeClosingSnapshotInput<
     TAccountOperator,
     TAccountConfig,
     TAccountMarket,
-    TAccountMarketRisk
+    TAccountMarketRisk,
+    TAccountPool
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -270,6 +295,10 @@ export function getFreezeClosingSnapshotInstruction<
   ResolvedInstructionAccountMeta<
     TAccountMarketRisk,
     InstructionAccountInputAddress<TAccountMarketRisk>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountPool,
+    InstructionAccountInputAddress<TAccountPool>
   >
 > {
   const programAddressInput = config?.programAddress ?? VAULT_PROGRAM_ADDRESS;
@@ -293,6 +322,7 @@ export function getFreezeClosingSnapshotInstruction<
       isSigner: false,
       isWritable: false,
     },
+    pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -305,6 +335,7 @@ export function getFreezeClosingSnapshotInstruction<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("marketRisk", accounts.marketRisk),
+      getAccountMeta("pool", accounts.pool),
     ],
     data: getFreezeClosingSnapshotInstructionDataEncoder().encode({}),
     programAddress,
@@ -325,6 +356,10 @@ export function getFreezeClosingSnapshotInstruction<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >);
 }
@@ -339,6 +374,7 @@ export type ParsedFreezeClosingSnapshotInstruction<
     config: TAccountMetas[1];
     market: TAccountMetas[2];
     marketRisk: TAccountMetas[3];
+    pool?: TAccountMetas[4] | undefined;
   };
   data: FreezeClosingSnapshotInstructionData;
 };
@@ -351,12 +387,12 @@ export function parseFreezeClosingSnapshotInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedFreezeClosingSnapshotInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -366,6 +402,12 @@ export function parseFreezeClosingSnapshotInstruction<
     accountIndex += 1;
     return accountMeta;
   };
+  const getNextOptionalAccount = () => {
+    const accountMeta = getNextAccount();
+    return accountMeta.address === VAULT_PROGRAM_ADDRESS
+      ? undefined
+      : accountMeta;
+  };
   return {
     programAddress: instruction.programAddress,
     accounts: {
@@ -373,6 +415,7 @@ export function parseFreezeClosingSnapshotInstruction<
       config: getNextAccount(),
       market: getNextAccount(),
       marketRisk: getNextAccount(),
+      pool: getNextOptionalAccount(),
     },
     data: getFreezeClosingSnapshotInstructionDataDecoder().decode(
       instruction.data,

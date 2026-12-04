@@ -2,12 +2,14 @@ import { getEnv, loadKeypairSigner } from "@solpred/common";
 import {
   buildPartiallySigned,
   createRpc,
+  fetchOldLayoutMarkets,
   fetchOldLayoutPositions,
   loadProtocol,
   poolLayoutCurrent,
   resizeConfigIx,
   resizePoolIx,
   sendAndConfirm,
+  upgradeMarketIx,
   upgradePositionIx,
 } from "@solpred/sdk";
 import type { Instruction } from "@solana/kit";
@@ -15,6 +17,7 @@ import type { Instruction } from "@solana/kit";
 const env = getEnv();
 const rpc = createRpc(env.rpcUrl);
 const POSITIONS_PER_TX = 8;
+const MARKETS_PER_TX = 8;
 
 async function main() {
   const p = await loadProtocol(rpc, env.programId);
@@ -33,14 +36,21 @@ async function main() {
     const signature = await send(chunk.map((position) => upgradePositionIx(p, { payer: admin, position })));
     console.log(`${chunk.length} position${chunk.length === 1 ? "" : "s"} brought to the current layout in ${signature}`);
   }
+  const oldMarkets = await fetchOldLayoutMarkets(rpc, env.programId);
+  for (let i = 0; i < oldMarkets.length; i += MARKETS_PER_TX) {
+    const chunk = oldMarkets.slice(i, i + MARKETS_PER_TX);
+    const signature = await send(chunk.map((market) => upgradeMarketIx(p, { payer: admin, market })));
+    console.log(`${chunk.length} market${chunk.length === 1 ? "" : "s"} brought to the current layout in ${signature}`);
+  }
   const after = await loadProtocol(rpc, env.programId);
   const left = await fetchOldLayoutPositions(rpc, env.programId);
+  const marketsLeft = await fetchOldLayoutMarkets(rpc, env.programId);
   const poolOk = await poolLayoutCurrent(rpc, after.pool);
-  if (after.configOutdated || !poolOk || left.length) {
-    throw new Error(`still in the old layout: config ${after.configOutdated}, pool ${!poolOk}, positions ${left.length}`);
+  if (after.configOutdated || !poolOk || left.length || marketsLeft.length) {
+    throw new Error(`still in the old layout: config ${after.configOutdated}, pool ${!poolOk}, positions ${left.length}, markets ${marketsLeft.length}`);
   }
-  if (!accounts.length && !old.length) console.log("config, pool and positions already have the current layout; nothing to do");
-  console.log(`current layout: config, pool and ${old.length} upgraded position${old.length === 1 ? "" : "s"}; side cap ${after.configData.sideCapBps} bps, minimum hold ${after.configData.minHoldSecs} s`);
+  if (!accounts.length && !old.length && !oldMarkets.length) console.log("config, pool, positions and markets already have the current layout; nothing to do");
+  console.log(`current layout: config, pool, ${old.length} upgraded position${old.length === 1 ? "" : "s"} and ${oldMarkets.length} upgraded market${oldMarkets.length === 1 ? "" : "s"}; side cap ${after.configData.sideCapBps} bps, minimum hold ${after.configData.minHoldSecs} s`);
 }
 
 main().catch((e) => {

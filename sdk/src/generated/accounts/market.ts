@@ -17,6 +17,8 @@ import {
   getI64Encoder,
   getStructDecoder,
   getStructEncoder,
+  getU128Decoder,
+  getU128Encoder,
   getU32Decoder,
   getU32Encoder,
   getU64Decoder,
@@ -81,6 +83,8 @@ export type Market = {
   sideReserved: Array<bigint>;
   riskTier: number;
   insuranceDrawn: bigint;
+  frozenBorrowIndex: bigint;
+  resolvedBorrowIndex: bigint;
 };
 
 export type MarketArgs = {
@@ -106,6 +110,8 @@ export type MarketArgs = {
   sideReserved: Array<number | bigint>;
   riskTier: number;
   insuranceDrawn: number | bigint;
+  frozenBorrowIndex: number | bigint;
+  resolvedBorrowIndex: number | bigint;
 };
 
 export function getMarketEncoder(): Encoder<MarketArgs> {
@@ -134,6 +140,8 @@ export function getMarketEncoder(): Encoder<MarketArgs> {
       ["sideReserved", getArrayEncoder(getU64Encoder(), { size: 2 })],
       ["riskTier", getU8Encoder()],
       ["insuranceDrawn", getU64Encoder()],
+      ["frozenBorrowIndex", getU128Encoder()],
+      ["resolvedBorrowIndex", getU128Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MARKET_DISCRIMINATOR }),
   );
@@ -164,6 +172,8 @@ export function getMarketDecoder(): Decoder<Market> {
     ["sideReserved", getArrayDecoder(getU64Decoder(), { size: 2 })],
     ["riskTier", getU8Decoder()],
     ["insuranceDrawn", getU64Decoder()],
+    ["frozenBorrowIndex", getU128Decoder()],
+    ["resolvedBorrowIndex", getU128Decoder()],
   ]);
 }
 

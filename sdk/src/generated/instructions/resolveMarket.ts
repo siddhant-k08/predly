@@ -32,7 +32,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findMarketRiskPda } from "../pdas";
+import { findConfigPda, findMarketRiskPda, findPoolPda } from "../pdas";
 import { VAULT_PROGRAM_ADDRESS } from "../programs";
 
 export const RESOLVE_MARKET_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -51,6 +51,7 @@ export type ResolveMarketInstruction<
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountMarket extends string | AccountMeta<string> = string,
   TAccountMarketRisk extends string | AccountMeta<string> = string,
+  TAccountPool extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -69,6 +70,9 @@ export type ResolveMarketInstruction<
       TAccountMarketRisk extends string
         ? ReadonlyAccount<TAccountMarketRisk>
         : TAccountMarketRisk,
+      TAccountPool extends string
+        ? WritableAccount<TAccountPool>
+        : TAccountPool,
       ...TRemainingAccounts,
     ]
   >;
@@ -107,11 +111,13 @@ export type ResolveMarketAsyncInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput = InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput = InstructionAccountInput,
 > = {
   operator: TAccountOperator;
   config?: TAccountConfig;
   market: TAccountMarket;
   marketRisk?: TAccountMarketRisk;
+  pool?: TAccountPool;
 };
 
 export async function getResolveMarketInstructionAsync<
@@ -119,13 +125,15 @@ export async function getResolveMarketInstructionAsync<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: ResolveMarketAsyncInput<
     TAccountOperator,
     TAccountConfig,
     TAccountMarket,
-    TAccountMarketRisk
+    TAccountMarketRisk,
+    TAccountPool
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -148,6 +156,10 @@ export async function getResolveMarketInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >
 > {
@@ -172,6 +184,7 @@ export async function getResolveMarketInstructionAsync<
       isSigner: false,
       isWritable: false,
     },
+    pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -192,6 +205,9 @@ export async function getResolveMarketInstructionAsync<
       { programAddress },
     );
   }
+  if (!accounts.pool.value) {
+    accounts.pool.value = await findPoolPda({ programAddress });
+  }
 
   return Object.freeze({
     accounts: [
@@ -199,6 +215,7 @@ export async function getResolveMarketInstructionAsync<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("marketRisk", accounts.marketRisk),
+      getAccountMeta("pool", accounts.pool),
     ],
     data: getResolveMarketInstructionDataEncoder().encode({}),
     programAddress,
@@ -219,6 +236,10 @@ export async function getResolveMarketInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >);
 }
@@ -228,11 +249,13 @@ export type ResolveMarketInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput = InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput = InstructionAccountInput,
 > = {
   operator: TAccountOperator;
   config: TAccountConfig;
   market: TAccountMarket;
   marketRisk: TAccountMarketRisk;
+  pool?: TAccountPool;
 };
 
 export function getResolveMarketInstruction<
@@ -240,13 +263,15 @@ export function getResolveMarketInstruction<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountMarketRisk extends InstructionAccountInput,
+  TAccountPool extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
   input: ResolveMarketInput<
     TAccountOperator,
     TAccountConfig,
     TAccountMarket,
-    TAccountMarketRisk
+    TAccountMarketRisk,
+    TAccountPool
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -268,6 +293,10 @@ export function getResolveMarketInstruction<
   ResolvedInstructionAccountMeta<
     TAccountMarketRisk,
     InstructionAccountInputAddress<TAccountMarketRisk>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountPool,
+    InstructionAccountInputAddress<TAccountPool>
   >
 > {
   const programAddressInput = config?.programAddress ?? VAULT_PROGRAM_ADDRESS;
@@ -291,6 +320,7 @@ export function getResolveMarketInstruction<
       isSigner: false,
       isWritable: false,
     },
+    pool: { value: input.pool ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -303,6 +333,7 @@ export function getResolveMarketInstruction<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("marketRisk", accounts.marketRisk),
+      getAccountMeta("pool", accounts.pool),
     ],
     data: getResolveMarketInstructionDataEncoder().encode({}),
     programAddress,
@@ -323,6 +354,10 @@ export function getResolveMarketInstruction<
     ResolvedInstructionAccountMeta<
       TAccountMarketRisk,
       InstructionAccountInputAddress<TAccountMarketRisk>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountPool,
+      InstructionAccountInputAddress<TAccountPool>
     >
   >);
 }
@@ -337,6 +372,7 @@ export type ParsedResolveMarketInstruction<
     config: TAccountMetas[1];
     market: TAccountMetas[2];
     marketRisk: TAccountMetas[3];
+    pool?: TAccountMetas[4] | undefined;
   };
   data: ResolveMarketInstructionData;
 };
@@ -349,12 +385,12 @@ export function parseResolveMarketInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedResolveMarketInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -364,6 +400,12 @@ export function parseResolveMarketInstruction<
     accountIndex += 1;
     return accountMeta;
   };
+  const getNextOptionalAccount = () => {
+    const accountMeta = getNextAccount();
+    return accountMeta.address === VAULT_PROGRAM_ADDRESS
+      ? undefined
+      : accountMeta;
+  };
   return {
     programAddress: instruction.programAddress,
     accounts: {
@@ -371,6 +413,7 @@ export function parseResolveMarketInstruction<
       config: getNextAccount(),
       market: getNextAccount(),
       marketRisk: getNextAccount(),
+      pool: getNextOptionalAccount(),
     },
     data: getResolveMarketInstructionDataDecoder().decode(instruction.data),
   };

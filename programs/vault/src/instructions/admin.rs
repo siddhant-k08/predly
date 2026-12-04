@@ -113,6 +113,22 @@ pub fn handle_upgrade_position(ctx: Context<UpgradePosition>) -> Result<()> {
 }
 
 #[derive(Accounts)]
+pub struct UpgradeMarket<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    /// CHECK: a market in the layout before an upgrade, which `Account<Market>` cannot read; the handler checks its owner and discriminator and only zero-extends it.
+    #[account(mut)]
+    pub market: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn handle_upgrade_market(ctx: Context<UpgradeMarket>) -> Result<()> {
+    grow_account(&ctx.accounts.market.to_account_info(), &ctx.accounts.payer.to_account_info(), Market::DISCRIMINATOR, 8 + Market::INIT_SPACE)
+}
+
+#[derive(Accounts)]
 pub struct SetBorrowCurve<'info> {
     pub admin: Signer<'info>,
 

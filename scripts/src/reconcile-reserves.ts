@@ -4,7 +4,7 @@ import {
   createRpc,
   decodePoolData,
   decodePositionData,
-  getMarketDecoder,
+  decodeMarketData,
   MARKET_DISCRIMINATOR,
   MarketStatus,
   POOL_DISCRIMINATOR,
@@ -130,7 +130,7 @@ async function main() {
   let pool: Pool | null = null;
   for (const a of res.value) {
     const data = new Uint8Array(Buffer.from(a.account.data[0], "base64"));
-    if (sameBytes(data, MARKET_DISCRIMINATOR)) markets.push({ address: a.pubkey, data: getMarketDecoder().decode(data) });
+    if (sameBytes(data, MARKET_DISCRIMINATOR)) markets.push({ address: a.pubkey, data: decodeMarketData(data) });
     else if (sameBytes(data, POSITION_DISCRIMINATOR)) positions.push({ address: a.pubkey, data: decodePositionData(data) });
     else if (sameBytes(data, POOL_DISCRIMINATOR)) pool = decodePoolData(data);
   }

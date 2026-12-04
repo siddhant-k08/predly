@@ -23,7 +23,7 @@ import {
   closeMarketIx,
   createRpc,
   fetchAllMarkets,
-  fetchMarket,
+  fetchMarketAccount,
   fetchPositions,
   freezeClosingSnapshotIx,
   loadProtocol,
@@ -114,7 +114,7 @@ async function main() {
         reduceOnlyTs: earlier,
       });
     }
-    const fresh = earlier === null ? m.data : (await fetchMarket(rpc, market)).data;
+    const fresh = earlier === null ? m.data : (await fetchMarketAccount(rpc, market)).data;
     const mode = freezeMode(fresh, info.status);
     if (mode === "push") {
       const marks = await fetchJson<Record<string, MarkEntry>>(`${env.priceServiceUrl}/marks`, { retries: 1, timeoutMs: 3_000 }).catch(() => null);

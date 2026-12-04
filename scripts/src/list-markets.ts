@@ -1,8 +1,8 @@
+import { fetchEncodedAccount } from "@solana/kit";
 import { assertSourceAllowed, beatFail, beatOk, beatStart, computeMarks, dataRightsFrom, KalshiAdapter, marketTimes, reduceOnlyLeadSecs, sleep, sourcePaused, startHealthFromEnv, tierFor, workFail, workOk, type ReduceOnlyLeads, type SourceMarketInfo } from "@solpred/common";
 import {
   createMarketIx,
   fetchAllMarkets,
-  fetchMaybeMarket,
   findMarketAddress,
   loadProtocol,
   MarketStatus,
@@ -19,7 +19,7 @@ async function listOne(info: SourceMarketInfo, leads: ReduceOnlyLeads, riskTier 
   const { env, rpc, operator } = await context();
   const protocol = await loadProtocol(rpc, env.programId);
   const market = await findMarketAddress(SOURCE_KALSHI, info.sourceId, env.programId);
-  if ((await fetchMaybeMarket(rpc, market)).exists) return "exists";
+  if ((await fetchEncodedAccount(rpc, market)).exists) return "exists";
   const { closeTs, reduceOnlyTs } = marketTimes(info.sourceId, info.closeTime, leads);
   if (reduceOnlyTs <= BigInt(Math.floor(Date.now() / 1000) + 60)) {
     console.log(`skip ${info.sourceId}: reduce-only from ${new Date(Number(reduceOnlyTs) * 1000).toISOString()}`);

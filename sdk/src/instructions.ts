@@ -12,6 +12,7 @@ import {
   getSetBorrowCurveInstructionAsync,
   getSetMarketTierInstruction,
   getSetRiskTierInstruction,
+  getUpgradeMarketInstruction,
   getUpgradePositionInstruction,
   type BorrowCurveArgs,
   type RiskTierArgs,
@@ -325,6 +326,10 @@ export async function resizePoolIx(p: Protocol, a: { admin: TransactionSigner })
 
 export function upgradePositionIx(p: Protocol, a: { payer: TransactionSigner; position: Address }): Instruction {
   return getUpgradePositionInstruction({ payer: a.payer, position: a.position }, cfg(p));
+}
+
+export function upgradeMarketIx(p: Protocol, a: { payer: TransactionSigner; market: Address }): Instruction {
+  return getUpgradeMarketInstruction({ payer: a.payer, market: a.market }, cfg(p));
 }
 
 export async function setBorrowCurveIx(p: Protocol, a: { admin: TransactionSigner; curve: BorrowCurveArgs }): Promise<Instruction> {

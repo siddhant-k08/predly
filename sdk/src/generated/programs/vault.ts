@@ -78,6 +78,7 @@ import {
   getSetPausedInstructionAsync,
   getSetRiskTierInstructionAsync,
   getSettlePositionInstructionAsync,
+  getUpgradeMarketInstruction,
   getUpgradePositionInstruction,
   parseAddMarginInstruction,
   parseAdminMintInstruction,
@@ -106,6 +107,7 @@ import {
   parseSetPausedInstruction,
   parseSetRiskTierInstruction,
   parseSettlePositionInstruction,
+  parseUpgradeMarketInstruction,
   parseUpgradePositionInstruction,
   type AddMarginAsyncInput,
   type AdminMintAsyncInput,
@@ -149,6 +151,7 @@ import {
   type ParsedSetPausedInstruction,
   type ParsedSetRiskTierInstruction,
   type ParsedSettlePositionInstruction,
+  type ParsedUpgradeMarketInstruction,
   type ParsedUpgradePositionInstruction,
   type ProcessClosingAsyncInput,
   type PushSnapshotAsyncInput,
@@ -162,6 +165,7 @@ import {
   type SetPausedAsyncInput,
   type SetRiskTierAsyncInput,
   type SettlePositionAsyncInput,
+  type UpgradeMarketInput,
   type UpgradePositionInput,
 } from "../instructions";
 import {
@@ -606,6 +610,7 @@ export enum VaultInstruction {
   SetPaused,
   SetRiskTier,
   SettlePosition,
+  UpgradeMarket,
   UpgradePosition,
 }
 
@@ -914,6 +919,17 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([31, 186, 196, 122, 38, 169, 169, 181]),
+      ),
+      0,
+    )
+  ) {
+    return VaultInstruction.UpgradeMarket;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([73, 151, 183, 207, 213, 60, 254, 188]),
       ),
       0,
@@ -1011,6 +1027,9 @@ export type ParsedVaultInstruction<
   | ({
       instructionType: VaultInstruction.SettlePosition;
     } & ParsedSettlePositionInstruction<TProgram>)
+  | ({
+      instructionType: VaultInstruction.UpgradeMarket;
+    } & ParsedUpgradeMarketInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.UpgradePosition;
     } & ParsedUpgradePositionInstruction<TProgram>);
@@ -1209,6 +1228,13 @@ export function parseVaultInstruction<TProgram extends string>(
         ...parseSettlePositionInstruction(instruction),
       };
     }
+    case VaultInstruction.UpgradeMarket: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: VaultInstruction.UpgradeMarket,
+        ...parseUpgradeMarketInstruction(instruction),
+      };
+    }
     case VaultInstruction.UpgradePosition: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -1383,6 +1409,11 @@ export type VaultPluginInstructions = {
     input: SettlePositionAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSettlePositionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  upgradeMarket: (
+    input: MakeOptional<UpgradeMarketInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUpgradeMarketInstruction> &
     SelfPlanAndSendFunctions;
   upgradePosition: (
     input: MakeOptional<UpgradePositionInput, "payer">,
@@ -1654,6 +1685,17 @@ export function vaultProgram(
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
+            ),
+          upgradeMarket: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUpgradeMarketInstruction(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
             ),
           upgradePosition: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(

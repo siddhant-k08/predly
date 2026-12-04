@@ -5,7 +5,9 @@ import {
   getBase58Decoder,
   getBase64Encoder,
   type Account,
+  type EncodedAccount,
   type MaybeAccount,
+  type MaybeEncodedAccount,
   type ReadonlyUint8Array,
   type Address,
   type GetAccountInfoApi,
@@ -20,6 +22,7 @@ import {
   decodeMarket,
   getConfigDecoder,
   getConfigSize,
+  getMarketDecoder,
   getPoolDecoder,
   getPoolSize,
   getPositionDecoder,
@@ -65,6 +68,26 @@ export function decodePoolData(data: ReadonlyUint8Array): Pool {
 
 export function decodePositionData(data: ReadonlyUint8Array): Position {
   return getPositionDecoder().decode(padTo(data, getPositionSize()));
+}
+
+export const MARKET_SIZE = 266;
+
+export function decodeMarketData(data: ReadonlyUint8Array): Market {
+  return getMarketDecoder().decode(padTo(data, MARKET_SIZE));
+}
+
+export function decodeMarketAccount(account: EncodedAccount): Account<Market> {
+  return decodeMarket({ ...account, data: padTo(account.data, MARKET_SIZE) });
+}
+
+export function decodeMaybeMarketAccount(account: MaybeEncodedAccount): MaybeAccount<Market> {
+  return account.exists ? { ...decodeMarketAccount(account), exists: true } : account;
+}
+
+export async function fetchMarketAccount(rpc: Rpc<GetAccountInfoApi>, address: Address): Promise<Account<Market>> {
+  const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
+  assertAccountExists(account);
+  return decodeMarketAccount(account);
 }
 
 export async function fetchPoolData(rpc: Rpc<GetAccountInfoApi>, address: Address): Promise<Pool> {
@@ -186,7 +209,7 @@ export async function fetchAllMarkets(
   const rows = await programAccounts(rpc, programAddress, [
     { offset: 0n, bytes: base58(getMarketDiscriminatorBytes()) },
   ]);
-  return rows.map((r) => decodeMarket(toEncodedAccount(r.pubkey, r.account) as never) as Account<Market>);
+  return rows.map((r) => decodeMarketAccount(toEncodedAccount(r.pubkey, r.account) as never));
 }
 
 export async function fetchPositions(
@@ -211,6 +234,14 @@ export async function fetchOldLayoutPositions(
 ): Promise<Address[]> {
   const rows = await programAccounts(rpc, programAddress, [{ offset: 0n, bytes: base58(getPositionDiscriminatorBytes()) }]);
   return rows.filter((r) => Number(r.account.space) < getPositionSize()).map((r) => r.pubkey);
+}
+
+export async function fetchOldLayoutMarkets(
+  rpc: Rpc<GetProgramAccountsApi>,
+  programAddress: Address = VAULT_PROGRAM_ADDRESS,
+): Promise<Address[]> {
+  const rows = await programAccounts(rpc, programAddress, [{ offset: 0n, bytes: base58(getMarketDiscriminatorBytes()) }]);
+  return rows.filter((r) => Number(r.account.space) < MARKET_SIZE).map((r) => r.pubkey);
 }
 
 export async function poolLayoutCurrent(rpc: Rpc<GetAccountInfoApi>, pool: Address): Promise<boolean> {

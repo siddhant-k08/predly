@@ -238,6 +238,8 @@ pub struct Market {
     pub side_reserved: [u64; 2],
     pub risk_tier: u8,
     pub insurance_drawn: u64,
+    pub frozen_borrow_index: u128,
+    pub resolved_borrow_index: u128,
 }
 
 impl Market {

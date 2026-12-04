@@ -5,6 +5,7 @@ use crate::{
     constants::*,
     error::VaultError,
     events::{MarketClosed, MarketCreated, MarketResolved, MarketTierSet},
+    ops::accrue_borrow,
     state::*,
 };
 
@@ -142,6 +143,9 @@ pub struct ResolveMarket<'info> {
 
     #[account(seeds = [MARKET_RISK_SEED, market.key().as_ref()], bump = market_risk.bump, has_one = market)]
     pub market_risk: Account<'info, MarketRisk>,
+
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
+    pub pool: Option<Account<'info, Pool>>,
 }
 
 pub fn handle_resolve_market(ctx: Context<ResolveMarket>) -> Result<()> {
@@ -177,6 +181,10 @@ pub fn handle_resolve_market(ctx: Context<ResolveMarket>) -> Result<()> {
         market.winning_outcome = winning_outcome;
     }
     market.resolved_ts = now;
+    if let Some(pool) = ctx.accounts.pool.as_mut() {
+        accrue_borrow(pool, now)?;
+        market.resolved_borrow_index = pool.borrow_index;
+    }
     market.settle_deadline = now.saturating_add(ctx.accounts.config.settle_window_secs as i64);
     emit!(MarketResolved {
         market: market.key(),

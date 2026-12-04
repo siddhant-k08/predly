@@ -7,7 +7,7 @@ import {
   createRpc,
   decodeTransaction,
   encodeTransaction,
-  fetchMarket,
+  fetchMarketAccount,
   loadMaybePosition,
   fetchTokenBalance,
   findAta,
@@ -211,12 +211,12 @@ async function main() {
   console.log(`\n7. Wait for Kalshi to settle ${m.sourceId} for real (closes ${new Date(Number(m.closeTs) * 1000).toISOString()})`);
   const resolved = [MarketStatus.Settling, MarketStatus.Settled, MarketStatus.Voided];
   for (;;) {
-    const onchain = await fetchMarket(rpc, m.address);
+    const onchain = await fetchMarketAccount(rpc, m.address);
     if (resolved.includes(onchain.data.status)) break;
     await sleep(20_000);
   }
   const source = await kalshi.fetchMarket(m.sourceId);
-  const onchain = await fetchMarket(rpc, m.address);
+  const onchain = await fetchMarketAccount(rpc, m.address);
   console.log(`  Kalshi: status ${source.status}, result ${source.result === 0 ? "YES" : source.result === 1 ? "NO" : "void"}`);
   if (source.status === "resolved") {
     check(
@@ -235,7 +235,7 @@ async function main() {
     if (open.every((p) => !p.exists)) break;
     await sleep(5_000);
   }
-  const final = await fetchMarket(rpc, m.address);
+  const final = await fetchMarketAccount(rpc, m.address);
   if (final.data.status !== MarketStatus.Voided) {
     check(final.data.status === MarketStatus.Settled, `market is Settled once every position is paid (${MarketStatus[final.data.status]})`);
     check(

@@ -31,7 +31,7 @@ import {
   decodeTransaction,
   encodeTransaction,
   faucetIx,
-  decodeMarket,
+  decodeMaybeMarketAccount,
   decodePoolData,
   legacyLpInstruction,
   lpDepositIx,
@@ -315,7 +315,7 @@ export class CoSigner {
     const [poolAccount, marketAccount] = await fetchEncodedAccounts(this.rpc, [this.protocol.pool, market] as const, { commitment: "confirmed" });
     assertAccountExists(poolAccount);
     const pool = decodePoolData(poolAccount.data);
-    const onchainMarket = decodeMarket(marketAccount);
+    const onchainMarket = decodeMaybeMarketAccount(marketAccount);
     const free = pool.lpAssets - pool.reserved;
     if (o.maxPayout > free) throw new HttpError(409, "Pool cannot cover this position's max payout");
     const cap = (pool.lpAssets * BigInt(cfg.marketCapBps)) / 10_000n;

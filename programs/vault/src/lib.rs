@@ -170,6 +170,10 @@ pub mod vault {
         instructions::admin::handle_upgrade_position(ctx)
     }
 
+    pub fn upgrade_market(ctx: Context<UpgradeMarket>) -> Result<()> {
+        instructions::admin::handle_upgrade_market(ctx)
+    }
+
     pub fn set_borrow_curve(ctx: Context<SetBorrowCurve>, curve: BorrowCurve) -> Result<()> {
         instructions::admin::handle_set_borrow_curve(ctx, curve)
     }

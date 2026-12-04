@@ -10,7 +10,7 @@ use crate::{
     error::VaultError,
     events::{ClosingProcessed, ClosingSnapshotFrozen, MarketSettled, ReduceOnlyMoved},
     math,
-    ops::{accrue_borrow, apply_close, book, cover_shortfall, fund_insurance, pay_owner, release_position, shrink_position, time_fee},
+    ops::{accrue_borrow, apply_close, book, cover_shortfall, fund_insurance, pay_owner, release_position, shrink_position, time_fee_until},
     state::*,
 };
 
@@ -51,6 +51,9 @@ pub struct FreezeClosingSnapshot<'info> {
 
     #[account(seeds = [MARKET_RISK_SEED, market.key().as_ref()], bump = market_risk.bump, has_one = market)]
     pub market_risk: Box<Account<'info, MarketRisk>>,
+
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
+    pub pool: Option<Box<Account<'info, Pool>>>,
 }
 
 pub fn handle_freeze_closing_snapshot(ctx: Context<FreezeClosingSnapshot>) -> Result<()> {
@@ -75,6 +78,10 @@ pub fn handle_freeze_closing_snapshot(ctx: Context<FreezeClosingSnapshot>) -> Re
     market.closing_mark = risk.mark;
     market.closing_price_ts = risk.price_ts;
     market.closing_frozen_at = now;
+    if let Some(pool) = ctx.accounts.pool.as_deref_mut() {
+        accrue_borrow(pool, now)?;
+        market.frozen_borrow_index = pool.borrow_index;
+    }
     emit!(ClosingSnapshotFrozen {
         market: market.key(),
         mark: risk.mark,
@@ -162,7 +169,8 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
         .copied()
         .ok_or(error!(VaultError::InvalidOutcome))?;
     let fee_end = market.closing_frozen_at;
-    let accrued = time_fee(config, &ctx.accounts.pool, position, position.notional, position.max_payout, fee_end)?;
+    let borrow_end = market.frozen_borrow_index.min(borrow_index);
+    let accrued = time_fee_until(config, &ctx.accounts.pool, position, position.notional, position.max_payout, fee_end, borrow_end)?;
     let eq = math::equity(position.margin, math::pnl(position.shares, position.entry_price, mark)?, accrued);
     let cut = if eq > 0 {
         let d = math::deleverage_amounts(
@@ -207,7 +215,7 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
             .ok_or(error!(VaultError::MathOverflow))?;
         position.keep_fee_share(shares_before, d.shares)?;
         position.last_fee_ts = position.last_fee_ts.max(fee_end);
-        position.borrow_index = borrow_index;
+        position.borrow_index = position.borrow_index.max(borrow_end);
         position.leverage_bps = BPS as u32;
         let still = position.needs_closing()?;
         ctx.accounts.market.track_at_risk(true, still)?;

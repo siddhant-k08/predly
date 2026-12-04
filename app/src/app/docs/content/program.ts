@@ -85,7 +85,7 @@ export function program(f: Facts): TopicBody {
             ["`collect_protocol_fees`", "Admin", "Pays the accrued protocol fees out of the vault to a USDC account"],
             ["`admin_mint`", "Admin", "Mints devnet test USDC outside the faucet limit"],
             ["`initialize`, `resize_config`, `resize_pool`", "Admin", "Creates the config and pool; migrates their layouts after an upgrade"],
-            ["`upgrade_position`", "Anyone; the payer funds the extra rent", "Brings a position opened before an upgrade to the current layout"],
+            ["`upgrade_position`, `upgrade_market`", "Anyone; the payer funds the extra rent", "Brings a position, or from the next program upgrade a market, from before an upgrade to the current layout"],
           ], { align: ["l", "l", "l"] }),
         ],
       },

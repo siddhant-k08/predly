@@ -11,7 +11,7 @@ import {
   loadPool,
   loadProtocol,
   MarketStatus,
-  fetchMarket,
+  fetchMarketAccount,
   SOURCE_MANUAL,
 } from "@solpred/sdk";
 import { context, send } from "./lib";
@@ -115,11 +115,11 @@ async function main() {
   const bobBefore = await bal(bob);
   setManual(id, { status: "resolved", result: 1 });
   await waitFor("market resolved on-chain", async () => {
-    const st = (await fetchMarket(rpc, market)).data.status;
+    const st = (await fetchMarketAccount(rpc, market)).data.status;
     return st === MarketStatus.Settling || st === MarketStatus.Settled;
   }, 60_000);
   await waitFor("bob's position settled", async () => !(await loadMaybePosition(rpc, b.position as Address)).exists, 60_000);
-  await waitFor("market Settled once its last position is paid", async () => (await fetchMarket(rpc, market)).data.status === MarketStatus.Settled, 30_000);
+  await waitFor("market Settled once its last position is paid", async () => (await fetchMarketAccount(rpc, market)).data.status === MarketStatus.Settled, 30_000);
   console.log(`  ✓ bob received ${usd((await bal(bob)) - bobBefore)} USDC`);
 
   console.log("\n7. Pool invariant");
@@ -128,7 +128,7 @@ async function main() {
   console.log(`  vault ${usd(pool.vaultBalance)} = lp_assets ${usd(pool.lpAssets)} + margin ${usd(pool.totalMargin)} + protocol ${usd(pool.protocolFees)}`);
   if (pool.vaultBalance !== sum) throw new Error("vault invariant broken");
   if (pool.lpAssets < pool.reserved) throw new Error("pool cannot cover reserves");
-  const m = await fetchMarket(rpc, market);
+  const m = await fetchMarketAccount(rpc, market);
   if (m.data.openPositions !== 0 || m.data.reserved !== 0n) throw new Error("market still has open positions");
   console.log("\nE2E PASSED");
 }
