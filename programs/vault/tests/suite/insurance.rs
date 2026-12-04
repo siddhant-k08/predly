@@ -1,7 +1,7 @@
 
 use anchor_lang::prelude::Pubkey;
 use solana_signer::Signer;
-use vault::{error::VaultError, math, ConfigParams};
+use vault::{error::VaultError, math, ConfigParams, MarginStep, RiskTier};
 
 use crate::common::*;
 
@@ -144,4 +144,69 @@ fn the_insurance_shares_are_bounded_at_100_percent() {
     env.send(&[ix], &admin, &[]).unwrap();
     let c = env.config_state();
     assert_eq!((c.insurance_fee_bps, c.insurance_penalty_bps), (10_000, 10_000));
+}
+
+fn capped(cap: u64) -> RiskTier {
+    RiskTier {
+        max_leverage_bps: 40_000,
+        entry_margin_bps: 2_500,
+        margin_steps: [
+            MarginStep { within_secs: 86_400, margin_bps: 3_333 },
+            MarginStep { within_secs: 3_600, margin_bps: 5_000 },
+            MarginStep { within_secs: 900, margin_bps: 6_666 },
+        ],
+        maint_margin_bps: 2_000,
+        market_cap_bps: 500,
+        side_cap_bps: 0,
+        liq_floor_entry_bps: 1_500,
+        liq_target_bps: 4_000,
+        liq_penalty_bps: 2_500,
+        insurance_cap: cap,
+    }
+}
+
+fn seeded_in_tier(env: &mut Env, id: &str) -> (Pubkey, Pubkey) {
+    env.create_market_in_tier(id, 2 * 86_400, 1).unwrap();
+    let market = Env::market_address(id);
+    let whale = env.user(11_000 * USD);
+    let trader = env.user(100 * USD);
+    env.open(&whale, &market, 0, 11_000 * USD, 10_000, price(0.50)).unwrap();
+    let p = env.open(&trader, &market, 0, 100 * USD, 40_000, price(0.40)).unwrap();
+    (market, p)
+}
+
+#[test]
+fn a_market_draws_from_the_fund_only_up_to_its_tier_cap_and_lps_carry_the_rest() {
+    let mut env = Env::with_pool_and(1_000_000 * USD, seeding_params);
+    env.set_risk_tier(1, capped(4 * USD)).unwrap();
+    let (market, p) = seeded_in_tier(&mut env, "INS-CAP");
+    assert_eq!(env.pool_state().insurance, 11_400_000);
+    let lp_before = env.pool_state().lp_assets;
+    env.liquidate(&p, price(0.29)).unwrap();
+    let pool = env.pool_state();
+    assert_eq!(pool.insurance, 7_400_000, "the fund paid the market's $4 cap of the $10 gap");
+    assert_eq!(env.market_state(&market).insurance_drawn, 4 * USD);
+    assert_eq!(pool.lp_assets, lp_before + 99_600_000 + 4 * USD, "LPs booked the margin and the fund's $4 and carry the other $6");
+}
+
+#[test]
+fn a_market_at_its_cap_draws_nothing_more_while_an_uncapped_market_still_draws() {
+    let mut env = Env::with_pool_and(1_000_000 * USD, seeding_params);
+    env.set_risk_tier(1, capped(4 * USD)).unwrap();
+    let (market, p) = seeded_in_tier(&mut env, "INS-CAP-A");
+    env.liquidate(&p, price(0.29)).unwrap();
+    let second = env.user(100 * USD);
+    let p2 = env.open(&second, &market, 0, 100 * USD, 40_000, price(0.40)).unwrap();
+    let fund = env.pool_state().insurance;
+    env.liquidate(&p2, price(0.29)).unwrap();
+    assert_eq!(env.pool_state().insurance, fund, "the capped market drew nothing more");
+    assert_eq!(env.market_state(&market).insurance_drawn, 4 * USD);
+
+    let other = env.create_market("INS-CAP-B", 2 * 86_400);
+    let third = env.user(100 * USD);
+    let p3 = env.open(&third, &other, 0, 100 * USD, 40_000, price(0.40)).unwrap();
+    let fund = env.pool_state().insurance;
+    env.liquidate(&p3, price(0.29)).unwrap();
+    assert_eq!(env.pool_state().insurance, fund.saturating_sub(10 * USD), "a tier 0 market draws without a cap");
+    assert_eq!(env.market_state(&other).insurance_drawn, fund.min(10 * USD));
 }

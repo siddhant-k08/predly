@@ -237,6 +237,7 @@ pub struct Market {
     pub source_id: String,
     pub side_reserved: [u64; 2],
     pub risk_tier: u8,
+    pub insurance_drawn: u64,
 }
 
 impl Market {

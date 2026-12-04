@@ -478,14 +478,16 @@ pub fn handle_close_position(
         0,
     )?;
     fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
+    let cap = ctx.accounts.config.risk(ctx.accounts.market.risk_tier)?.insurance_cap;
     cover_shortfall(
         &mut ctx.accounts.pool,
+        &mut ctx.accounts.market,
         &ctx.accounts.vault,
         &ctx.accounts.insurance_vault,
         &ctx.accounts.usdc_mint,
         math::unpaid_loss(position.margin, position.open_fee, position.holding_fee_paid, c.pnl)?,
+        cap,
         position.key(),
-        position.market,
         now,
     )?;
 
@@ -830,14 +832,16 @@ pub fn handle_liquidate(ctx: Context<Liquidate>) -> Result<()> {
     fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
     if l.full {
         let position = &ctx.accounts.position;
+        let cap = ctx.accounts.config.risk(ctx.accounts.market.risk_tier)?.insurance_cap;
         cover_shortfall(
             &mut ctx.accounts.pool,
+            &mut ctx.accounts.market,
             &ctx.accounts.vault,
             &ctx.accounts.insurance_vault,
             &ctx.accounts.usdc_mint,
             math::unpaid_loss(margin_before, position.open_fee, position.holding_fee_paid, l.pnl)?,
+            cap,
             position.key(),
-            position.market,
             now,
         )?;
     }
@@ -1132,14 +1136,16 @@ pub fn handle_settle_position(ctx: Context<SettlePosition>) -> Result<()> {
         payout,
     )?;
     fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
+    let cap = ctx.accounts.config.risk(ctx.accounts.market.risk_tier)?.insurance_cap;
     cover_shortfall(
         &mut ctx.accounts.pool,
+        &mut ctx.accounts.market,
         &ctx.accounts.vault,
         &ctx.accounts.insurance_vault,
         &ctx.accounts.usdc_mint,
         shortfall,
+        cap,
         position.key(),
-        position.market,
         now,
     )?;
     let market = &mut ctx.accounts.market;

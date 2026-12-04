@@ -4857,6 +4857,10 @@
           {
             "name": "risk_tier",
             "type": "u8"
+          },
+          {
+            "name": "insurance_drawn",
+            "type": "u64"
           }
         ]
       }

@@ -220,29 +220,36 @@ pub fn fund_insurance<'info>(
 #[allow(clippy::too_many_arguments)]
 pub fn cover_shortfall<'info>(
     pool: &mut Account<'info, Pool>,
+    market: &mut Account<'info, Market>,
     vault: &Account<'info, TokenAccount>,
     insurance_vault: &Account<'info, TokenAccount>,
     mint: &Account<'info, Mint>,
     shortfall: u64,
+    cap: u64,
     position: Pubkey,
-    market: Pubkey,
     ts: i64,
 ) -> Result<u64> {
     if shortfall == 0 {
         return Ok(0);
     }
-    let drawn = shortfall.min(pool.insurance);
+    let drawn = shortfall
+        .min(pool.insurance)
+        .min(cap.saturating_sub(market.insurance_drawn));
     if drawn > 0 {
         pool.insurance -= drawn;
         pool.lp_assets = pool
             .lp_assets
             .checked_add(drawn)
             .ok_or(error!(VaultError::MathOverflow))?;
+        market.insurance_drawn = market
+            .insurance_drawn
+            .checked_add(drawn)
+            .ok_or(error!(VaultError::MathOverflow))?;
         pay_from_vault(insurance_vault, vault, mint, pool, drawn)?;
     }
     emit!(InsuranceDrawn {
         position,
-        market,
+        market: market.key(),
         shortfall,
         drawn,
         insurance_after: pool.insurance,

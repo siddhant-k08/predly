@@ -80,6 +80,7 @@ export type Market = {
   sourceId: string;
   sideReserved: Array<bigint>;
   riskTier: number;
+  insuranceDrawn: bigint;
 };
 
 export type MarketArgs = {
@@ -104,6 +105,7 @@ export type MarketArgs = {
   sourceId: string;
   sideReserved: Array<number | bigint>;
   riskTier: number;
+  insuranceDrawn: number | bigint;
 };
 
 export function getMarketEncoder(): Encoder<MarketArgs> {
@@ -131,6 +133,7 @@ export function getMarketEncoder(): Encoder<MarketArgs> {
       ["sourceId", addEncoderSizePrefix(getUtf8Encoder(), getU32Encoder())],
       ["sideReserved", getArrayEncoder(getU64Encoder(), { size: 2 })],
       ["riskTier", getU8Encoder()],
+      ["insuranceDrawn", getU64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MARKET_DISCRIMINATOR }),
   );
@@ -160,6 +163,7 @@ export function getMarketDecoder(): Decoder<Market> {
     ["sourceId", addDecoderSizePrefix(getUtf8Decoder(), getU32Decoder())],
     ["sideReserved", getArrayDecoder(getU64Decoder(), { size: 2 })],
     ["riskTier", getU8Decoder()],
+    ["insuranceDrawn", getU64Decoder()],
   ]);
 }
 

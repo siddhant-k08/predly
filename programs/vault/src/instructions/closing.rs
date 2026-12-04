@@ -245,14 +245,16 @@ pub fn handle_process_closing(ctx: Context<ProcessClosing>) -> Result<()> {
             0,
         )?;
         fund_insurance(&mut ctx.accounts.pool, &ctx.accounts.vault, &ctx.accounts.insurance_vault, &ctx.accounts.usdc_mint, to_insurance)?;
+        let cap = ctx.accounts.config.risk(ctx.accounts.market.risk_tier)?.insurance_cap;
         cover_shortfall(
             &mut ctx.accounts.pool,
+            &mut ctx.accounts.market,
             &ctx.accounts.vault,
             &ctx.accounts.insurance_vault,
             &ctx.accounts.usdc_mint,
             unpaid,
+            cap,
             position_key,
-            ctx.accounts.market.key(),
             now,
         )?;
         (false, 0, 0, c.to_trader, unpaid)
