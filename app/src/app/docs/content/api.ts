@@ -102,6 +102,10 @@ export function api(f: Facts): TopicBody {
         blocks: [
           h3("GET /positions"),
           p("Pass a wallet address as `owner` to read its open positions at confirmed commitment. Each row contains the account address and base64 position data. The price service shares the scan across wallets for four seconds. An empty array means the wallet has no open positions; a 503 means the read failed."),
+          h3("GET /pool"),
+          p("Returns the pool, LP mint and vault accounts as base64 data at confirmed commitment, with the slot of the read. The price service reads them once for all wallets and renews the read four seconds after it completes. A 503 means the read failed."),
+          h3("GET /balances"),
+          p("Pass a wallet address as `owner` to read its devnet test USDC and LP token balances in base units at confirmed commitment. A wallet without a token account has a balance of 0. The price service combines reads from all wallets into one RPC call at most every two seconds and reuses a balance for four seconds; `fresh=1`, which the app sends after a transaction, skips the reuse. A 503 means the read failed."),
           h3("GET /api/positions/history"),
           p("One row per position for a wallet, rebuilt from its events and ordered by last activity, newest first."),
           table(["Parameter", "Meaning"], [

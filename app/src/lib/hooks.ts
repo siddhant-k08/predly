@@ -9,8 +9,9 @@ import {
   findAta,
   loadPool,
   loadProtocol,
+  poolSnapshot,
 } from "@solpred/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, getJson, INDEXER_URL, PRICE_URL } from "./api";
 import type {
@@ -101,27 +102,55 @@ export function usePositions(owner: Address | undefined) {
   });
 }
 
+const bytes = (base64: string) => getBase64Encoder().encode(base64);
+const backendLacks = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 0);
+
 export function usePool() {
   const rpc = useRpc();
   const { data: cfg } = useServiceConfig();
   return useQuery({
-    queryKey: ["pool"],
-    queryFn: () => loadPool(rpc!, address(cfg!.programId)),
-    enabled: !!rpc && !!cfg,
+    queryKey: ["pool", PRICE_URL],
+    queryFn: async () => {
+      try {
+        const p = await getJson<{ slot: string; pool: string; lpMint: string; vault: string | null }>(`${PRICE_URL}/pool`);
+        return poolSnapshot(bytes(p.pool), bytes(p.lpMint), p.vault === null ? null : bytes(p.vault), BigInt(p.slot));
+      } catch (e) {
+        if (backendLacks(e) && rpc && cfg) return loadPool(rpc, address(cfg.programId));
+        throw e;
+      }
+    },
+    enabled: !!cfg,
     staleTime: 5_000,
-    retry: false, // The RPC transport already retries; the next poll can recover.
+    retry: false,
     refetchInterval: 5_000,
   });
 }
 
-export function useTokenBalance(owner: Address | undefined, mint: string | undefined) {
+type Balances = { usdc: bigint; lp: bigint };
+
+function useBalances<T>(owner: Address | undefined, pick: (balances: Balances) => T) {
   const rpc = useRpc();
+  const qc = useQueryClient();
+  const { usdcMint, lpMint } = useMints();
+  const queryKey = ["balance", owner, PRICE_URL, usdcMint, lpMint];
   return useQuery({
-    queryKey: ["balance", owner, mint],
-    queryFn: async () => fetchTokenBalance(rpc!, await findAta(owner!, address(mint!))),
-    enabled: !!owner && !!mint && !!rpc,
+    queryKey,
+    queryFn: async (): Promise<Balances> => {
+      const fresh = qc.getQueryState(queryKey)?.isInvalidated ? "&fresh=1" : "";
+      try {
+        const b = await getJson<{ usdc: string; lp: string }>(`${PRICE_URL}/balances?owner=${owner}${fresh}`);
+        return { usdc: BigInt(b.usdc), lp: BigInt(b.lp) };
+      } catch (e) {
+        if (!backendLacks(e) || !rpc) throw e;
+        const read = async (mint: Address) => fetchTokenBalance(rpc, await findAta(owner!, mint));
+        const [usdc, lp] = await Promise.all([read(usdcMint!), read(lpMint!)]);
+        return { usdc, lp };
+      }
+    },
+    enabled: !!owner && !!usdcMint && !!lpMint,
+    select: pick,
     staleTime: 15_000,
-    retry: false, // The RPC transport already retries; the next poll can recover.
+    retry: false,
     refetchInterval: (query) => query.state.error ? 30_000 : 15_000,
   });
 }
@@ -139,11 +168,11 @@ function useMints(): { usdcMint?: Address; lpMint?: Address } {
 }
 
 export function useUsdcBalance(owner: Address | undefined) {
-  return useTokenBalance(owner, useMints().usdcMint);
+  return useBalances(owner, (b) => b.usdc);
 }
 
 export function useLpBalance(owner: Address | undefined) {
-  return useTokenBalance(owner, useMints().lpMint);
+  return useBalances(owner, (b) => b.lp);
 }
 
 export const HISTORY_PAGE = 200;

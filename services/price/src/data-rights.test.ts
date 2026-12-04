@@ -65,6 +65,10 @@ test("the public API withholds paused prices and quotes; the loopback feed keeps
     log: quiet,
     getProtocol: () => ({ programAddress: POOL, usdcMint: POOL, lpMint: POOL, pool: POOL, vault: POOL, configLegacy: false, configData: {} }) as never,
     readPositions: async () => [],
+    readPool: async () => {
+      throw new Error("the pool is not read in this test");
+    },
+    readAccounts: async () => [],
     tracker: tracker as never,
     history: { get: () => [{ t: now, yes: 0.5, no: 0.5 }] } as never,
     cosigner: { signedLog: [{ kind: "open", market: MARKET, price: "500000" }, { kind: "lp_deposit", market: POOL, price: "1" }] } as never,

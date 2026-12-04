@@ -1,4 +1,5 @@
 import path from "node:path";
+import { getBase64Encoder } from "@solana/kit";
 import {
   createLogger,
   createSourceRegistry,
@@ -11,6 +12,7 @@ import {
   workOk,
 } from "@solpred/common";
 import { createRpc, fetchPositions, loadProtocol } from "@solpred/sdk";
+import { accountBatcher, POOL_REFRESH_MS, sharedRead } from "./browser-reads";
 import { portfolioReader } from "./portfolio";
 import { CoSigner } from "./cosign";
 import { PriceHistory } from "./history";
@@ -53,6 +55,19 @@ async function main() {
     history,
     cosigner,
     readPositions: portfolioReader(() => fetchPositions(rpc, {}, env.programId)),
+    readPool: sharedRead(async () => {
+      const p = getProtocol();
+      const { context, value } = await rpc
+        .getMultipleAccounts([p.pool, p.lpMint, p.vault], { encoding: "base64", commitment: "confirmed" })
+        .send();
+      const [pool, lpMint, vault] = value;
+      if (!pool || !lpMint) throw new Error(`pool ${p.pool} or LP mint ${p.lpMint} not found`);
+      return { slot: context.slot.toString(), pool: pool.data[0], lpMint: lpMint.data[0], vault: vault ? vault.data[0] : null };
+    }, POOL_REFRESH_MS),
+    readAccounts: accountBatcher(async (accounts) => {
+      const { value } = await rpc.getMultipleAccounts(accounts, { encoding: "base64", commitment: "confirmed" }).send();
+      return value.map((account) => (account ? getBase64Encoder().encode(account.data[0]) : null));
+    }),
     rights,
     operator: protocol.operator,
     sponsor: sponsor.address,

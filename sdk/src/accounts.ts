@@ -116,17 +116,27 @@ export async function loadPool(
   const { context, value } = await rpc
     .getMultipleAccounts([addrs.pool, addrs.lpMint, addrs.vault], { encoding: "base64", commitment: "confirmed" })
     .send();
-  const [poolAccount, mintAccount, vaultAccount] = value;
-  if (!poolAccount) throw new Error(`pool account ${addrs.pool} not found`);
-  if (!mintAccount) throw new Error(`LP mint ${addrs.lpMint} not found`);
-  const pool = decodePoolData(getBase64Encoder().encode(poolAccount.data[0]));
-  const lpSupply = getMintDecoder().decode(getBase64Encoder().encode(mintAccount.data[0])).supply;
-  let vaultBalance = 0n;
-  if (vaultAccount) {
-    const bytes = getBase64Encoder().encode(vaultAccount.data[0]);
-    vaultBalance = new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(64, true);
-  }
-  return { ...pool, lpSupply, vaultBalance, free: pool.lpAssets - pool.reserved, slot: context.slot };
+  const [pool, lpMint, vault] = value.map((account) => (account ? getBase64Encoder().encode(account.data[0]) : null));
+  if (!pool) throw new Error(`pool account ${addrs.pool} not found`);
+  if (!lpMint) throw new Error(`LP mint ${addrs.lpMint} not found`);
+  return poolSnapshot(pool, lpMint, vault ?? null, context.slot);
+}
+
+export function poolSnapshot(
+  pool: ReadonlyUint8Array,
+  lpMint: ReadonlyUint8Array,
+  vault: ReadonlyUint8Array | null,
+  slot: bigint,
+): PoolSnapshot {
+  const data = decodePoolData(pool);
+  const lpSupply = getMintDecoder().decode(lpMint).supply;
+  const vaultBalance = vault ? new DataView(vault.buffer, vault.byteOffset).getBigUint64(64, true) : 0n;
+  return { ...data, lpSupply, vaultBalance, free: data.lpAssets - data.reserved, slot };
+}
+
+export function tokenAmount(account: ReadonlyUint8Array): bigint {
+  if (account.length < 72) return 0n;
+  return new DataView(account.buffer, account.byteOffset).getBigUint64(64, true);
 }
 
 function base58(bytes: ReadonlyUint8Array): string {
@@ -212,8 +222,5 @@ export async function fetchTokenBalance(
   const { value } = await rpc
     .getAccountInfo(tokenAccount, { encoding: "base64", commitment: "confirmed" })
     .send();
-  if (!value) return 0n;
-  const bytes = getBase64Encoder().encode(value.data[0]);
-  if (bytes.length < 72) return 0n;
-  return new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(64, true);
+  return value ? tokenAmount(getBase64Encoder().encode(value.data[0])) : 0n;
 }

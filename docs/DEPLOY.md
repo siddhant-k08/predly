@@ -184,7 +184,7 @@ what keeps the sponsor funded.
 | `READS_PER_IP_MINUTE` | 600 | reads (every GET except `/health`) for one network |
 | `STREAMS_PER_IP` / `STREAMS_TOTAL` | 4 / 200 | open `/stream` connections per network and in all |
 | `TRUST_PROXY_HOPS` | 0 | proxies in front of the service; `deploy/aws` sets 2 (Caddy, then the supervisor's gateway) |
-| `RPC_MAX_RPS_TOTAL` | 4 | requests a second the backend sends to its Solana RPC, split between the services. The public devnet RPC's free tier refills about 270 requests a minute per IP; going over drives its `x-ratelimit-endpoint-remaining` header below zero, and every call is refused with 429 until it refills |
+| `RPC_MAX_RPS_TOTAL` | 4 | requests a second the backend sends to its Solana RPC, split between the services. Solana's public RPC allows 100 requests per 10 s per IP and 40 per 10 s for any one method, so 4 a second stays under both even if every call used the same method |
 
 A refused request gets HTTP 429 with a `Retry-After` header and a message saying when to try again.
 
@@ -192,6 +192,11 @@ The services, scripts and web app also limit their own Solana RPC calls. A 429 f
 call from that process for the time it asks, or a backoff that doubles up to a minute; nothing is sent
 during the pause, calls that would wait longer than 20 s fail at once, and afterwards calls resume at the
 process's rate (`RPC_MAX_RPS`, set per service by the supervisor; 2 a second per browser tab).
+While an IP keeps sending more than the public RPC allows, every call from it is refused, retries included,
+so a client that retries each 429 keeps itself locked out; on 4 Dec 2026 the RPC answered again within two
+minutes of the traffic stopping. Browsers read open positions, the pool and token balances through the
+price service (`/positions`, `/pool`, `/balances`), which shares each read across all wallets, so a browser
+calls the RPC itself only when the backend lacks those routes or cannot be reached.
 Each wallet is also limited to 30 transactions a minute and to the program's daily faucet amount.
 
 ## Operate

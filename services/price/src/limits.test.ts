@@ -64,6 +64,10 @@ async function server(opts: { hops: number; faucetPerIpHour?: number; createsAcc
     log: quiet,
     getProtocol: () => ({}) as never,
     readPositions: async () => [],
+    readPool: async () => {
+      throw new Error("the pool is not read in this test");
+    },
+    readAccounts: async () => [],
     tracker: { list: () => [], get: () => undefined, markets: new Map() } as never,
     rights: dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }),
     history: {} as never,

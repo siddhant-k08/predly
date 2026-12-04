@@ -1,11 +1,12 @@
 import cors from "@fastify/cors";
 import { address, isAddress, type Address } from "@solana/kit";
 import { dataRightsJson, executionPrice, healthReport, maxOpenNotionalUsd, sourcePaused, type DataRights, type Env, type Logger, type OutcomeMark, type SizingConfig } from "@solpred/common";
-import { MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, vaultMath, type Protocol } from "@solpred/sdk";
+import { findAta, MarketStatus, marketPhase, phaseName, priceFreshness, SOURCE_NAMES, tokenAmount, vaultMath, type Protocol } from "@solpred/sdk";
 import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
 import type { PriceHistory } from "./history";
 import { RateLimits, rateLimitConfig, type Refusal } from "./limits";
+import type { accountBatcher, PoolRows } from "./browser-reads";
 import type { portfolioReader } from "./portfolio";
 import type { MarketTracker, MarketView } from "./tracker";
 
@@ -113,6 +114,8 @@ export async function createServer(deps: {
   history: PriceHistory;
   cosigner: CoSigner;
   readPositions: ReturnType<typeof portfolioReader>;
+  readPool: () => Promise<PoolRows>;
+  readAccounts: ReturnType<typeof accountBatcher>;
   limits?: RateLimits;
   rights: DataRights;
   operator: Address;
@@ -157,6 +160,28 @@ export async function createServer(deps: {
     } catch (err) {
       deps.log.warn("positions RPC read failed", { err });
       throw new HttpError(503, "Open positions are temporarily unavailable. Retrying shortly.", { retryAfterSecs: 4 });
+    }
+  });
+
+  app.get("/pool", async () => {
+    try {
+      return await deps.readPool();
+    } catch (err) {
+      deps.log.warn("pool RPC read failed", { err });
+      throw new HttpError(503, "Pool figures are temporarily unavailable. Retrying shortly.", { retryAfterSecs: 4 });
+    }
+  });
+
+  app.get<{ Querystring: { owner?: string; fresh?: string } }>("/balances", async (req) => {
+    const owner = addr(req.query.owner, "owner");
+    const protocol = deps.getProtocol();
+    const accounts = await Promise.all([findAta(owner, protocol.usdcMint), findAta(owner, protocol.lpMint)]);
+    try {
+      const [usdc, lp] = await deps.readAccounts(accounts, req.query.fresh === "1");
+      return { owner, usdc: usdc ? tokenAmount(usdc) : 0n, lp: lp ? tokenAmount(lp) : 0n };
+    } catch (err) {
+      deps.log.warn("balance RPC read failed", { err });
+      throw new HttpError(503, "Balances are temporarily unavailable. Retrying shortly.", { retryAfterSecs: 4 });
     }
   });
 
