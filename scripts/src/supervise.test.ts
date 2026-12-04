@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
-import { Supervisor, type SupervisorOptions } from "./supervise";
+import { dataRightsFrom } from "@solpred/common";
+import { defaultChildren, Supervisor, type SupervisorOptions } from "./supervise";
 import {
   AlertGate,
   forwardedFor,
@@ -229,4 +230,13 @@ test("the public port proxies to the right process and reports status", async ()
 test("status names the commit the backend was built from", () => {
   assert.equal(new Supervisor(options({ release: "f5e84e03b3200633c31c8a25af8053e4cf7f23c0" })).status().release, "f5e84e03b3200633c31c8a25af8053e4cf7f23c0");
   assert.equal(new Supervisor(options({})).status().release, null);
+});
+
+test("the book recorder runs, with the price service's loopback port, only while Kalshi data is allowed", () => {
+  const paused = defaultChildren(dataRightsFrom({}));
+  assert.ok(!paused.some((c) => c.name === "tradability"), "the default pauses Kalshi, so no recorder");
+  assert.equal(paused.find((c) => c.name === "price")?.env, undefined);
+  const allowed = defaultChildren(dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }));
+  assert.ok(allowed.some((c) => c.name === "tradability"));
+  assert.deepEqual(allowed.find((c) => c.name === "price")?.env, { INTERNAL_PORT: "8789" });
 });

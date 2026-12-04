@@ -9,7 +9,8 @@ browser ──► Vercel (Next.js app)
                                                                     ├─► indexer         (/api/*)
                                                                     ├─► liquidator
                                                                     ├─► relayer
-                                                                    └─► market sync
+                                                                    ├─► market sync
+                                                                    └─► book recorder (only while Kalshi data is allowed)
 ```
 
 - **Supervisor** (`scripts/src/supervise.ts`): starts every service, restarts any that exits or
@@ -21,6 +22,9 @@ browser ──► Vercel (Next.js app)
   its settling deadline, a position still stuck two minutes after a failed liquidation
   (`LIQUIDATOR_STUCK_SECS`), or a transaction the indexer has not been able to read for five
   minutes (`INDEXER_QUEUE_ALERT_SECS`). Each service's `/health` lists these under `work`.
+  While `DATA_RIGHTS_PAUSED` allows Kalshi, it also runs the book recorder, which reads both sides'
+  books from the price service's loopback port every 30 s into `data/tradability-devnet.jsonl`
+  for evaluating which series stay tradable and how large closes are priced.
 - **Caddy** gets a Let's Encrypt certificate for `<ip-with-dashes>.sslip.io`, so no domain is
   needed. Set `SITE_ADDRESS` to use your own domain instead.
 - **Docker** restarts both containers if they exit and keeps logs bounded. Service state (indexer

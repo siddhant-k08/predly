@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
-import { getEnv, loadKeypairSigner, releaseCommit, REPO_ROOT } from "@solpred/common";
-import { createRpc } from "@solpred/sdk";
+import { dataRightsFrom, getEnv, loadKeypairSigner, releaseCommit, REPO_ROOT, sourcePaused, type DataRights } from "@solpred/common";
+import { createRpc, SOURCE_KALSHI } from "@solpred/sdk";
 import {
   AlertGate,
   forwardedFor,
@@ -16,28 +16,34 @@ import {
   type ChildSpec,
 } from "./supervise-plan";
 
-export const DEFAULT_CHILDREN: ChildSpec[] = [
-  { name: "price", command: ["pnpm", "--filter", "@solpred/price", "start"], health: "http://127.0.0.1:8787/health" },
-  { name: "indexer", command: ["pnpm", "--filter", "@solpred/indexer", "start"], health: "http://127.0.0.1:8788/health" },
-  {
-    name: "liquidator",
-    command: ["pnpm", "--filter", "@solpred/liquidator", "start"],
-    env: { HEALTH_PORT: "8791", HEALTH_STALE_SECS: "120" },
-    health: "http://127.0.0.1:8791/health",
-  },
-  {
-    name: "relayer",
-    command: ["pnpm", "--filter", "@solpred/relayer", "start"],
-    env: { HEALTH_PORT: "8792", HEALTH_STALE_SECS: "180" },
-    health: "http://127.0.0.1:8792/health",
-  },
-  {
-    name: "market-sync",
-    command: ["pnpm", "--filter", "@solpred/scripts", "list-markets", "auto", "--watch", "300"],
-    env: { HEALTH_PORT: "8793", HEALTH_STALE_SECS: "900" },
-    health: "http://127.0.0.1:8793/health",
-  },
-];
+export function defaultChildren(rights: DataRights): ChildSpec[] {
+  const kalshi = !sourcePaused(rights, SOURCE_KALSHI);
+  return [
+    { name: "price", command: ["pnpm", "--filter", "@solpred/price", "start"], ...(kalshi ? { env: { INTERNAL_PORT: "8789" } } : {}), health: "http://127.0.0.1:8787/health" },
+    { name: "indexer", command: ["pnpm", "--filter", "@solpred/indexer", "start"], health: "http://127.0.0.1:8788/health" },
+    {
+      name: "liquidator",
+      command: ["pnpm", "--filter", "@solpred/liquidator", "start"],
+      env: { HEALTH_PORT: "8791", HEALTH_STALE_SECS: "120" },
+      health: "http://127.0.0.1:8791/health",
+    },
+    {
+      name: "relayer",
+      command: ["pnpm", "--filter", "@solpred/relayer", "start"],
+      env: { HEALTH_PORT: "8792", HEALTH_STALE_SECS: "180" },
+      health: "http://127.0.0.1:8792/health",
+    },
+    {
+      name: "market-sync",
+      command: ["pnpm", "--filter", "@solpred/scripts", "list-markets", "auto", "--watch", "300"],
+      env: { HEALTH_PORT: "8793", HEALTH_STALE_SECS: "900" },
+      health: "http://127.0.0.1:8793/health",
+    },
+    ...(kalshi
+      ? [{ name: "tradability", command: ["pnpm", "--filter", "@solpred/scripts", "tradability", "record", "--url", "http://127.0.0.1:8789", "--every", "30", "--out", "../data/tradability-devnet.jsonl"] }]
+      : []),
+  ];
+}
 
 export type Wallet = { label: string; address: string };
 
@@ -353,7 +359,7 @@ async function main() {
     if (sponsor.address !== operator.address) wallets.push({ label: "sponsor", address: sponsor.address });
   }
   const sup = new Supervisor({
-    children: process.env.CHILDREN ? (JSON.parse(process.env.CHILDREN) as ChildSpec[]) : DEFAULT_CHILDREN,
+    children: process.env.CHILDREN ? (JSON.parse(process.env.CHILDREN) as ChildSpec[]) : defaultChildren(dataRightsFrom()),
     cwd: REPO_ROOT,
     upstream: { price: num("PRICE_PORT", 8787), indexer: num("INDEXER_PORT", 8788) },
     healthIntervalMs: num("HEALTH_INTERVAL_SECS", 15) * 1000,
