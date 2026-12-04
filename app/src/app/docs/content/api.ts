@@ -124,9 +124,9 @@ export function api(f: Facts): TopicBody {
         blocks: [
           p("For a wallet-signed action, call its build route first. Submit the signed transaction with the same `txId`."),
           table(["Route", "Body", "Adds to the response"], [
-            ["`POST /tx/open`", "`owner`, `market`, `outcome`, `marginIn`, `leverageBps`", "`price`, `priceTs`, `position`, and a `preview` with notional, fees, shares, max payout and liquidation price"],
-            ["`POST /tx/close`", "`owner`, `position`", "`price`, `priceTs`, and a `preview` with P&L, fees and payout"],
-            ["`POST /tx/reduce`", "`owner`, `position`, `shares`", "`price`, `priceTs`, and a `preview` with P&L, payout and shares left"],
+            ["`POST /tx/open`", "`owner`, `market`, `outcome`, `marginIn`, `leverageBps`, optional `maxPrice`", "`price`, `priceTs`, `position`, and a `preview` with notional, fees, shares, max payout and liquidation price"],
+            ["`POST /tx/close`", "`owner`, `position`, optional `minPrice`", "`price`, `priceTs`, and a `preview` with P&L, fees and payout"],
+            ["`POST /tx/reduce`", "`owner`, `position`, `shares`, optional `minPrice`", "`price`, `priceTs`, and a `preview` with P&L, payout and shares left"],
             ["`POST /tx/add-margin`", "`owner`, `position`, `amount`", ""],
             ["`POST /tx/lp-deposit`", "`owner`, `amount`, optional `minShares`", "A `preview` with share price, shares and minimum"],
             ["`POST /tx/lp-withdraw`", "`owner`, `shares`, optional `minUsdc`", "A `preview` with share price, amount and minimum"],
@@ -136,6 +136,7 @@ export function api(f: Facts): TopicBody {
           ], { align: ["l", "l", "l"] }),
           p(`Build routes return \`txId\`, a base64 version-0 \`transaction\`, and \`expiresAt\` in milliseconds. The sponsor is the fee payer. The service keeps non-trade builds for 90 seconds. It permits wallet-added compute-budget instructions up to 100,000 lamports in priority fees, Lighthouse assertions and a refreshed blockhash.`),
           p(`The service verifies the wallet signature before sponsoring and broadcasting. For trades it also checks the book age (maximum ${ttl}) and the change in base price. The permitted change is the larger of 0.5¢ and ${pct(c.slippageBps)} of the signed price.`),
+          p("`maxPrice` and `minPrice` are the worst price, in millionths, that the caller accepts. If the price at build time, size impact included, is beyond it, the build returns 409 with the current `price` and the `limit`. The app sends the price on screen plus the same tolerance as the submit check."),
           p("If submit returns 202, poll `/tx/status` with the original `txId`. Building again creates a separate request. Terminal statuses remain available for a limited time (15 minutes from creation under the default retention policy)."),
           p("Limits per network address:"),
           ul(
