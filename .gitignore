@@ -32,3 +32,5 @@ app/AGENTS.md
 /deploy/aws/
 /app/test-results/
 /app/playwright-report/
+
+/.github/workflows/
