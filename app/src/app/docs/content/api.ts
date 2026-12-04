@@ -26,7 +26,7 @@ export function api(f: Facts): TopicBody {
             : "Paths under `/api/` belong to the indexer and every other path to the price service."),
           p("Any origin may call it: responses carry CORS headers for the caller's origin. Nothing sets cache headers, so poll at the rate you need; the app reads a market every 2 s."),
           ...(f.backend === "older"
-            ? [note("The backend at this address runs an earlier build than this page describes. Until it is updated, position history ignores `before` and `asOf` and has no `lastSlot`, events have no `txIndex`, pool history points have no `ordered`, `/lp/quote` has no `slot` or `valuedAt`, and `/health` has no `work`.")]
+            ? [note("The backend at this address runs an earlier build than this page describes. Until it is updated, position history ignores `before` and `asOf` and has no `lastSlot`, events have no `txIndex`, pool history points have no `ordered`, `/lp/quote` has no `slot` or `valuedAt`, `/health` has no `work`, and a `limit` that isn't a whole number fails with a 500.")]
             : []),
         ],
       },
@@ -44,6 +44,7 @@ export function api(f: Facts): TopicBody {
             ["Outcomes", "0 is YES, 1 is NO; 255 means not decided", "`0`"],
           ], { align: ["l", "l", "l"] }),
           p("An error is `{ \"error\": message }` with its HTTP status. Some carry details: `retryAfterSecs` with a `retry-after` header on 429s, `stale` and `priceAgeSecs` when a price is stale, `paused` when a source is paused, and `submitted: false` when a transaction was not sent."),
+          p("Where a route takes `limit`, a value that isn't a whole number from 1 up means the route's default, and one above its maximum means the maximum."),
         ],
       },
       {

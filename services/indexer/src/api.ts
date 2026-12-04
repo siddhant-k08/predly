@@ -47,14 +47,19 @@ export const ORDER_DESC = "slot desc, coalesce(tx_index, 2147483647) desc, signa
 const POSITION_EVENTS = ["PositionOpened", "MarginAdded", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 const POOL_EVENTS = ["LpDeposited", "LpWithdrawn", "PositionOpened", "PositionDeleveraged", "PositionReduced", "PositionClosed", "PositionLiquidated", "PositionSettled"];
 
+export function limitOf(raw: string | undefined, fallback: number, max: number) {
+  const n = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : 0;
+  return n >= 1 ? Math.min(n, max) : fallback;
+}
+
 export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: () => number } = {}) {
   const queueAlertSecs = opts.queueAlertSecs ?? Number(process.env.INDEXER_QUEUE_ALERT_SECS ?? 300);
   const now = opts.now ?? Date.now;
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
 
-  const query = async (where: string[], params: unknown[], limit = 200) => {
-    const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by ${ORDER_DESC} limit ${Math.min(Math.max(limit, 1), 2000)}`;
+  const query = async (where: string[], params: unknown[], limit: number) => {
+    const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by ${ORDER_DESC} limit ${limit}`;
     return (await db.all<EventRow>(sql, params)).map(toEv);
   };
 
@@ -89,7 +94,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
           params.push(req.query[k]);
         }
       }
-      return query(where, params, Number(req.query.limit ?? 200));
+      return query(where, params, limitOf(req.query.limit, 200, 2000));
     },
   );
 
@@ -100,13 +105,13 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; now?: (
       where.push("market = ?");
       params.push(req.query.market);
     }
-    return query(where, params, Number(req.query.limit ?? 100));
+    return query(where, params, limitOf(req.query.limit, 100, 2000));
   });
 
   app.get<{ Querystring: { owner?: string; limit?: string; before?: string; asOf?: string } }>("/api/positions/history", async (req) => {
     if (!req.query.owner) return [];
     const names = POSITION_EVENTS.map(() => "?").join(",");
-    const limit = Math.min(Math.max(Math.floor(Number(req.query.limit ?? 200)) || 200, 1), 500);
+    const limit = limitOf(req.query.limit, 200, 500);
     const asOf = req.query.asOf !== undefined && /^\d+$/.test(req.query.asOf) ? Number(req.query.asOf) : null;
     const cursor = /^(\d+):([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(req.query.before ?? "");
     const upTo = asOf === null ? "" : " and slot <= ?";
