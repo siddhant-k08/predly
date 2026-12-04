@@ -215,15 +215,6 @@ pub struct MarketTierSet {
 }
 
 #[event]
-pub struct KeeperRewarded {
-    pub keeper: Pubkey,
-    pub position: Pubkey,
-    pub market: Pubkey,
-    pub amount: u64,
-    pub ts: i64,
-}
-
-#[event]
 pub struct FaucetMinted {
     pub user: Pubkey,
     pub amount: u64,

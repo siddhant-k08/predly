@@ -7,7 +7,6 @@ import {
   parseClosingProcessedEvent,
   parseFaucetMintedEvent,
   parseInsuranceDrawnEvent,
-  parseKeeperRewardedEvent,
   parseMarketTierSetEvent,
   parseRiskTierSetEvent,
   parseLpDepositedEvent,
@@ -34,7 +33,6 @@ import {
   type ClosingProcessedEvent,
   type FaucetMintedEvent,
   type InsuranceDrawnEvent,
-  type KeeperRewardedEvent,
   type MarketTierSetEvent,
   type RiskTierSetEvent,
   type LpDepositedEvent,
@@ -62,7 +60,6 @@ export type VaultEventRecord =
   | { name: "ClosingProcessed"; data: ClosingProcessedEvent }
   | { name: "FaucetMinted"; data: FaucetMintedEvent }
   | { name: "InsuranceDrawn"; data: InsuranceDrawnEvent }
-  | { name: "KeeperRewarded"; data: KeeperRewardedEvent }
   | { name: "MarketTierSet"; data: MarketTierSetEvent }
   | { name: "RiskTierSet"; data: RiskTierSetEvent }
   | { name: "LpDeposited"; data: LpDepositedEvent }
@@ -108,8 +105,6 @@ export function decodeVaultEvent(bytes: Uint8Array): VaultEventRecord | null {
       return { name: "LpWithdrawn", data: parseLpWithdrawnEvent(bytes) };
     case VaultEvent.InsuranceDrawn:
       return { name: "InsuranceDrawn", data: parseInsuranceDrawnEvent(bytes) };
-    case VaultEvent.KeeperRewarded:
-      return { name: "KeeperRewarded", data: parseKeeperRewardedEvent(bytes) };
     case VaultEvent.MarketTierSet:
       return { name: "MarketTierSet", data: parseMarketTierSetEvent(bytes) };
     case VaultEvent.RiskTierSet:

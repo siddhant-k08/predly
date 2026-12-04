@@ -74,7 +74,6 @@ import {
   getResolveMarketInstructionAsync,
   getSetBorrowCurveInstructionAsync,
   getSetConfigInstructionAsync,
-  getSetKeeperRewardInstructionAsync,
   getSetMarketTierInstructionAsync,
   getSetPausedInstructionAsync,
   getSetRiskTierInstructionAsync,
@@ -103,7 +102,6 @@ import {
   parseResolveMarketInstruction,
   parseSetBorrowCurveInstruction,
   parseSetConfigInstruction,
-  parseSetKeeperRewardInstruction,
   parseSetMarketTierInstruction,
   parseSetPausedInstruction,
   parseSetRiskTierInstruction,
@@ -147,7 +145,6 @@ import {
   type ParsedResolveMarketInstruction,
   type ParsedSetBorrowCurveInstruction,
   type ParsedSetConfigInstruction,
-  type ParsedSetKeeperRewardInstruction,
   type ParsedSetMarketTierInstruction,
   type ParsedSetPausedInstruction,
   type ParsedSetRiskTierInstruction,
@@ -161,7 +158,6 @@ import {
   type ResolveMarketAsyncInput,
   type SetBorrowCurveAsyncInput,
   type SetConfigAsyncInput,
-  type SetKeeperRewardAsyncInput,
   type SetMarketTierAsyncInput,
   type SetPausedAsyncInput,
   type SetRiskTierAsyncInput,
@@ -288,7 +284,6 @@ export enum VaultEvent {
   ConfigUpdated,
   FaucetMinted,
   InsuranceDrawn,
-  KeeperRewarded,
   LpDeposited,
   LpWithdrawn,
   MarginAdded,
@@ -368,17 +363,6 @@ export function identifyVaultEvent(
     )
   ) {
     return VaultEvent.InsuranceDrawn;
-  }
-  if (
-    containsBytes(
-      data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(
-        new Uint8Array([90, 33, 161, 53, 189, 69, 8, 10]),
-      ),
-      0,
-    )
-  ) {
-    return VaultEvent.KeeperRewarded;
   }
   if (
     containsBytes(
@@ -618,7 +602,6 @@ export enum VaultInstruction {
   ResolveMarket,
   SetBorrowCurve,
   SetConfig,
-  SetKeeperReward,
   SetMarketTier,
   SetPaused,
   SetRiskTier,
@@ -887,17 +870,6 @@ export function identifyVaultInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
-        new Uint8Array([72, 2, 226, 109, 200, 82, 237, 9]),
-      ),
-      0,
-    )
-  ) {
-    return VaultInstruction.SetKeeperReward;
-  }
-  if (
-    containsBytes(
-      data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([166, 75, 215, 167, 240, 185, 15, 114]),
       ),
       0,
@@ -1027,9 +999,6 @@ export type ParsedVaultInstruction<
   | ({
       instructionType: VaultInstruction.SetConfig;
     } & ParsedSetConfigInstruction<TProgram>)
-  | ({
-      instructionType: VaultInstruction.SetKeeperReward;
-    } & ParsedSetKeeperRewardInstruction<TProgram>)
   | ({
       instructionType: VaultInstruction.SetMarketTier;
     } & ParsedSetMarketTierInstruction<TProgram>)
@@ -1210,13 +1179,6 @@ export function parseVaultInstruction<TProgram extends string>(
       return {
         instructionType: VaultInstruction.SetConfig,
         ...parseSetConfigInstruction(instruction),
-      };
-    }
-    case VaultInstruction.SetKeeperReward: {
-      assertIsInstructionWithAccounts(instruction);
-      return {
-        instructionType: VaultInstruction.SetKeeperReward,
-        ...parseSetKeeperRewardInstruction(instruction),
       };
     }
     case VaultInstruction.SetMarketTier: {
@@ -1401,11 +1363,6 @@ export type VaultPluginInstructions = {
     input: SetConfigAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSetConfigInstructionAsync> &
-    SelfPlanAndSendFunctions;
-  setKeeperReward: (
-    input: SetKeeperRewardAsyncInput,
-    config?: { programAddress?: Address | HasAddress },
-  ) => ReturnType<typeof getSetKeeperRewardInstructionAsync> &
     SelfPlanAndSendFunctions;
   setMarketTier: (
     input: SetMarketTierAsyncInput,
@@ -1662,14 +1619,6 @@ export function vaultProgram(
             addSelfPlanAndSendFunctions(
               client,
               getSetConfigInstructionAsync(input, {
-                programAddress:
-                  instructionConfig?.programAddress ?? config.programAddress,
-              }),
-            ),
-          setKeeperReward: (input, instructionConfig) =>
-            addSelfPlanAndSendFunctions(
-              client,
-              getSetKeeperRewardInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

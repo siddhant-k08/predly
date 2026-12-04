@@ -59,7 +59,7 @@ pub mod vault {
         instructions::market::handle_create_market(ctx, market_id, source, source_id, close_ts, reduce_only_ts, risk_tier)
     }
 
-    pub fn close_market(ctx: Context<CloseMarket>) -> Result<()> {
+    pub fn close_market(ctx: Context<OperatorMarket>) -> Result<()> {
         instructions::market::handle_close_market(ctx)
     }
 
@@ -180,10 +180,6 @@ pub mod vault {
 
     pub fn set_market_tier(ctx: Context<SetMarketTier>, risk_tier: u8) -> Result<()> {
         instructions::admin::handle_set_market_tier(ctx, risk_tier)
-    }
-
-    pub fn set_keeper_reward(ctx: Context<SetKeeperReward>, reward: KeeperReward) -> Result<()> {
-        instructions::admin::handle_set_keeper_reward(ctx, reward)
     }
 
     pub fn reduce_position(

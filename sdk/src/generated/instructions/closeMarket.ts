@@ -46,7 +46,7 @@ export function getCloseMarketDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type CloseMarketInstruction<
   TProgram extends string = typeof VAULT_PROGRAM_ADDRESS,
-  TAccountCaller extends string | AccountMeta<string> = string,
+  TAccountOperator extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountMarket extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -54,10 +54,10 @@ export type CloseMarketInstruction<
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
-      TAccountCaller extends string
-        ? ReadonlySignerAccount<TAccountCaller> &
-            AccountSignerMeta<TAccountCaller>
-        : TAccountCaller,
+      TAccountOperator extends string
+        ? ReadonlySignerAccount<TAccountOperator> &
+            AccountSignerMeta<TAccountOperator>
+        : TAccountOperator,
       TAccountConfig extends string
         ? ReadonlyAccount<TAccountConfig>
         : TAccountConfig,
@@ -96,22 +96,26 @@ export function getCloseMarketInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type CloseMarketAsyncInput<
-  TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
+  TAccountOperator extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  caller: TAccountCaller;
+  operator: TAccountOperator;
   config?: TAccountConfig;
   market: TAccountMarket;
 };
 
 export async function getCloseMarketInstructionAsync<
-  TAccountCaller extends InstructionSignerInput,
+  TAccountOperator extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
-  input: CloseMarketAsyncInput<TAccountCaller, TAccountConfig, TAccountMarket>,
+  input: CloseMarketAsyncInput<
+    TAccountOperator,
+    TAccountConfig,
+    TAccountMarket
+  >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
@@ -119,8 +123,8 @@ export async function getCloseMarketInstructionAsync<
   CloseMarketInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
+      TAccountOperator,
+      InstructionAccountInputAddress<TAccountOperator>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -141,7 +145,11 @@ export async function getCloseMarketInstructionAsync<
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   const originalAccounts = {
-    caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
+    operator: {
+      value: input.operator ?? null,
+      isSigner: true,
+      isWritable: false,
+    },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
   };
@@ -156,7 +164,7 @@ export async function getCloseMarketInstructionAsync<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("caller", accounts.caller),
+      getAccountMeta("operator", accounts.operator),
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
     ],
@@ -165,8 +173,8 @@ export async function getCloseMarketInstructionAsync<
   } as CloseMarketInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
+      TAccountOperator,
+      InstructionAccountInputAddress<TAccountOperator>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -180,30 +188,30 @@ export async function getCloseMarketInstructionAsync<
 }
 
 export type CloseMarketInput<
-  TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
+  TAccountOperator extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  caller: TAccountCaller;
+  operator: TAccountOperator;
   config: TAccountConfig;
   market: TAccountMarket;
 };
 
 export function getCloseMarketInstruction<
-  TAccountCaller extends InstructionSignerInput,
+  TAccountOperator extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TProgramAddress extends Address = typeof VAULT_PROGRAM_ADDRESS,
 >(
-  input: CloseMarketInput<TAccountCaller, TAccountConfig, TAccountMarket>,
+  input: CloseMarketInput<TAccountOperator, TAccountConfig, TAccountMarket>,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
 ): CloseMarketInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<
-    TAccountCaller,
-    InstructionAccountInputAddress<TAccountCaller>
+    TAccountOperator,
+    InstructionAccountInputAddress<TAccountOperator>
   >,
   ResolvedInstructionAccountMeta<
     TAccountConfig,
@@ -223,7 +231,11 @@ export function getCloseMarketInstruction<
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   const originalAccounts = {
-    caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
+    operator: {
+      value: input.operator ?? null,
+      isSigner: true,
+      isWritable: false,
+    },
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
   };
@@ -234,7 +246,7 @@ export function getCloseMarketInstruction<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("caller", accounts.caller),
+      getAccountMeta("operator", accounts.operator),
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
     ],
@@ -243,8 +255,8 @@ export function getCloseMarketInstruction<
   } as CloseMarketInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
+      TAccountOperator,
+      InstructionAccountInputAddress<TAccountOperator>
     >,
     ResolvedInstructionAccountMeta<
       TAccountConfig,
@@ -263,7 +275,7 @@ export type ParsedCloseMarketInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    caller: TAccountMetas[0];
+    operator: TAccountMetas[0];
     config: TAccountMetas[1];
     market: TAccountMetas[2];
   };
@@ -296,7 +308,7 @@ export function parseCloseMarketInstruction<
   return {
     programAddress: instruction.programAddress,
     accounts: {
-      caller: getNextAccount(),
+      operator: getNextAccount(),
       config: getNextAccount(),
       market: getNextAccount(),
     },

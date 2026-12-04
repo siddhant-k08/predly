@@ -21,7 +21,6 @@ export * from "./resizePool";
 export * from "./resolveMarket";
 export * from "./setBorrowCurve";
 export * from "./setConfig";
-export * from "./setKeeperReward";
 export * from "./setMarketTier";
 export * from "./setPaused";
 export * from "./setRiskTier";
