@@ -90,3 +90,32 @@ test("docs search finds a section by its content and opens it", async ({ page })
   await expect(page.getByRole("heading", { level: 2, name: "Liquidation price" })).toBeInViewport();
 });
 
+test("a failed refresh keeps the market page and what was typed into the trade panel", async ({ page }) => {
+  await page.goto("/market");
+  await page.locator('a[href^="/market/"]').first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const margin = page.getByLabel(/^Margin/);
+  await margin.fill("37");
+  await page.route(/\/markets\/[1-9A-HJ-NP-Za-km-z]{32,44}$/, (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Service unavailable" }) }),
+  );
+  await expect(page.getByText(/Couldn't refresh this market/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(margin).toHaveValue("37");
+});
+
+test("the docs outline follows scrolling, fragment links and the end of the article", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The outline is only displayed on desktop.");
+  await page.goto("/docs/trading#quotes");
+  const outline = page.getByRole("navigation", { name: "On this page" });
+  const current = outline.locator('a[aria-current="location"]');
+  await expect(current).toHaveText("Quotes");
+  await page.locator("#fees").evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top + 80));
+  await expect(current).toHaveText("Fees");
+  await outline.getByRole("link", { name: "Position math" }).click();
+  await expect(current).toHaveText("Position math");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(current).toHaveText("Limits");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(current).toHaveText("Shares and prices");
+});

@@ -51,7 +51,7 @@ function Timing({ m, now }: { m: MarketDto; now: number }) {
 export default function MarketPage() {
   const { address } = useParams<{ address: string }>();
   const side = useSearchParams().get("side") === "no" ? 1 : 0;
-  const { data: m, isLoading, error, refetch } = useMarket(address);
+  const { data: m, isLoading, error, refetch, isRefetchError, dataUpdatedAt } = useMarket(address);
   const pricesShown = m !== undefined && !m.paused;
   const { data: history } = usePriceHistory(pricesShown ? address : undefined);
   const { data: trades, isLoading: tradesLoading } = useTrades(address);
@@ -73,7 +73,7 @@ export default function MarketPage() {
       </div>
     );
   }
-  if (error || !m) {
+  if (!m) {
     return (
       <div className="space-y-4">
         <BackLink />
@@ -116,6 +116,12 @@ export default function MarketPage() {
           )}
         </div>
       </div>
+
+      {isRefetchError && (
+        <p role="status" className="border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm">
+          Couldn&apos;t refresh this market; this is how it looked at {new Date(dataUpdatedAt).toLocaleTimeString()}. Retrying.
+        </p>
+      )}
 
       <StatStrip>
         <Stat label="Yes" value={<span className="text-yes">{cents(m.yes?.mark)}</span>} hint={m.paused ? "Trading paused" : sideHint(m.yes)} />
