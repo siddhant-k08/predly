@@ -7,6 +7,8 @@ import {
   createNoopSigner,
   createTransactionMessage,
   fetchEncodedAccount,
+  fetchEncodedAccounts,
+  assertAccountExists,
   getPublicKeyFromAddress,
   getSignatureFromTransaction,
   partiallySignTransaction,
@@ -29,8 +31,8 @@ import {
   decodeTransaction,
   encodeTransaction,
   faucetIx,
-  fetchMaybeMarket,
-  fetchPoolData,
+  decodeMarket,
+  decodePoolData,
   legacyLpInstruction,
   lpDepositIx,
   lpWithdrawIx,
@@ -220,7 +222,8 @@ export class CoSigner {
     extra: Partial<Pending>,
   ): Promise<{ txId: string; transaction: string; expiresAt: number }> {
     this.rateLimit(owner);
-    const { value: bh } = await this.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+    // Wallets can simulate against a different RPC at finalized commitment.
+    const { value: bh } = await this.rpc.getLatestBlockhash({ commitment: "finalized" }).send();
     const message = pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayer(this.sponsor.address, m),
@@ -303,11 +306,13 @@ export class CoSigner {
           (best ? ` Use ${Number(best) / 10_000}x or less.` : ""),
       );
     }
-    const pool = await fetchPoolData(this.rpc, this.protocol.pool);
+    const [poolAccount, marketAccount] = await fetchEncodedAccounts(this.rpc, [this.protocol.pool, market] as const, { commitment: "confirmed" });
+    assertAccountExists(poolAccount);
+    const pool = decodePoolData(poolAccount.data);
+    const onchainMarket = decodeMarket(marketAccount);
     const free = pool.lpAssets - pool.reserved;
     if (o.maxPayout > free) throw new HttpError(409, "Pool cannot cover this position's max payout");
     const cap = (pool.lpAssets * BigInt(cfg.marketCapBps)) / 10_000n;
-    const onchainMarket = await fetchMaybeMarket(this.rpc, market);
     const reserved = onchainMarket.exists ? onchainMarket.data.reserved : 0n;
     if (reserved + o.maxPayout > cap)
       throw new HttpError(409, `Market exposure cap reached (max ${(Number(cap - reserved) / 1e6).toFixed(2)} devnet test USDC payout left)`);
@@ -785,7 +790,7 @@ export class CoSigner {
       const err = toTransactionError(e, signature);
       const expired = e instanceof TransactionExpiredError;
       this.finish(p.id, expired ? "expired" : "failed", expired ? EXPIRED_MESSAGE : err.message);
-      this.log.warn("submit failed", { kind: p.kind, owner: p.owner, signature, err: err.message, code: err.programErrorCode });
+      this.log.warn("submit failed", { kind: p.kind, owner: p.owner, signature, err: err.message, code: err.programErrorCode, logs: err.logs?.slice(-8) });
       throw new HttpError(expired ? 409 : 422, expired ? EXPIRED_MESSAGE : err.message, {
         code: err.programErrorCode,
         logs: err.logs?.slice(-12),

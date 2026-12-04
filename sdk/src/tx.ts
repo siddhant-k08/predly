@@ -14,6 +14,8 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
   type Address,
   type Instruction,
   type RpcTransport,
@@ -235,7 +237,8 @@ function customCodeFromTxError(err: unknown): number | undefined {
 export function vaultErrorMessage(code: number | undefined): string | undefined {
   if (code === undefined || code < 6000 || code > 6100) return undefined;
   try {
-    return getVaultErrorMessage(code as VaultError);
+    const message = getVaultErrorMessage(code as VaultError);
+    return message === "Error message not available in production bundles." ? undefined : message;
   } catch {
     return undefined;
   }
@@ -250,8 +253,15 @@ export function toTransactionError(e: unknown, signature?: string): TransactionF
   }
   let logs: readonly string[] | undefined;
   let code: number | undefined;
+  const preflight = isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE);
+  let reason: string | undefined;
   let cur: unknown = e;
   for (let depth = 0; cur && depth < 6; depth++) {
+    if (preflight && cur !== e && cur instanceof Error) {
+      reason = isSolanaError(cur, SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND)
+        ? "The RPC could not find this transaction’s blockhash. Request a fresh transaction and sign again."
+        : cur.message;
+    }
     const ctx = (cur as { context?: Record<string, unknown> }).context;
     if (ctx) {
       if (!logs && Array.isArray(ctx.logs)) logs = ctx.logs as string[];
@@ -268,5 +278,6 @@ export function toTransactionError(e: unknown, signature?: string): TransactionF
   }
   const friendly = vaultErrorMessage(code);
   const base = e instanceof Error ? e.message : String(e);
-  return new TransactionFailedError(friendly ?? base, signature, logs, code);
+  const programMessage = logs?.find(line => line.includes("Error Message:"))?.split("Error Message:").at(-1)?.trim();
+  return new TransactionFailedError(friendly ?? programMessage ?? reason ?? base, signature, logs, code);
 }

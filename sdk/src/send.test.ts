@@ -10,6 +10,7 @@ import {
   signTransactionMessageWithSigners,
   SolanaError,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
   type Blockhash,
   type Transaction,
 } from "@solana/kit";
@@ -154,4 +155,13 @@ test("the outcome of a signature: confirmed, failed, still pending, or expired",
   assert.deepEqual(await at({ err: null, confirmationStatus: "processed" }, LAST_VALID + 1n), { status: "pending" });
   assert.deepEqual(await at(null, 1n), { status: "pending" });
   assert.deepEqual(await at(null, LAST_VALID + 1n), { status: "expired" });
+});
+
+test("a simulation error retains the blockhash failure reported by the RPC", () => {
+  const err = new SolanaError(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE, {
+    cause: new SolanaError(SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND),
+  } as never);
+  const failure = toTransactionError(err, "signature");
+  assert.match(failure.message, /blockhash/i);
+  assert.equal(failure.signature, "signature");
 });

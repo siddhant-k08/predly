@@ -109,14 +109,19 @@ async function waitForOutcome(txId: string, signed: string | null, known?: strin
   throw new TxUnconfirmedError(UNCONFIRMED, signature);
 }
 
+export type TxStage = "Preparing transaction…" | "Waiting for wallet…" | "Confirming…";
+
 export async function runServerTx<T extends { txId: string; transaction: string }>(
   sign: SignFn,
   path: string,
   body: Record<string, unknown>,
-  opts: { onPending?: () => void } = {},
+  opts: { onPending?: () => void; onStage?: (stage: TxStage) => void } = {},
 ): Promise<{ built: T; signature: string }> {
+  opts.onStage?.("Preparing transaction…");
   const built = await postJson<T>(path, body);
+  opts.onStage?.("Waiting for wallet…");
   const signed = await sign(built.transaction);
+  opts.onStage?.("Confirming…");
   const txId = built.txId;
   rememberPending({ txId, path, signed, createdAt: Date.now(), market: typeof body.market === "string" ? body.market : undefined });
   activeTx.add(txId);

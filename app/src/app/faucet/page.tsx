@@ -8,7 +8,7 @@ import { useState } from "react";
 import { PENDING_TOAST, txErrorToast, useToast } from "@/components/toast";
 import { Button, Card, CardHeader, focusRing, PageHeader, Stat } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { runServerTx } from "@/lib/api";
+import { runServerTx, type TxStage } from "@/lib/api";
 import { amount, cn, COLLATERAL, money } from "@/lib/format";
 import { useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 
@@ -20,6 +20,7 @@ export default function FaucetPage() {
   const { data: balance } = useUsdcBalance(wallet?.address);
   const toast = useToast();
   const qc = useQueryClient();
+  const [stage, setStage] = useState<TxStage | null>(null);
   const [busy, setBusy] = useState<bigint | null>(null);
   const [error, setError] = useState<string | null>(null);
   const limit = cfg ? BigInt(cfg.params.faucetDailyLimit) : 1_000n * USD;
@@ -30,7 +31,7 @@ export default function FaucetPage() {
     setError(null);
     try {
       const { signature } = await runServerTx(
-        wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (whole * USD).toString() }, { onPending: () => toast(PENDING_TOAST) },
+        wallet.sign, "/tx/faucet", { owner: wallet.address, amount: (whole * USD).toString() }, { onStage: setStage, onPending: () => toast(PENDING_TOAST) },
       );
       toast({ kind: "success", title: `Received ${money(whole * USD, 0)}`, signature });
     } catch (e) {
@@ -38,6 +39,7 @@ export default function FaucetPage() {
       toast(txErrorToast(e, "Faucet failed"));
     } finally {
       setBusy(null);
+      setStage(null);
       void qc.invalidateQueries({ queryKey: ["balance"] });
     }
   }
@@ -70,6 +72,7 @@ export default function FaucetPage() {
                     </Button>
                   ))}
                 </div>
+                {stage && <p role="status" className="text-xs text-muted-foreground">{stage}</p>}
                 {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
                 <p className="text-xs text-muted-foreground">
                   Next:{" "}

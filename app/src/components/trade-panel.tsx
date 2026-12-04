@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Flame } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
-import { runServerTx } from "@/lib/api";
+import { type TxStage, runServerTx } from "@/lib/api";
 import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, money, parseUsd, pct, signedAmount } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
@@ -48,7 +48,8 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
   const [outcome, setOutcome] = useState<0 | 1>(initialOutcome);
   const [amount, setAmount] = useState("100");
   const [levPick, setLevPick] = useState(DEFAULT_LEVERAGE);
-  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<TxStage | null>(null);
+  const busy = stage !== null;
   const pendingOpen = useSyncExternalStore(subscribePending, () => pendingOpenOn(market.address), () => null);
   const [error, setError] = useState<string | null>(null);
 
@@ -165,7 +166,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
 
   async function submit() {
     if (!wallet || marginIn === null || problem) return;
-    setBusy(true);
+    setStage("Preparing transaction…");
     setError(null);
     try {
       const { built, signature } = await runServerTx<OpenQuote>(wallet.sign, "/tx/open", {
@@ -175,7 +176,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
         marginIn: marginIn.toString(),
         leverageBps: Math.round(leverage * 10_000),
         ...(entryPrice !== null && cfg ? { maxPrice: priceLimit("open", entryPrice, cfg.slippageBps).toString() } : {}),
-      }, { onPending: () => toast(PENDING_TOAST) });
+      }, { onStage: setStage, onPending: () => toast(PENDING_TOAST) });
       toast({
         kind: "success",
         title: `Opened ${leverage}x ${outcome === 0 ? "YES" : "NO"} at ${cents(built.price)}`,
@@ -186,7 +187,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       setError(e instanceof Error ? e.message : "Transaction failed");
       toast(txErrorToast(e, "Couldn't open the position"));
     } finally {
-      setBusy(false);
+      setStage(null);
       void qc.invalidateQueries({ queryKey: ["positions"] });
       void qc.invalidateQueries({ queryKey: ["balance"] });
       void qc.invalidateQueries({ queryKey: ["market", market.address] });
@@ -355,7 +356,7 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       ) : wallet ? (
         <div className="space-y-2">
           <Button type="submit" size="lg" variant={outcome === 0 ? "yes" : "no"} className="w-full" loading={busy} disabled={!!problem}>
-            {busy ? "Confirming…" : `Open ${leverage}x ${sideName}`}
+            {stage ?? `Open ${leverage}x ${sideName}`}
           </Button>
           {problem === NOT_ENOUGH && (
             <p className="text-xs text-muted-foreground">

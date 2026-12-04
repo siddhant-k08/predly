@@ -35,7 +35,7 @@ export function useServiceConfig() {
 export function useRpc() {
   const { data } = useServiceConfig();
   const url = process.env.NEXT_PUBLIC_RPC_URL ?? data?.rpcUrl;
-  return useMemo(() => (url ? createRpc(url) : null), [url]);
+  return useMemo(() => (url ? createRpc(url, { retries: 1 }) : null), [url]);
 }
 
 export function useMarkets() {
@@ -74,6 +74,8 @@ export function usePositions(owner: Address | undefined) {
     queryKey: ["positions", owner],
     queryFn: () => fetchPositions(rpc!, { owner }, address(cfg!.programId)),
     enabled: !!owner && !!rpc && !!cfg,
+    staleTime: 4_000,
+    retry: false, // The RPC transport already retries; the next poll can recover.
     refetchInterval: 4_000,
   });
 }
@@ -85,6 +87,8 @@ export function usePool() {
     queryKey: ["pool"],
     queryFn: () => loadPool(rpc!, address(cfg!.programId)),
     enabled: !!rpc && !!cfg,
+    staleTime: 5_000,
+    retry: false, // The RPC transport already retries; the next poll can recover.
     refetchInterval: 5_000,
   });
 }
@@ -95,7 +99,9 @@ export function useTokenBalance(owner: Address | undefined, mint: string | undef
     queryKey: ["balance", owner, mint],
     queryFn: async () => fetchTokenBalance(rpc!, await findAta(owner!, address(mint!))),
     enabled: !!owner && !!mint && !!rpc,
-    refetchInterval: 5_000,
+    staleTime: 15_000,
+    retry: false, // The RPC transport already retries; the next poll can recover.
+    refetchInterval: (query) => query.state.error ? 30_000 : 15_000,
   });
 }
 
