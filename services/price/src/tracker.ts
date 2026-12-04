@@ -13,6 +13,7 @@ import {
 } from "@solpred/common";
 import { fetchAllMarkets, MarketStatus, PRICE_SCALE, type Market, type SolanaRpc } from "@solpred/sdk";
 import type { PriceHistory } from "./history";
+import { BackfillQueue } from "./backfill";
 import { finished, MarketInfoStore, needsInfo } from "./market-info";
 
 export type MarkSnapshot = {
@@ -46,6 +47,7 @@ async function mapLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<void
 export class MarketTracker extends EventEmitter {
   readonly markets = new Map<string, MarketView>();
   private stops: (() => void)[] = [];
+  private readonly backfills = new BackfillQueue(2);
 
   constructor(
     private readonly rpc: SolanaRpc,
@@ -97,12 +99,15 @@ export class MarketTracker extends EventEmitter {
       if (!adapter) continue;
       const kept = finished(acc.data.status) ? this.infoStore.get(acc.address) : undefined;
       if (kept) view.info = kept;
-      if (!prev && adapter.fetchHistory && !finished(acc.data.status) && this.history.get(acc.address).length === 0) {
-        void this.backfillHistory(view, adapter);
-      }
+      if (!prev && adapter.fetchHistory && !finished(acc.data.status) && this.history.get(acc.address).length === 0) this.backfills.add(acc.address);
       if (needsInfo({ status: acc.data.status, info: view.info, infoAt: view.infoAt, kept: kept !== undefined }, now)) due.push({ view, adapter });
     }
     for (const key of [...this.markets.keys()]) if (!seen.has(key)) this.markets.delete(key);
+    this.backfills.keepOnly(new Set([...this.markets.values()].filter((v) => !finished(v.onchain.status)).map((v) => v.address)));
+    void this.backfills.run(
+      (market) => this.backfillHistory(market),
+      (market, e) => this.log.warn("history backfill failed; it is retried on a later pass", { market, err: e as Error, pausedForMs: this.backfills.pausedFor() }),
+    );
     await mapLimit(due, 4, async ({ view, adapter }) => {
       try {
         const status = view.onchain.status;
@@ -115,15 +120,14 @@ export class MarketTracker extends EventEmitter {
     });
   }
 
-  private async backfillHistory(view: MarketView, adapter: SourceAdapter): Promise<void> {
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      const points = await adapter.fetchHistory!(view.onchain.sourceId, now - 12 * 3600, now);
-      const n = this.history.backfill(view.address, points);
-      if (n) this.log.info("backfilled price history from source", { market: view.address, sourceId: view.onchain.sourceId, points: n });
-    } catch (e) {
-      this.log.warn("history backfill failed", { sourceId: view.onchain.sourceId, err: e as Error });
-    }
+  private async backfillHistory(market: string): Promise<void> {
+    const view = this.markets.get(market);
+    const adapter = view ? this.sources.get(view.onchain.source) : undefined;
+    if (!view || !adapter?.fetchHistory) return;
+    const now = Math.floor(Date.now() / 1000);
+    const points = await adapter.fetchHistory(view.onchain.sourceId, now - 12 * 3600, now);
+    const n = this.history.backfill(view.address, points);
+    if (n) this.log.info("backfilled price history from source", { market: view.address, sourceId: view.onchain.sourceId, points: n });
   }
 
   private guardConfig() {

@@ -44,6 +44,14 @@ export type Logger = ReturnType<typeof createLogger>;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
+  if (!header) return undefined;
+  const secs = Number(header);
+  if (Number.isFinite(secs) && secs >= 0) return secs * 1000;
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
+
 export async function fetchJson<T>(
   url: string,
   opts: { retries?: number; timeoutMs?: number; init?: RequestInit } = {},
@@ -56,7 +64,7 @@ export async function fetchJson<T>(
     try {
       const res = await fetch(url, { ...opts.init, signal: ctrl.signal });
       if (res.status === 404) throw Object.assign(new Error(`404 ${url}`), { status: 404, fatal: true });
-      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${url}`), { status: res.status });
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${url}`), { status: res.status, retryAfterMs: retryAfterMs(res.headers.get("retry-after")) });
       return (await res.json()) as T;
     } catch (e) {
       lastErr = e;
