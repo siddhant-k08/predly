@@ -14,11 +14,15 @@ export class ApiError extends Error {
   }
 }
 
-async function parse<T>(res: Response): Promise<T> {
+export const REQUEST_DEADLINES = { readMs: 15_000, writeMs: 20_000 };
+const TIMED_OUT = "The service didn't answer in time. Try again.";
+
+async function parse<T>(res: Response, signal: AbortSignal): Promise<T> {
   let body: unknown = null;
   try {
     body = await res.json();
   } catch {
+    if (signal.aborted) throw new ApiError(TIMED_OUT, 0, { timedOut: true });
   }
   if (!res.ok) {
     const b = (body ?? {}) as { error?: string };
@@ -27,28 +31,33 @@ async function parse<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-export async function getJson<T>(url: string): Promise<T> {
-  let res: Response;
+async function call<T>(url: string, init: RequestInit, timeoutMs: number, unreachable: string): Promise<T> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), timeoutMs);
   try {
-    res = await fetch(url, { cache: "no-store" });
-  } catch {
-    throw new ApiError("Can't reach the service. Is it running?", 0);
+    let res: Response;
+    try {
+      res = await fetch(url, { ...init, signal: deadline.signal });
+    } catch {
+      throw deadline.signal.aborted ? new ApiError(TIMED_OUT, 0, { timedOut: true }) : new ApiError(unreachable, 0);
+    }
+    return await parse<T>(res, deadline.signal);
+  } finally {
+    clearTimeout(timer);
   }
-  return parse<T>(res);
+}
+
+export async function getJson<T>(url: string): Promise<T> {
+  return call<T>(url, { cache: "no-store" }, REQUEST_DEADLINES.readMs, "Can't reach the service. Is it running?");
 }
 
 export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${PRICE_URL}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError("Can't reach the price service. Is it running?", 0);
-  }
-  return parse<T>(res);
+  return call<T>(
+    `${PRICE_URL}${path}`,
+    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+    REQUEST_DEADLINES.writeMs,
+    "Can't reach the price service. Is it running?",
+  );
 }
 
 export type SignFn = (txBase64: string) => Promise<string>;

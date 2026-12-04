@@ -13,16 +13,28 @@ Object.assign(globalThis, {
   },
 });
 const api = await import("./api");
+Object.assign(api.REQUEST_DEADLINES, { readMs: 200, writeMs: 200 });
 const pending = await import("./pending-tx");
 const stored = () => pending.pendingTxs().map((p) => p.txId);
 
-type Reply = { status: number; body: unknown } | "network";
+type Reply = { status: number; body: unknown } | "network" | "silent" | "silent-body";
+const aborted = () => new DOMException("The operation was aborted.", "AbortError");
 function serve(routes: Record<string, Reply[]>) {
   const seen: string[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${new URL(url).pathname}`;
     seen.push(key);
     const r = routes[key]?.shift();
+    if (r === "silent") return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(aborted()), { once: true }));
+    if (r === "silent-body") {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"txId":'));
+          init?.signal?.addEventListener("abort", () => c.error(aborted()), { once: true });
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (!r || r === "network") throw new TypeError("fetch failed");
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
@@ -172,4 +184,37 @@ test("an open stays pending on its market until it settles, so a second open the
   pending.forgetPending("t1");
   assert.equal(pending.pendingOpenOn("MarketA", t), null, "once it settles, opening is allowed again");
   stop();
+});
+
+test("a build that never answers stops waiting, says so, and leaves nothing to reconcile", async () => {
+  const before = stored().length;
+  serve({ "POST /tx/open": ["silent"] });
+  const started = Date.now();
+  await assert.rejects(api.runServerTx(sign, "/tx/open", {}), (e: unknown) => e instanceof api.ApiError && e.status === 0 && /didn't answer in time/.test(e.message));
+  assert.ok(Date.now() - started < 2_000);
+  assert.equal(stored().length, before);
+});
+
+test("a submit that never answers is reconciled by its ID, without sending it twice", async () => {
+  const seen = serve({
+    "POST /tx/open": [built],
+    "POST /tx/submit": ["silent"],
+    "GET /tx/status": [{ status: 200, body: { txId: "t1", status: "confirmed", signature: "S7" } }],
+  });
+  assert.equal((await api.runServerTx(sign, "/tx/open", {})).signature, "S7");
+  assert.equal(seen.filter((k) => k === "POST /tx/submit").length, 1);
+});
+
+test("a status check that never answers is asked again within the confirmation wait", async () => {
+  serve({
+    "POST /tx/open": [built],
+    "POST /tx/submit": [{ status: 202, body: { txId: "t1", signature: "S8", status: "pending" } }],
+    "GET /tx/status": ["silent", { status: 200, body: { txId: "t1", status: "confirmed", signature: "S8" } }],
+  });
+  assert.equal((await api.runServerTx(sign, "/tx/open", {})).signature, "S8");
+});
+
+test("a reply whose body never finishes times out instead of reading as empty", async () => {
+  serve({ "GET /markets": ["silent-body"] });
+  await assert.rejects(api.getJson(`${api.PRICE_URL}/markets`), (e: unknown) => e instanceof api.ApiError && /didn't answer in time/.test(e.message));
 });
