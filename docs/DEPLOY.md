@@ -148,8 +148,8 @@ owner, when:
 - the backend's `/status` or `/markets` cannot be read, or a service is stopped, unhealthy or failing
   at its work, or the supervisor has raised an alert;
 - the operator, sponsor or deployer wallet is below `LOW_BALANCE_SOL`;
-- fewer than 3 markets are open, or no market has resolved for 30 hours (daily markets resolve every
-  day);
+- fewer than 3 markets are open, or no market has resolved with a winner for 30 hours (a void
+  does not count; daily markets resolve every day);
 - the web app's home page or `/market` does not answer 200.
 
 Run it by hand with `node --experimental-strip-types scripts/src/uptime.ts` (`BACKEND_URL`,

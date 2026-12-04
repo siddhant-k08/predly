@@ -52,7 +52,7 @@ test("every kind of trouble is named", () => {
     "operator wallet balance unreadable: rpc down",
     "alert: price keeps exiting",
     "only 1 markets open (want 3)",
-    "no market resolved for 40.0 h (want one every 30 h)",
+    "no market resolved with a winner for 40.0 h (want one every 30 h)",
     "https://app/market answered 500",
     "https://app answered nothing",
   ]);
@@ -63,5 +63,14 @@ test("an unreachable backend is a problem, not a crash", () => {
     "backend status unreachable: fetch failed",
     "markets unreadable: HTTP 502",
   ]);
-  assert.deepEqual(uptimeProblems(healthy({ markets: [{ status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }] })), ["no market has resolved yet"]);
+  assert.deepEqual(uptimeProblems(healthy({ markets: [{ status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }] })), ["no market has resolved with a winner yet"]);
+});
+
+test("a voided market is not a result: two real devnet markets, a void 26 h ago and the last winner 31 h ago", () => {
+  const voided = { status: "Voided", resolvedTs: "1796313600", winningOutcome: 255 };
+  const won = { status: "Settled", resolvedTs: "1796295770", winningOutcome: 1 };
+  const nowSecs = Number(won.resolvedTs) + 31 * 3_600;
+  const active = [{ status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }, { status: "Active", resolvedTs: "0" }];
+  assert.deepEqual(uptimeProblems(healthy({ nowSecs, markets: [...active, voided, won] })), ["no market resolved with a winner for 31.0 h (want one every 30 h)"]);
+  assert.deepEqual(uptimeProblems(healthy({ nowSecs: nowSecs - 2 * 3_600, markets: [...active, voided, won] })), []);
 });

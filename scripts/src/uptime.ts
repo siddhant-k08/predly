@@ -1,7 +1,10 @@
 export type ChildStatus = { name: string; running: boolean; healthy: boolean | null; work?: string[] };
 export type WalletStatus = { label: string; address: string; sol: string | null; low: boolean; error: string | null };
 export type SupervisorStatus = { ok: boolean; children: ChildStatus[]; wallets: WalletStatus[]; alerts: { text?: string; key?: string }[] };
-export type MarketSummary = { status: string; resolvedTs: string };
+export type MarketSummary = { status: string; resolvedTs: string; winningOutcome?: number };
+
+const decided = (m: MarketSummary) =>
+  Number(m.resolvedTs) > 0 && m.status !== "Voided" && (m.winningOutcome === undefined || m.winningOutcome === 0 || m.winningOutcome === 1);
 
 export type UptimeInput = {
   status: SupervisorStatus | null;
@@ -35,11 +38,11 @@ export function uptimeProblems(i: UptimeInput): string[] {
   else if (!i.tradingPaused) {
     const active = i.markets.filter((m) => m.status === "Active").length;
     if (active < i.minActiveMarkets) out.push(`only ${active} markets open (want ${i.minActiveMarkets})`);
-    const resolved = i.markets.map((m) => Number(m.resolvedTs)).filter((t) => t > 0);
+    const resolved = i.markets.filter(decided).map((m) => Number(m.resolvedTs));
     const latest = resolved.length ? Math.max(...resolved) : 0;
     const hours = latest ? (i.nowSecs - latest) / 3_600 : Infinity;
     if (hours > i.maxHoursWithoutResult)
-      out.push(latest ? `no market resolved for ${hours.toFixed(1)} h (want one every ${i.maxHoursWithoutResult} h)` : "no market has resolved yet");
+      out.push(latest ? `no market resolved with a winner for ${hours.toFixed(1)} h (want one every ${i.maxHoursWithoutResult} h)` : "no market has resolved with a winner yet");
   }
   for (const p of i.pages) if (p.status !== 200) out.push(`${p.url} answered ${p.status ?? "nothing"}`);
   return out;
