@@ -30,8 +30,12 @@ test("every() records its heartbeats", async () => {
     n += 1;
     if (n === 2) throw new Error("boom");
   }, undefined, "loop");
-  await new Promise((r) => setTimeout(r, 60));
-  stop();
+  try {
+    const deadline = Date.now() + 5_000;
+    while (n < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    stop();
+  }
   const r = healthReport(60_000);
   assert.equal(r.ok, true);
   assert.ok(n >= 3 && r.loops.loop !== undefined);
@@ -40,15 +44,17 @@ test("every() records its heartbeats", async () => {
 test("the health endpoint answers 200 while healthy and 503 when stuck", async () => {
   resetBeats();
   beatStart("tick");
-  const server = serveHealth(0, 50);
-  await new Promise((r) => server.once("listening", r));
-  const port = (server.address() as { port: number }).port;
-  const res = await fetch(`http://127.0.0.1:${port}/health`);
-  assert.equal(res.status, 200);
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 503);
-  assert.equal((await fetch(`http://127.0.0.1:${port}/other`)).status, 404);
-  server.close();
+  const server = serveHealth(0, 60_000);
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const port = (server.address() as { port: number }).port;
+    assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    beatStart("tick", Date.now() - 60_001);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 503);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/other`)).status, 404);
+  } finally {
+    server.close();
+  }
 });
 
 test("a loop that keeps failing stays alive but reports a work problem", () => {
@@ -102,14 +108,17 @@ test("the health endpoint keeps answering 200 while work fails, with the problem
   beatStart("tick");
   for (let i = 0; i < 3; i++) workFail("liquidations", new Error("blockhash not found"));
   const server = serveHealth(0, 60_000);
-  await new Promise((r) => server.once("listening", r));
-  const port = (server.address() as { port: number }).port;
-  const res = await fetch(`http://127.0.0.1:${port}/health`);
-  assert.equal(res.status, 200);
-  const body = (await res.json()) as { work: { ok: boolean; problems: string[] } };
-  assert.equal(body.work.ok, false);
-  assert.match(body.work.problems[0] ?? "", /^liquidations failed 3 times in a row/);
-  server.close();
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const port = (server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { work: { ok: boolean; problems: string[] } };
+    assert.equal(body.work.ok, false);
+    assert.match(body.work.problems[0] ?? "", /^liquidations failed 3 times in a row/);
+  } finally {
+    server.close();
+  }
 });
 
 test("a keypair loads from inline JSON, and errors never echo an inline key", async () => {
