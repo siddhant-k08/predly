@@ -15,6 +15,7 @@ import { CoSigner } from "./cosign";
 import { PriceHistory } from "./history";
 import { createInternalServer, createServer } from "./server";
 import { stalePriceProblem } from "./stale";
+import { MarketInfoStore } from "./market-info";
 import { MarketTracker } from "./tracker";
 
 const log = createLogger("price");
@@ -40,8 +41,7 @@ async function main() {
 
   const history = new PriceHistory(path.join(REPO_ROOT, "data/price-history"));
   const rights = dataRightsFrom();
-  const tracker = new MarketTracker(rpc, env, createSourceRegistry(env, rights), history, log, rights);
-  await tracker.start();
+  const tracker = new MarketTracker(rpc, env, createSourceRegistry(env, rights), history, log, rights, new MarketInfoStore(path.join(REPO_ROOT, "data/market-info.json")));
 
   const cosigner = new CoSigner(rpc, env, getProtocol, priceSigner, sponsor, tracker, log, path.join(REPO_ROOT, "data"), rights);
   const app = await createServer({
@@ -62,6 +62,7 @@ async function main() {
     const internal = await createInternalServer({ env, tracker });
     await internal.listen({ port: internalPort, host: "127.0.0.1" });
   }
+  tracker.start();
   const staleAlertSecs = Number(process.env.STALE_ALERT_SECS ?? 300);
   setInterval(() => {
     const problem = stalePriceProblem(tracker.list().filter((v) => !sourcePaused(rights, v.onchain.source)), Date.now() / 1000, staleAlertSecs);
@@ -77,7 +78,6 @@ async function main() {
     operator: protocol.operator,
     sponsor: sponsor.address,
     priceSigner: priceSigner.address,
-    markets: tracker.markets.size,
     pausedSources: rights.sources,
     internalPort: internalPort || null,
   });

@@ -1,0 +1,18 @@
+{
+  "market": "1iYjEZtF3NogJZtWJcz3QGmzWR3pH3VqLwo5n8mbcSR",
+  "info": {
+    "source": 1,
+    "sourceId": "KXSOLD-26DEC0318-T69.9999",
+    "title": "SOL price on Dec 3, 2026 at 6pm EST?",
+    "yesLabel": "$70 or above",
+    "noLabel": "Not $70 or above",
+    "closeTime": 1796338800,
+    "status": "resolved",
+    "result": 1,
+    "url": "https://kalshi.com/markets/kxsold/sol-directional/kxsold-26dec0318",
+    "apiUrl": "https://api.elections.kalshi.com/trade-api/v2/markets/KXSOLD-26DEC0318-T69.9999/orderbook",
+    "group": "KXSOLD-26DEC0318",
+    "lastYesBid": 0,
+    "lastYesAsk": 1
+  }
+}

@@ -13,15 +13,14 @@ async function main() {
   const rpc = createRpc(env.rpcUrl);
   const ingestor = new Ingestor(rpc, db, env.programId, log);
 
-  await ingestor.syncOnce();
-  const pollMs = Number(process.env.INDEXER_POLL_MS ?? 2_000);
-  every(pollMs, async () => {
-    await ingestor.syncOnce();
-  }, log, "sync", pollMs);
-
   const app = await createApi(db);
   await app.listen({ port: env.indexerPort, host: "0.0.0.0" });
   log.info("indexer listening", { port: env.indexerPort, db: db.kind, program: env.programId });
+
+  const pollMs = Number(process.env.INDEXER_POLL_MS ?? 2_000);
+  every(pollMs, async () => {
+    await ingestor.syncOnce();
+  }, log, "sync");
 }
 
 main().catch((e) => {

@@ -13,6 +13,7 @@ import {
 } from "@solpred/common";
 import { fetchAllMarkets, MarketStatus, PRICE_SCALE, type Market, type SolanaRpc } from "@solpred/sdk";
 import type { PriceHistory } from "./history";
+import { finished, MarketInfoStore, needsInfo } from "./market-info";
 
 export type MarkSnapshot = {
   yes: OutcomeMark;
@@ -53,15 +54,14 @@ export class MarketTracker extends EventEmitter {
     private readonly history: PriceHistory,
     private readonly log: Logger,
     private readonly rights?: DataRights,
+    private readonly infoStore = new MarketInfoStore(),
   ) {
     super();
   }
 
-  async start() {
-    await this.refreshMarkets();
-    await this.pollPrices();
-    this.stops.push(every(15_000, () => this.refreshMarkets(), this.log, "refreshMarkets", 15_000));
-    this.stops.push(every(this.env.pollIntervalMs, () => this.pollPrices(), this.log, "pollPrices", this.env.pollIntervalMs));
+  start() {
+    this.stops.push(every(15_000, () => this.refreshMarkets(), this.log, "refreshMarkets"));
+    this.stops.push(every(this.env.pollIntervalMs, () => this.pollPrices(), this.log, "pollPrices"));
   }
 
   stop() {
@@ -83,6 +83,8 @@ export class MarketTracker extends EventEmitter {
   async refreshMarkets(): Promise<void> {
     const accounts = await fetchAllMarkets(this.rpc, this.env.programId);
     const seen = new Set<string>();
+    const due: { view: MarketView; adapter: SourceAdapter }[] = [];
+    const now = Date.now();
     for (const acc of accounts) {
       const paused = sourcePaused(this.rights, acc.data.source);
       const adapter = paused ? undefined : this.sources.get(acc.data.source);
@@ -93,19 +95,24 @@ export class MarketTracker extends EventEmitter {
       view.onchain = acc.data;
       this.markets.set(acc.address, view);
       if (!adapter) continue;
-      if (!prev && adapter.fetchHistory) void this.backfillHistory(view, adapter);
-      const stale = !view.info || Date.now() - (view.infoAt ?? 0) > 60_000;
-      if (stale) {
-        try {
-          view.info = await adapter.fetchMarket(acc.data.sourceId);
-          view.infoAt = Date.now();
-        } catch (e) {
-          view.error = `metadata: ${(e as Error).message}`;
-        }
+      const kept = finished(acc.data.status) ? this.infoStore.get(acc.address) : undefined;
+      if (kept) view.info = kept;
+      if (!prev && adapter.fetchHistory && !finished(acc.data.status) && this.history.get(acc.address).length === 0) {
+        void this.backfillHistory(view, adapter);
       }
-      this.markets.set(acc.address, view);
+      if (needsInfo({ status: acc.data.status, info: view.info, infoAt: view.infoAt, kept: kept !== undefined }, now)) due.push({ view, adapter });
     }
     for (const key of [...this.markets.keys()]) if (!seen.has(key)) this.markets.delete(key);
+    await mapLimit(due, 4, async ({ view, adapter }) => {
+      try {
+        const status = view.onchain.status;
+        view.info = await adapter.fetchMarket(view.onchain.sourceId);
+        view.infoAt = Date.now();
+        if (finished(status)) this.infoStore.keep(view.address, view.info);
+      } catch (e) {
+        view.error = `metadata: ${(e as Error).message}`;
+      }
+    });
   }
 
   private async backfillHistory(view: MarketView, adapter: SourceAdapter): Promise<void> {
