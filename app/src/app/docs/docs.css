@@ -38,6 +38,8 @@
 .doc-search kbd { margin-left:auto; border:1px solid var(--line); border-radius:5px; padding: 1px 4px; }
 .doc-aside nav { margin-top: 24px; }
 .doc-aside nav a { display:block; padding:4px 12px; border-left:2px solid var(--line); font-size:13px; color:var(--soft); }
+.doc-aside a[aria-current="location"] { color:var(--blue); border-left-color:var(--blue); font-weight:600; }
+.doc-outline-links { max-height:calc(100dvh - 146px); overflow-y:auto; }
 .doc-cards { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px; margin-top:20px; }
 .doc-cards a { border:1px solid var(--line); border-radius:14px; padding:18px; }
 .doc-cards strong { display:block; margin:2px 0 4px; }

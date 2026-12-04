@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Blocks, Inline } from "../blocks";
+import { DocsOutline } from "../docs-outline";
 import { DocsSearch } from "../docs-search";
 import { loadFacts } from "../load-facts";
 import { plain, sectionId } from "../model";
@@ -31,6 +32,8 @@ export default async function DocsPage(props: Props) {
     {topics.map((t, i) => t.group === group && <Link key={t.label} href={topicUrl(t)} aria-current={topic === t ? "page" : undefined}><span>{number(i)}</span>{t.label}</Link>)}
   </div>);
   const explore = !index ? EXPLORE.map((slug) => topics.find((t) => t.slug === slug)!) : [];
+  const outline = body.sections.map(({ title }) => ({ id: sectionId(title), title }));
+  if (explore.length) outline.push({ id: "explore", title: "Explore the protocol" });
   return <div className="doc-grid">
     <nav aria-label="Documentation" className="doc-sidebar">{navigation}</nav>
     <main id="doc-content" className="doc-article">
@@ -44,7 +47,7 @@ export default async function DocsPage(props: Props) {
     </main>
     <aside className="doc-aside">
       <DocsSearch entries={searchIndex(facts)} />
-      <nav aria-label="On this page"><p>On this page</p>{body.sections.map((s) => <a key={s.title} href={`#${sectionId(s.title)}`}>{s.title}</a>)}{explore.length > 0 && <a href="#explore">Explore the protocol</a>}</nav>
+      <DocsOutline key={topic.slug} sections={outline} />
     </aside>
   </div>;
 }
