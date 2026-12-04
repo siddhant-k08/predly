@@ -54,7 +54,7 @@ export function PositionCard({
   wallet,
   now,
 }: {
-  pos: Account<Position>;
+  pos: Pick<Account<Position>, "address" | "data">;
   market: MarketDto | undefined;
   params: ConfigParamsDto;
   wallet: AppWallet;

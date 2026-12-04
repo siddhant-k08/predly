@@ -131,8 +131,9 @@ export default function PortfolioPage() {
             <Skeleton className="h-48" />
           </div>
         )}
-        {positions.error && <ErrorState title="Couldn't load positions" error={positions.error} onRetry={() => positions.refetch()} />}
-        {positions.data && positions.data.length === 0 && (
+        {positions.error && !positions.data && <ErrorState title="Couldn't load positions" error={positions.error} onRetry={() => positions.refetch()} />}
+        {positions.isRefetchError && positions.data && <p role="status" className="text-xs text-warning">Position refresh delayed. Showing the last successful read from {dateTime(positions.dataUpdatedAt / 1000)}.</p>}
+        {positions.data && !positions.isRefetchError && positions.data.length === 0 && (
           <Card>
             <EmptyState
               title="No open positions"

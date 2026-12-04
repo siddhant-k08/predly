@@ -1,8 +1,9 @@
 "use client";
 
-import { address, type Address } from "@solana/kit";
+import { address, getBase64Encoder, type Address } from "@solana/kit";
 import {
   createRpc,
+  decodePositionData,
   fetchPositions,
   fetchTokenBalance,
   findAta,
@@ -11,7 +12,7 @@ import {
 } from "@solpred/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { getJson, INDEXER_URL, PRICE_URL } from "./api";
+import { ApiError, getJson, INDEXER_URL, PRICE_URL } from "./api";
 import type {
   LpQuoteDto,
   MarketDto,
@@ -78,12 +79,25 @@ export function usePositions(owner: Address | undefined) {
   const rpc = useRpc();
   const { data: cfg } = useServiceConfig();
   return useQuery({
-    queryKey: ["positions", owner],
-    queryFn: () => fetchPositions(rpc!, { owner }, address(cfg!.programId)),
-    enabled: !!owner && !!rpc && !!cfg,
+    queryKey: ["positions", owner, PRICE_URL],
+    queryFn: async () => {
+      try {
+        const rows = await getJson<{ address: string; data: string }[]>(`${PRICE_URL}/positions?owner=${owner}`);
+        return rows.map(row => ({
+          address: address(row.address),
+          data: decodePositionData(getBase64Encoder().encode(row.data)),
+        }));
+      } catch (e) {
+        // Older backends do not serve /positions during a rolling deployment.
+        if (e instanceof ApiError && e.status === 404 && rpc && cfg)
+          return fetchPositions(rpc, { owner }, address(cfg.programId));
+        throw e;
+      }
+    },
+    enabled: !!owner,
     staleTime: 4_000,
-    retry: false, // The RPC transport already retries; the next poll can recover.
-    refetchInterval: 4_000,
+    retry: false,
+    refetchInterval: query => query.state.error ? 15_000 : 4_000,
   });
 }
 

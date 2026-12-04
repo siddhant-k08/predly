@@ -10,7 +10,8 @@ import {
   workFail,
   workOk,
 } from "@solpred/common";
-import { createRpc, loadProtocol } from "@solpred/sdk";
+import { createRpc, fetchPositions, loadProtocol } from "@solpred/sdk";
+import { portfolioReader } from "./portfolio";
 import { CoSigner } from "./cosign";
 import { PriceHistory } from "./history";
 import { createInternalServer, createServer } from "./server";
@@ -51,6 +52,7 @@ async function main() {
     tracker,
     history,
     cosigner,
+    readPositions: portfolioReader(() => fetchPositions(rpc, {}, env.programId)),
     rights,
     operator: protocol.operator,
     sponsor: sponsor.address,

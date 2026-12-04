@@ -6,6 +6,7 @@ import Fastify, { type FastifyReply } from "fastify";
 import { CoSigner, HttpError } from "./cosign";
 import type { PriceHistory } from "./history";
 import { RateLimits, rateLimitConfig, type Refusal } from "./limits";
+import type { portfolioReader } from "./portfolio";
 import type { MarketTracker, MarketView } from "./tracker";
 
 function bigintJson(_k: string, v: unknown) {
@@ -111,6 +112,7 @@ export async function createServer(deps: {
   tracker: MarketTracker;
   history: PriceHistory;
   cosigner: CoSigner;
+  readPositions: ReturnType<typeof portfolioReader>;
   limits?: RateLimits;
   rights: DataRights;
   operator: Address;
@@ -147,6 +149,16 @@ export async function createServer(deps: {
     time: Math.floor(Date.now() / 1000),
     work: healthReport(60_000).work,
   }));
+
+  app.get<{ Querystring: { owner?: string } }>("/positions", async (req) => {
+    const owner = addr(req.query.owner, "owner");
+    try {
+      return await deps.readPositions(owner);
+    } catch (err) {
+      deps.log.warn("positions RPC read failed", { err });
+      throw new HttpError(503, "Open positions are temporarily unavailable. Retrying shortly.", { retryAfterSecs: 4 });
+    }
+  });
 
   app.get("/config", async () => {
     const protocol = deps.getProtocol();

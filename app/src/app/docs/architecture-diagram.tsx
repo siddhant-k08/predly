@@ -31,7 +31,7 @@ export function ArchitectureDiagram() {
     <div className="map-scroll" tabIndex={0} role="region" aria-label="System diagram, scroll horizontally on small screens">
       <svg viewBox="0 0 732 566" className="system-svg" role="img" aria-labelledby="map-title map-desc">
         <title id="map-title">Leverage Markets system architecture</title>
-        <desc id="map-desc">The web app signs with the wallet and reaches the price service or indexer through the supervisor. Kalshi supplies books, listings and results. Market sync, the price service, liquidator and relayer send transactions through Solana RPC to the vault. The indexer reads confirmed events through RPC and stores the history in SQLite or PostgreSQL. The app reads balances and positions directly from RPC.</desc>
+        <desc id="map-desc">The web app signs with the wallet and reaches the price service or indexer through the supervisor. Kalshi supplies books, listings and results. Market sync, the price service, liquidator and relayer send transactions through Solana RPC to the vault. The indexer reads confirmed events through RPC and stores the history in SQLite or PostgreSQL. The app reads balances from RPC and open positions through the price service.</desc>
         <defs>
           <marker id="map-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M0 0 L8 4 L0 8 Z" fill="var(--map-wire)" />
@@ -52,7 +52,7 @@ export function ArchitectureDiagram() {
         <Wire d="M366 355 V378" />
         <Wire d="M616 355 V403 H456" x={550} y={396}>risk update</Wire>
         <Wire d="M456 416 H716 V130 H706" />
-        <Wire d="M456 44 H726 V430 H440 V426" both x={593} y={36}>balances &amp; positions</Wire>
+        <Wire d="M456 44 H726 V430 H440 V426" both x={593} y={36}>balances</Wire>
         <Wire d="M366 426 V465" x={436} y={451}>transactions</Wire>
         <Node x={276} y={20} title="Web app & wallet" detail="Review and sign" layer="edge" />
         <Node x={276} y={106} title="Supervisor / API" detail="Routing and worker health" layer="edge" />

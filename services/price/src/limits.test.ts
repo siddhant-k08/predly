@@ -63,6 +63,7 @@ async function server(opts: { hops: number; faucetPerIpHour?: number; createsAcc
     env: { markNotionalUsd: 500, maxMarkDiscount: 0.03, quoteTtlSecs: 20 } as never,
     log: quiet,
     getProtocol: () => ({}) as never,
+    readPositions: async () => [],
     tracker: { list: () => [], get: () => undefined, markets: new Map() } as never,
     rights: dataRightsFrom({ DATA_RIGHTS_PAUSED: "none" }),
     history: {} as never,

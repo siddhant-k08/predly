@@ -100,6 +100,8 @@ export function api(f: Facts): TopicBody {
       {
         title: "History",
         blocks: [
+          h3("GET /positions"),
+          p("Pass a wallet address as `owner` to read its open positions at confirmed commitment. Each row contains the account address and base64 position data. The price service shares the scan across wallets for four seconds. An empty array means the wallet has no open positions; a 503 means the read failed."),
           h3("GET /api/positions/history"),
           p("One row per position for a wallet, rebuilt from its events and ordered by last activity, newest first."),
           table(["Parameter", "Meaning"], [
