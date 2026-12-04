@@ -46,6 +46,7 @@ export function earlierReduceOnly(
   m: { status: MarketStatus; closeTs: bigint; reduceOnlyTs: bigint },
   source: { status: string; closeTime: number },
   nowSecs: number,
+  leadSecs: number,
 ): bigint | null {
   if (m.status !== MarketStatus.Active) return null;
   const now = BigInt(Math.floor(nowSecs));
@@ -55,7 +56,7 @@ export function earlierReduceOnly(
   } else {
     const sourceClose = BigInt(source.closeTime);
     if (sourceClose >= m.closeTs) return null;
-    to = sourceClose - (m.closeTs - m.reduceOnlyTs);
+    to = sourceClose - BigInt(leadSecs);
   }
   if (to < now) to = now;
   return to < m.reduceOnlyTs ? to : null;

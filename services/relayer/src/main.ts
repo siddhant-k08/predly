@@ -8,6 +8,7 @@ import {
   getEnv,
   loadKeypairSigner,
   nowSecs,
+  reduceOnlyLeadSecs,
   setGauge,
   snapshotFrom,
   sourcePaused,
@@ -94,7 +95,7 @@ async function main() {
     const market = m.address as Address;
     const fields = { market, sourceId, sourceStatus: info.status };
 
-    const earlier = earlierReduceOnly(m.data, info, nowSecs());
+    const earlier = earlierReduceOnly(m.data, info, nowSecs(), reduceOnlyLeadSecs(sourceId, env));
     if (earlier !== null) {
       await send([await moveReduceOnlyIx(protocol, { operator, market, reduceOnlyTs: earlier })], "reduce-only brought forward", {
         ...fields,
