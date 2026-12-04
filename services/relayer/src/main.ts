@@ -39,7 +39,7 @@ import {
   type Market,
   vaultMath,
 } from "@solpred/sdk";
-import { earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
+import { closingMarksProblem, earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 const log = createLogger("relayer");
 const SETTLE_BATCH = Number(process.env.SETTLE_BATCH ?? 4);
@@ -119,8 +119,11 @@ async function main() {
     if (mode === "push") {
       const marks = await fetchJson<Record<string, MarkEntry>>(`${env.priceServiceUrl}/marks`, { retries: 1, timeoutMs: 3_000 }).catch(() => null);
       const entry = marks?.[market];
-      if (entry) {
-        const snap = snapshotFrom(entry);
+      const snap = entry ? snapshotFrom(entry) : null;
+      const problem = snap ? closingMarksProblem(snap, nowSecs(), protocol.configData.maxPriceAgeSecs) : null;
+      if (snap && problem) {
+        log.warn("closing snapshot waits for usable marks", { ...fields, problem, mark: snap.mark, priceTs: snap.priceTs });
+      } else if (snap) {
         const push = await pushSnapshotIx(protocol, { operator, market, ...snap, phase: SourcePhase.Closed });
         if (await send([push, await freezeClosingSnapshotIx(protocol, { operator, market })], "closing snapshot frozen", { ...fields, mark: snap.mark, priceTs: snap.priceTs })) {
           await processAtRisk(market, fields);

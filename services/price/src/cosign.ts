@@ -73,6 +73,7 @@ import {
 } from "@solpred/sdk";
 import { EXPIRED_MESSAGE, JournalError, Submissions, type SubmissionMeta, type SubmissionStatus } from "./submissions";
 import type { MarketTracker, MarketView } from "./tracker";
+import { tradingEnded } from "./market-info";
 import { Cached, OncePerKey } from "./once";
 
 const LP_QUOTE_CACHE_MS = 3_000;
@@ -258,6 +259,10 @@ export class CoSigner {
       throw new HttpError(409, "New positions are closed: the market is reduce-only (positions are cut to 1x before the close)");
     if (action === "open" ? phase !== MarketStatus.Active : !isTradingPhase(phase))
       throw new HttpError(409, "Market is not open");
+    if (tradingEnded(view.onchain, view.info?.status, Date.now() / 1000)) {
+      const source = SOURCE_NAMES[view.onchain.source] ?? "the source";
+      throw new HttpError(409, `Trading on ${source} has ended for this market. Open positions are processed at the closing snapshot or settle at the result.`);
+    }
     const fresh = priceFreshness(view.marks?.priceTs, this.env.quoteTtlSecs);
     if (!view.marks || fresh.stale) {
       const source = SOURCE_NAMES[view.onchain.source] ?? "the source";

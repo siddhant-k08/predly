@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MarketStatus } from "@solpred/sdk";
 import { reduceOnlyLeadSecs } from "@solpred/common";
-import { earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
+import { closingMarksProblem, earlierReduceOnly, FailureStreaks, freezeMode, needsSettlement, needsSync, pausedAction, secondsPastSettlingWindow, syncAction } from "./plan";
 
 test("only trading or closed markets are checked against the source", () => {
   assert.equal(needsSync(MarketStatus.Active), true);
@@ -115,4 +115,12 @@ test("sync failures are counted per market, so one market's success no longer hi
   streaks.record("market-c", "KXETHD: fetch failed");
   streaks.keepOnly(new Set(["market-a"]));
   assert.deepEqual(streaks.atLeast(1), [], "a market no longer checked, such as a settled one, is forgotten");
+});
+
+test("the closing snapshot waits for marks the program will accept", () => {
+  const snap = { mark: [690_112n, 261_490n] as const, priceTs: 1_796_331_622n };
+  assert.equal(closingMarksProblem(snap, 1_796_331_622, 30), null, "devnet SnapshotPushed 9VMNtgY2…, pushed the second its book was read");
+  assert.equal(closingMarksProblem(snap, 1_796_331_652, 30), null, "30 s old is still accepted");
+  assert.equal(closingMarksProblem(snap, 1_796_331_653, 30), "the marks are 31s old, over the 30s the program accepts");
+  assert.equal(closingMarksProblem({ ...snap, mark: [690_112n, 0n] }, 1_796_331_622, 30), "a side has no mark above 0");
 });

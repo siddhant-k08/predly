@@ -52,6 +52,33 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
+export const MAX_INLINE_RETRY_WAIT_MS = 3_000;
+
+export class Remembered<T> {
+  private readonly hits = new Map<string, T>();
+  private readonly misses = new Map<string, number>();
+
+  constructor(
+    private readonly missTtlMs = 600_000,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async get(key: string, fetch: () => Promise<T>): Promise<T | undefined> {
+    if (this.hits.has(key)) return this.hits.get(key);
+    const missedAt = this.misses.get(key);
+    if (missedAt !== undefined && this.now() - missedAt < this.missTtlMs) return undefined;
+    try {
+      const value = await fetch();
+      this.hits.set(key, value);
+      this.misses.delete(key);
+      return value;
+    } catch {
+      this.misses.set(key, this.now());
+      return undefined;
+    }
+  }
+}
+
 export async function fetchJson<T>(
   url: string,
   opts: { retries?: number; timeoutMs?: number; init?: RequestInit } = {},
@@ -71,7 +98,9 @@ export async function fetchJson<T>(
       if ((e as { fatal?: boolean }).fatal) break;
       const status = (e as { status?: number }).status;
       if (status && status >= 400 && status < 500 && status !== 429) break;
-      if (attempt < retries) await sleep(Math.min(200 * 2 ** attempt, 3_000));
+      const asked = (e as { retryAfterMs?: number }).retryAfterMs;
+      if (asked !== undefined && asked > MAX_INLINE_RETRY_WAIT_MS) break;
+      if (attempt < retries) await sleep(Math.max(asked ?? 0, Math.min(200 * 2 ** attempt, 3_000) * (0.5 + Math.random())));
     } finally {
       clearTimeout(timer);
     }

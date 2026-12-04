@@ -1,6 +1,6 @@
 import { SOURCE_KALSHI } from "@solpred/sdk";
 import type { Level } from "../mark";
-import { fetchJson } from "../util";
+import { fetchJson, Remembered } from "../util";
 import type { HistoryPoint, SourceAdapter, SourceBooks, SourceMarketInfo, SourceStatus } from "./types";
 
 type KalshiMarket = {
@@ -67,33 +67,21 @@ export function kalshiSlug(title: string): string {
 export class KalshiAdapter implements SourceAdapter {
   readonly source = SOURCE_KALSHI;
   readonly name = "Kalshi";
-  private readonly seriesTitles = new Map<string, string>();
-  private readonly eventTitles = new Map<string, string>();
+  private readonly seriesTitles = new Remembered<string>();
+  private readonly eventTitles = new Remembered<string>();
 
   constructor(private readonly baseUrl = "https://api.elections.kalshi.com/trade-api/v2") {}
 
-  private async seriesTitle(series: string): Promise<string | undefined> {
-    if (!this.seriesTitles.has(series)) {
-      try {
-        const { series: s } = await fetchJson<{ series: { title: string } }>(`${this.baseUrl}/series/${encodeURIComponent(series)}`);
-        this.seriesTitles.set(series, s.title);
-      } catch {
-        return undefined;
-      }
-    }
-    return this.seriesTitles.get(series);
+  private seriesTitle(series: string): Promise<string | undefined> {
+    return this.seriesTitles.get(series, async () =>
+      (await fetchJson<{ series: { title: string } }>(`${this.baseUrl}/series/${encodeURIComponent(series)}`)).series.title,
+    );
   }
 
-  private async eventTitle(eventTicker: string): Promise<string | undefined> {
-    if (!this.eventTitles.has(eventTicker)) {
-      try {
-        const { event } = await fetchJson<{ event: { title: string } }>(`${this.baseUrl}/events/${encodeURIComponent(eventTicker)}?with_nested_markets=false`);
-        this.eventTitles.set(eventTicker, event.title);
-      } catch {
-        return undefined;
-      }
-    }
-    return this.eventTitles.get(eventTicker);
+  private eventTitle(eventTicker: string): Promise<string | undefined> {
+    return this.eventTitles.get(eventTicker, async () =>
+      (await fetchJson<{ event: { title: string } }>(`${this.baseUrl}/events/${encodeURIComponent(eventTicker)}?with_nested_markets=false`)).event.title,
+    );
   }
 
   private async toInfo(m: KalshiMarket): Promise<SourceMarketInfo> {

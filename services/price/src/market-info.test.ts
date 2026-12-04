@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import type { SourceMarketInfo } from "@solpred/common";
 import { MarketStatus } from "@solpred/sdk";
-import { finished, INFO_MAX_AGE_MS, MarketInfoStore, needsInfo } from "./market-info";
+import { finished, INFO_MAX_AGE_MS, MarketInfoStore, needsInfo, tradingEnded } from "./market-info";
 
 const settled = JSON.parse(readFileSync(new URL("./fixtures-settled-market.json", import.meta.url), "utf8")) as { market: string; info: SourceMarketInfo };
 const dir = mkdtempSync(path.join(tmpdir(), "solpred-market-info-"));
@@ -42,4 +42,14 @@ test("kept metadata survives a restart, and a damaged file starts empty", () => 
   const memory = new MarketInfoStore();
   memory.keep(settled.market, settled.info);
   assert.deepEqual(memory.get(settled.market), settled.info);
+});
+
+test("closes stop once the market's close time passes or the source reports it closed; a halt does not stop them", () => {
+  const close = BigInt(settled.info.closeTime);
+  const m = { closeTs: close };
+  assert.equal(tradingEnded(m, "open", Number(close) - 1), false);
+  assert.equal(tradingEnded(m, "open", Number(close)), true);
+  for (const status of ["closed", "resolved", "voided"]) assert.equal(tradingEnded(m, status, Number(close) - 600), true, status);
+  assert.equal(tradingEnded(m, "paused", Number(close) - 600), false);
+  assert.equal(tradingEnded(m, undefined, Number(close) - 600), false, "no source details yet: the close time decides");
 });

@@ -38,3 +38,7 @@ export class MarketInfoStore {
     renameSync(tmp, this.file);
   }
 }
+
+export function tradingEnded(m: { closeTs: bigint }, sourceStatus: string | undefined, nowSecs: number): boolean {
+  return nowSecs >= Number(m.closeTs) || sourceStatus === "closed" || sourceStatus === "resolved" || sourceStatus === "voided";
+}

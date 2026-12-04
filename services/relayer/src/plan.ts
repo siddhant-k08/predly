@@ -89,3 +89,9 @@ export class FailureStreaks {
     return [...this.streaks].filter(([, s]) => s.count >= count).map(([key, s]) => ({ key, ...s }));
   }
 }
+
+export function closingMarksProblem(snap: { mark: readonly [bigint, bigint]; priceTs: bigint }, nowSecs: number, maxAgeSecs: number): string | null {
+  if (snap.mark[0] <= 0n || snap.mark[1] <= 0n) return "a side has no mark above 0";
+  const age = Math.floor(nowSecs) - Number(snap.priceTs);
+  return age > maxAgeSecs ? `the marks are ${age}s old, over the ${maxAgeSecs}s the program accepts` : null;
+}

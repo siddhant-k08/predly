@@ -60,6 +60,17 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStu
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
 
+  const memo = new Map<string, { key: string; value: unknown }>();
+  const untilEventsChange = async <T>(name: string, compute: () => Promise<T>): Promise<T> => {
+    const [r] = await db.all<{ n: number | string; s: number | string | null; t: number | string }>("select count(*) as n, max(slot) as s, count(tx_index) as t from events");
+    const key = `${r?.n}:${r?.s}:${r?.t}`;
+    const hit = memo.get(name);
+    if (hit && hit.key === key) return hit.value as T;
+    const value = await compute();
+    memo.set(name, { key, value });
+    return value;
+  };
+
   const query = async (where: string[], params: unknown[], limit: number) => {
     const sql = `select * from events ${where.length ? `where ${where.join(" and ")}` : ""} order by ${ORDER_DESC} limit ${limit}`;
     return (await db.all<EventRow>(sql, params)).map(toEv);
@@ -220,7 +231,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStu
     });
   });
 
-  app.get("/api/pool/history", async () => {
+  app.get("/api/pool/history", async () => untilEventsChange("pool history", async () => {
     const rows = (await db.all<EventRow>(
       `select * from events where name in (${POOL_EVENTS.map(() => "?").join(",")}) order by ${ORDER_ASC}`,
       POOL_EVENTS,
@@ -249,9 +260,9 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStu
       out.push({ t: e.time, lpAssets: lpAssets.toString(), reserved: reserved.toString(), lpSupply: supply.toString(), sharePrice: price, ordered });
     }
     return out;
-  });
+  }));
 
-  app.get("/api/stats", async () => {
+  app.get("/api/stats", async () => untilEventsChange("stats", async () => {
     const rows = (await db.all<EventRow>("select * from events")).map(toEv);
     let volume = 0n, opens = 0, cuts = 0, closes = 0, reduces = 0, liquidations = 0, partialLiquidations = 0, settlements = 0;
     let fees = 0n, penalties = 0n, traderPnl = 0n;
@@ -278,7 +289,7 @@ export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStu
       volume: volume.toString(), opens, cuts, closes, reduces, liquidations, partialLiquidations, settlements,
       fees: fees.toString(), penalties: penalties.toString(), traderPnl: traderPnl.toString(),
     };
-  });
+  }));
 
   return app;
 }
