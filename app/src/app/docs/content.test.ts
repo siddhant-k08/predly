@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { getVaultErrorMessage, type VaultError } from "@solpred/sdk";
+import idl from "@solpred/sdk/idl/vault.json";
 import snapshot from "./config-snapshot.json";
 import { asFacts, SNAPSHOT } from "./facts";
 import { plain, sectionId, type Block } from "./model";
@@ -93,7 +94,7 @@ test("the error table shows the program's own messages, in production builds too
     const codes = errors.rows.map((r) => Number(r[0]));
     assert.deepEqual(codes, [...codes].sort((a, b) => a - b), "sorted by code");
     for (const [code, message] of errors.rows) {
-      assert.ok(Number(code) >= 6000 && Number(code) <= 6053, `${code} is one of the deployed program's errors`);
+      assert.ok(Number(code) >= 6000 && Number(code) <= 6058, `${code} is one of the deployed program's errors`);
       assert.doesNotMatch(message!, /not available/);
     }
     Object.assign(process.env, { NODE_ENV: "test" });
@@ -104,3 +105,9 @@ test("the error table shows the program's own messages, in production builds too
   }
 });
 
+test("the program reference covers every instruction and event the deployed program has", () => {
+  const page = topics.find((t) => t.slug === "program")!.body(SNAPSHOT);
+  const text = page.sections.flatMap((s) => s.blocks.flatMap(texts)).join("\n");
+  const missing = [...idl.instructions.map((i) => i.name), ...idl.events.map((e) => e.name)].filter((name) => !text.includes(`\`${name}\``));
+  assert.deepEqual(missing, []);
+});
