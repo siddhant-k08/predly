@@ -2,13 +2,20 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 
+const COMMIT = /^[0-9a-f]{40}$/;
+
+export function releaseOf(stamped: string, gitCommit = ""): string {
+  const commit = stamped.trim();
+  if (COMMIT.test(commit)) return commit;
+  return COMMIT.test(gitCommit) ? gitCommit : "";
+}
+
 function release(): string {
+  let stamped = "";
   try {
-    const text = readFileSync(path.join(process.cwd(), "..", "RELEASE"), "utf8").trim();
-    return /^[0-9a-f]{40}$/.test(text) ? text : "";
-  } catch {
-    return "";
-  }
+    stamped = readFileSync(path.join(process.cwd(), "..", "RELEASE"), "utf8");
+  } catch {}
+  return releaseOf(stamped, process.env.VERCEL_GIT_COMMIT_SHA);
 }
 
 const nextConfig: NextConfig = {
