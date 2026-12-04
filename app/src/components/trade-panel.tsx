@@ -6,11 +6,12 @@ import { ChevronDown, Flame } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { runServerTx } from "@/lib/api";
-import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, money, parseUsd, pct } from "@/lib/format";
+import { amount as formatAmount, cents, cn, COLLATERAL, countdown, dateTime, money, parseUsd, pct, signedAmount } from "@/lib/format";
 import { marketFreshness } from "@/lib/freshness";
 import { priceForSize } from "@/lib/sizing";
 import { useNow, usePool, useServiceConfig, useUsdcBalance } from "@/lib/hooks";
 import { liquidationRule } from "@/lib/liquidation";
+import { estimatedWinPayout } from "@/lib/payout";
 import { pendingOpenOn, subscribePending } from "@/lib/pending-tx";
 import type { MarketDto, OpenQuote } from "@/lib/types";
 import { PENDING_TOAST, txErrorToast, useToast } from "./toast";
@@ -21,12 +22,13 @@ const LEVERAGE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4];
 const NOT_ENOUGH = `Not enough ${COLLATERAL}.`;
 const DEFAULT_LEVERAGE = 2;
 
-function Row({ label, value, tone }: { label: string; value: string; tone?: "yes" | "no" | "warning" }) {
+function Row({ label, value, tone, hint }: { label: string; value: string; tone?: "yes" | "no" | "warning"; hint?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className={cn("text-right font-mono tabular-nums", tone === "yes" && "text-yes", tone === "no" && "text-no", tone === "warning" && "text-warning")}>
         {value}
+        {hint && <span className="block font-sans text-xs text-muted-foreground">{hint}</span>}
       </dd>
     </div>
   );
@@ -120,15 +122,22 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
       const liq = vaultMath.fullyPaid(o.margin, o.openFee, 0n, o.shares, entryPrice)
         ? 0n
         : vaultMath.liquidationPrice(o.margin, o.shares, entryPrice, BigInt(params.maintMarginBps), 0n, vaultMath.liqFloorOf(params, entryPrice));
-      const win = vaultMath.closeAmounts(o.margin, o.shares, entryPrice, PRICE_SCALE, 0n, BigInt(params.profitFeeBps), BigInt(params.protocolShareBps));
+      const win = (() => {
+        try {
+          const mark = side?.mark != null ? BigInt(side.mark) : entryPrice;
+          return estimatedWinPayout(o, entryPrice, params, { mark, nowSecs: now, reduceOnlyTs: Number(market.reduceOnlyTs), closeTs: Number(market.closeTs) });
+        } catch {
+          return null;
+        }
+      })();
       const holdPerDay = (o.notional * BigInt(params.holdingFeeBpsPerDay)) / BPS;
       const entryMarginBps =
         lpAssets !== null ? entryRequirement(params, market, lpAssets, now, marginIn, lev, entryPrice).totalBps : BigInt(params.entryMarginBps);
-      return { ...o, liq, winPayout: win.toTrader, winProfit: win.toTrader - marginIn, holdPerDay, entryMarginBps };
+      return { ...o, liq, win, holdPerDay, entryMarginBps };
     } catch {
       return null;
     }
-  }, [params, entryPrice, marginIn, leverage, lpAssets, market, now]);
+  }, [params, entryPrice, marginIn, leverage, lpAssets, market, now, side]);
 
   const minMargin = params ? BigInt(params.minMargin) : USD;
   const freshness = marketFreshness(market, cfg?.quoteTtlSecs, now);
@@ -292,7 +301,12 @@ export function TradePanel({ market, initialOutcome = 0 }: { market: MarketDto; 
           }
           tone="warning"
         />
-        <Row label={`If ${sideName} wins`} value={preview ? `${formatAmount(preview.winPayout)} · +${formatAmount(preview.winProfit)}` : "—"} tone={outcome === 0 ? "yes" : "no"} />
+        <Row
+          label={`If ${sideName} wins`}
+          value={preview?.win && marginIn !== null ? `${formatAmount(preview.win.payout)} · ${signedAmount(preview.win.payout - marginIn)}` : "—"}
+          hint={preview?.win?.cutTo1x ? "after the cut to 1x before the close, at today's price" : undefined}
+          tone={outcome === 0 ? "yes" : "no"}
+        />
         <Row label="Holding fee" value={preview ? `${formatAmount(preview.holdPerDay)} a day` : "—"} />
       </dl>
 
