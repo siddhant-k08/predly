@@ -8,6 +8,7 @@ import {
   sourcePaused,
   loadKeypairSigner,
   REPO_ROOT,
+  urlForLogs,
   workFail,
   workOk,
 } from "@solpred/common";
@@ -89,7 +90,7 @@ async function main() {
   log.info("price service listening", {
     port: env.pricePort,
     cluster: env.cluster,
-    rpc: env.rpcUrl,
+    rpc: urlForLogs(env.rpcUrl),
     program: protocol.programAddress,
     sources: tracker.sourceNames(),
     operator: protocol.operator,

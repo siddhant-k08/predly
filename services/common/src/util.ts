@@ -23,12 +23,26 @@ function jsonSafe(_k: string, v: unknown) {
   return v;
 }
 
+const SECRET_IN_URL = /([?&](?:api[-_]?key|access[-_]?token|token|key|secret)=)[^&\s"\\]+/gi;
+
+export function redactSecrets(text: string): string {
+  return text.replace(SECRET_IN_URL, "$1***");
+}
+
+export function urlForLogs(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "(invalid URL)";
+  }
+}
+
 export function createLogger(service: string) {
   const min = ORDER[(process.env.LOG_LEVEL as Level) ?? "info"] ?? 20;
   const write = (level: Level, msg: string, fields?: Record<string, unknown>) => {
     if (ORDER[level] < min) return;
     const line = { t: new Date().toISOString(), level, service, msg, ...fields };
-    const out = JSON.stringify(line, jsonSafe);
+    const out = redactSecrets(JSON.stringify(line, jsonSafe));
     if (level === "error" || level === "warn") console.error(out);
     else console.log(out);
   };
