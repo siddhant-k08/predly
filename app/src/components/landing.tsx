@@ -123,7 +123,7 @@ export function TrendLine({
           <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className="absolute inset-0 overflow-visible">
             {fill && <path d={geo.area} fill={stroke} opacity={0.08} className="trend-area" />}
             <path d={geo.line} fill="none" stroke={stroke} strokeWidth={1.5} strokeLinejoin="round" pathLength={1} className="trend-line" />
-            {flow && <path d={geo.line} fill="none" stroke={stroke} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="trend-flow" />}
+            {flow && <path d={geo.line} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="trend-flow" />}
           </svg>
           <span
             className={cn("trend-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full", flow ? "live-pulse h-2 w-2" : "h-1.5 w-1.5")}
