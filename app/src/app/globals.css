@@ -105,6 +105,66 @@
   }
 }
 
+@layer components {
+  .reveal {
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+      opacity 700ms var(--ease-out-quart) var(--reveal-delay, 0ms),
+      transform 700ms var(--ease-out-quart) var(--reveal-delay, 0ms);
+  }
+  .reveal[data-shown] {
+    opacity: 1;
+    transform: none;
+  }
+  .dot-texture {
+    background-image: radial-gradient(oklch(0.955 0.003 255 / 0.09) 1px, transparent 1px);
+    background-size: 6px 6px;
+    mask-image: linear-gradient(to bottom, black, transparent 92%);
+  }
+  .trend .trend-line {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 1600ms var(--ease-out-quart);
+  }
+  .trend .trend-area,
+  .trend .trend-dot {
+    opacity: 0;
+    transition: opacity 600ms var(--ease-out-quart) 900ms;
+  }
+  .trend[data-shown] .trend-line {
+    stroke-dashoffset: 0;
+  }
+  .trend[data-shown] .trend-area {
+    opacity: 0.08;
+  }
+  .trend[data-shown] .trend-dot {
+    opacity: 1;
+  }
+  .caret {
+    animation: caret-blink 1s steps(1) infinite;
+  }
+  .live-pulse {
+    animation: live-pulse 2.4s var(--ease-out-quart) infinite;
+  }
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 oklch(0.76 0.15 157 / 0.5);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px oklch(0.76 0.15 157 / 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -112,5 +172,9 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }
