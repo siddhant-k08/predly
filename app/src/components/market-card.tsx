@@ -185,7 +185,7 @@ export function MarketCard({ m, now, params, fails }: { m: MarketDto; now: numbe
   const no = steadySide(fails, m, "no", now);
   const note = closedNote(yes, no);
   return (
-    <article className="group relative flex flex-col gap-4 border border-border bg-card p-4 transition-colors duration-150 ease-out-quart hover:border-border-strong">
+    <article className="group relative flex min-w-0 flex-col gap-4 border border-border bg-card p-4 transition-colors duration-150 ease-out-quart hover:border-border-strong">
       <div className="flex items-center justify-between gap-3 font-mono text-xs tabular-nums">
         <span className="text-muted-foreground">
           <span className="eyebrow mr-1.5 font-sans">Ends in</span>
@@ -225,7 +225,7 @@ export function MarketCard({ m, now, params, fails }: { m: MarketDto; now: numbe
 
 export function MarketCardGrid({ markets, now, params, fails }: { markets: MarketDto[]; now: number; params?: ConfigParamsDto; fails: Fails }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {markets.map((m) => (
         <MarketCard key={m.address} m={m} now={now} params={params} fails={fails} />
       ))}
