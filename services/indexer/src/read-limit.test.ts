@@ -24,9 +24,9 @@ test("reads from one network are limited per minute with a retry-after, and /hea
   assert.equal(refused.headers["access-control-allow-origin"], undefined, "no Origin was sent");
   assert.deepEqual(refused.json(), { error: "Too many requests from this network. Try again in 60s." });
 
-  const fromApp = await app.inject({ url: "/api/trades", headers: { origin: "https://solana-predictions-perps.vercel.app" } });
+  const fromApp = await app.inject({ url: "/api/trades", headers: { origin: "https://predly-sol.vercel.app" } });
   assert.equal(fromApp.statusCode, 429);
-  assert.equal(fromApp.headers["access-control-allow-origin"], "https://solana-predictions-perps.vercel.app", "the app can read the refusal");
+  assert.equal(fromApp.headers["access-control-allow-origin"], "https://predly-sol.vercel.app", "the app can read the refusal");
 
   t += 60_000;
   assert.equal((await app.inject({ url: "/api/trades" })).statusCode, 200, "the window has moved on");

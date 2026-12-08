@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <>
               {" "}This build is release{" "}
               <a
-                href={`https://github.com/akashbiswas0/solana-predictions-perps/commit/${RELEASE}`}
+                href={`https://github.com/siddhant-k08/predly/commit/${RELEASE}`}
                 target="_blank"
                 rel="noreferrer"
                 className="link whitespace-nowrap font-mono"

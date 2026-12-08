@@ -2,7 +2,7 @@
 
 Trade YES or NO on Kalshi prediction markets with up to **4× leverage on Solana devnet**. A shared liquidity pool takes the other side of each position, and an Anchor vault holds collateral and settles payouts on-chain. The app uses devnet test USDC.
 
-[Open the app](https://solana-predictions-perps.vercel.app) · [Protocol docs](https://solana-predictions-perps.vercel.app/docs) · [Devnet program](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet)
+[Open the app](https://predly-sol.vercel.app) · [Protocol docs](https://predly-sol.vercel.app/docs) · [Devnet program](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet)
 
 ## The problem
 
@@ -16,13 +16,13 @@ A prediction-market position ties up capital until it closes or the event resolv
 4. **Hold through resolution.** The protocol reduces eligible leveraged positions to 1× during the reduce-only phase. Once the result is recorded, winning shares are worth one test USDC each and losing shares are worth zero, with fees accounted for in the payout.
 5. **Provide liquidity.** Deposit test USDC in Earn to receive LP shares. LPs receive a share of fees and take the other side of traders’ gains and losses.
 
-[Browse markets](https://solana-predictions-perps.vercel.app/market) · [Get test USDC](https://solana-predictions-perps.vercel.app/faucet) · [Earn](https://solana-predictions-perps.vercel.app/earn)
+[Browse markets](https://predly-sol.vercel.app/market) · [Get test USDC](https://predly-sol.vercel.app/faucet) · [Earn](https://predly-sol.vercel.app/earn)
 
 ## How it works
 
 ### Order book prices and signed quotes
 
-The price service reads both sides of the Kalshi book. It starts each side’s mark with the average price of selling $500 into that side’s bids and smooths it for margin and liquidation checks. Execution quotes also account for trade size. The trader signs the transaction, and the fee sponsor submits it after the service rechecks price freshness and movement. The vault verifies the signed quote and enforces margin, position size, and pool limits. [Pricing and quote rules](https://solana-predictions-perps.vercel.app/docs/pricing)
+The price service reads both sides of the Kalshi book. It starts each side’s mark with the average price of selling $500 into that side’s bids and smooths it for margin and liquidation checks. Execution quotes also account for trade size. The trader signs the transaction, and the fee sponsor submits it after the service rechecks price freshness and movement. The vault verifies the signed quote and enforces margin, position size, and pool limits. [Pricing and quote rules](https://predly-sol.vercel.app/docs/pricing)
 
 ### The vault
 
@@ -35,7 +35,7 @@ The Anchor program holds trader margin and LP assets. When a position opens, it 
 | `close_market`, `resolve_market`, `settle_position` | Close trading, record the result, and pay out positions. Anyone can submit settlement once the result is recorded. |
 | `lp_deposit`, `lp_withdraw`, `faucet` | Mint or redeem LP shares, or claim test USDC. |
 
-The liquidator checks margin against market snapshots, the relayer advances markets and settles positions, and the indexer serves trade and settlement history from confirmed vault events. [System architecture](https://solana-predictions-perps.vercel.app/docs/architecture) · [Program reference](https://solana-predictions-perps.vercel.app/docs/program)
+The liquidator checks margin against market snapshots, the relayer advances markets and settles positions, and the indexer serves trade and settlement history from confirmed vault events. [System architecture](https://predly-sol.vercel.app/docs/architecture) · [Program reference](https://predly-sol.vercel.app/docs/program)
 
 ## Devnet proof
 

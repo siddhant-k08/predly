@@ -68,7 +68,7 @@ async function pageStatus(url: string): Promise<number | null> {
 
 async function main(): Promise<void> {
   const backend = process.env.BACKEND_URL ?? "https://34-202-188-183.sslip.io";
-  const app = process.env.APP_URL ?? "https://solana-predictions-perps.vercel.app";
+  const app = process.env.APP_URL ?? "https://predly-sol.vercel.app";
   const status = await getJson<SupervisorStatus>(`${backend}/status`);
   const markets = await getJson<MarketSummary[]>(`${backend}/markets`);
   const config = await getJson<{ dataRights?: { paused: boolean; sources: string[] } }>(`${backend}/config`);
