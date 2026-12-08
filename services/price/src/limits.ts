@@ -1,3 +1,5 @@
+import { SlidingWindow, waitText } from "@solpred/common";
+
 export type RateLimitConfig = {
   trustProxyHops: number;
   faucetPerIpHour: number;
@@ -52,56 +54,11 @@ export function rateLimitConfig(env: Record<string, string | undefined> = proces
   return cfg;
 }
 
-export class SlidingWindow {
-  private readonly hits = new Map<string, number[]>();
-
-  constructor(
-    readonly limit: number,
-    readonly windowMs: number,
-  ) {}
-
-  check(key: string, now = Date.now()): number {
-    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    this.hits.set(key, recent);
-    return recent.length >= this.limit ? Math.max(1, Math.ceil((recent[0]! + this.windowMs - now) / 1000)) : 0;
-  }
-
-  record(key: string, now = Date.now()): void {
-    const recent = this.hits.get(key) ?? [];
-    recent.push(now);
-    this.hits.set(key, recent);
-  }
-
-  take(key: string, now = Date.now()): number {
-    const wait = this.check(key, now);
-    if (!wait) this.record(key, now);
-    return wait;
-  }
-
-  prune(now = Date.now()): void {
-    for (const [key, times] of this.hits) {
-      const recent = times.filter((t) => now - t < this.windowMs);
-      if (recent.length === 0) this.hits.delete(key);
-      else this.hits.set(key, recent);
-    }
-  }
-
-  size(): number {
-    return this.hits.size;
-  }
-}
-
 export type Refusal = { retryAfterSecs: number; message: string };
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const GLOBAL = "all";
-
-function wait(secs: number): string {
-  if (secs < 90) return `${secs}s`;
-  if (secs < 5_400) return `${Math.ceil(secs / 60)} min`;
-  return `${Math.ceil(secs / 3_600)} h`;
-}
 
 export class RateLimits {
   private readonly faucetHour: SlidingWindow;
@@ -137,39 +94,39 @@ export class RateLimits {
 
   faucet(ip: string, now = Date.now()): Refusal | null {
     return this.all(ip, now, [
-      [this.faucetDay, (s) => `This network has used its faucet claims for today. Try again in ${wait(s)}.`],
-      [this.faucetHour, (s) => `Too many faucet claims from this network. Try again in ${wait(s)}.`],
+      [this.faucetDay, (s) => `This network has used its faucet claims for today. Try again in ${waitText(s)}.`],
+      [this.faucetHour, (s) => `Too many faucet claims from this network. Try again in ${waitText(s)}.`],
     ]);
   }
 
   newWallet(now = Date.now()): Refusal | null {
     return this.all(GLOBAL, now, [
-      [this.walletsDay, (s) => `The faucet has funded its daily number of new wallets. Try again in ${wait(s)}, or use a wallet that already holds test USDC.`],
-      [this.walletsHour, (s) => `The faucet is funding many new wallets right now. Try again in ${wait(s)}.`],
+      [this.walletsDay, (s) => `The faucet has funded its daily number of new wallets. Try again in ${waitText(s)}, or use a wallet that already holds test USDC.`],
+      [this.walletsHour, (s) => `The faucet is funding many new wallets right now. Try again in ${waitText(s)}.`],
     ]);
   }
 
   newLpAccount(now = Date.now()): Refusal | null {
     return this.all(GLOBAL, now, [
-      [this.walletsDay, (s) => `The sponsor has paid for its daily number of new accounts. Try again in ${wait(s)}, or deposit from a wallet that has deposited before.`],
-      [this.walletsHour, (s) => `Many new accounts are being opened right now. Try again in ${wait(s)}, or deposit from a wallet that has deposited before.`],
+      [this.walletsDay, (s) => `The sponsor has paid for its daily number of new accounts. Try again in ${waitText(s)}, or deposit from a wallet that has deposited before.`],
+      [this.walletsHour, (s) => `Many new accounts are being opened right now. Try again in ${waitText(s)}, or deposit from a wallet that has deposited before.`],
     ]);
   }
 
   transaction(ip: string, kind: string, now = Date.now()): Refusal | null {
-    const rules: [SlidingWindow, (secs: number) => string][] = [[this.tx, (s) => `Too many requests from this network. Try again in ${wait(s)}.`]];
-    if (kind === "open") rules.push([this.opens, (s) => `Too many new positions from this network. Try again in ${wait(s)}.`]);
+    const rules: [SlidingWindow, (secs: number) => string][] = [[this.tx, (s) => `Too many requests from this network. Try again in ${waitText(s)}.`]];
+    if (kind === "open") rules.push([this.opens, (s) => `Too many new positions from this network. Try again in ${waitText(s)}.`]);
     return this.all(ip, now, rules);
   }
 
   submit(ip: string, now = Date.now()): Refusal | null {
     const minute = this.submits.take(ip, now);
-    return minute ? { retryAfterSecs: minute, message: `Too many submissions from this network. Try again in ${wait(minute)}.` } : null;
+    return minute ? { retryAfterSecs: minute, message: `Too many submissions from this network. Try again in ${waitText(minute)}.` } : null;
   }
 
   read(ip: string, now = Date.now()): Refusal | null {
     const secs = this.reads.take(ip, now);
-    return secs ? { retryAfterSecs: secs, message: `Too many requests from this network. Try again in ${wait(secs)}.` } : null;
+    return secs ? { retryAfterSecs: secs, message: `Too many requests from this network. Try again in ${waitText(secs)}.` } : null;
   }
 
   openStream(ip: string): Refusal | null {

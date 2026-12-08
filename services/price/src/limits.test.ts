@@ -1,21 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dataRightsFrom, type Logger } from "@solpred/common";
-import { DEFAULT_RATE_LIMITS, RateLimits, rateLimitConfig, SlidingWindow } from "./limits";
+import { DEFAULT_RATE_LIMITS, RateLimits, rateLimitConfig } from "./limits";
 import { createServer } from "./server";
 
 const OWNER = "11111111111111111111111111111112";
-
-test("a window allows its limit, then says how long to wait", () => {
-  const w = new SlidingWindow(2, 60_000);
-  assert.equal(w.take("a", 0), 0);
-  assert.equal(w.take("a", 10_000), 0);
-  assert.equal(w.take("a", 20_000), 40);
-  assert.equal(w.take("b", 20_000), 0, "keys are separate");
-  assert.equal(w.take("a", 60_001), 0, "the oldest hit has left the window");
-  w.prune(200_000);
-  assert.equal(w.size(), 0);
-});
 
 test("faucet claims are limited per network by hour and day, and a refused claim uses no quota", () => {
   const l = new RateLimits({ ...DEFAULT_RATE_LIMITS, faucetPerIpHour: 2, faucetPerIpDay: 3 });

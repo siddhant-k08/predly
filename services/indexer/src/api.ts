@@ -1,5 +1,5 @@
 import cors from "@fastify/cors";
-import { healthReport } from "@solpred/common";
+import { healthReport, SlidingWindow, waitText } from "@solpred/common";
 import Fastify from "fastify";
 import type { Db } from "./db";
 
@@ -53,12 +53,28 @@ export function limitOf(raw: string | undefined, fallback: number, max: number) 
   return n >= 1 ? Math.min(n, max) : fallback;
 }
 
-export async function createApi(db: Db, opts: { queueAlertSecs?: number; syncStuckSecs?: number; now?: () => number } = {}) {
+export async function createApi(
+  db: Db,
+  opts: { queueAlertSecs?: number; syncStuckSecs?: number; now?: () => number; readsPerIpMinute?: number; trustProxyHops?: number } = {},
+) {
   const queueAlertSecs = opts.queueAlertSecs ?? Number(process.env.INDEXER_QUEUE_ALERT_SECS ?? 300);
   const syncStuckSecs = opts.syncStuckSecs ?? Number(process.env.INDEXER_SYNC_STUCK_SECS ?? 600);
   const now = opts.now ?? Date.now;
-  const app = Fastify({ logger: false });
+  const readsPerIpMinute = opts.readsPerIpMinute ?? Number(process.env.READS_PER_IP_MINUTE ?? 600);
+  const hops = opts.trustProxyHops ?? Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  const app = Fastify({ logger: false, trustProxy: hops > 0 ? (_address: string, hop: number) => hop < hops : false });
   await app.register(cors, { origin: true });
+
+  const reads = new SlidingWindow(readsPerIpMinute, 60_000);
+  const prune = setInterval(() => reads.prune(now()), 60_000);
+  prune.unref();
+  app.addHook("onClose", async () => clearInterval(prune));
+  app.addHook("preHandler", async (req, reply) => {
+    if (req.method !== "GET" || req.routeOptions.url === "/health") return;
+    const secs = reads.take(req.ip, now());
+    if (!secs) return;
+    return reply.code(429).header("retry-after", String(secs)).send({ error: `Too many requests from this network. Try again in ${waitText(secs)}.` });
+  });
 
   const memo = new Map<string, { key: string; value: unknown }>();
   const untilEventsChange = async <T>(name: string, compute: () => Promise<T>): Promise<T> => {
