@@ -1,69 +1,85 @@
 # Predly
 
-Trade YES or NO on Kalshi prediction markets with up to **4× leverage on Solana devnet**. A shared liquidity pool takes the other side of each position, and an Anchor vault holds collateral and settles payouts on-chain. The app uses devnet test USDC.
+Predly lets you trade Kalshi prediction markets with leverage, on Solana. You pick YES or NO, put down some margin, and take up to 4× the position. A shared liquidity pool sits on the other side of every trade, and a Solana program holds the money and pays out when the market resolves.
 
-[Open the app](https://predly-sol.vercel.app) · [Protocol docs](https://predly-sol.vercel.app/docs) · [Devnet program](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet)
+It runs on devnet with test USDC, so you can try it without risking anything.
+
+[App](https://predly-sol.vercel.app) · [Docs](https://predly-sol.vercel.app/docs) · [Program on Explorer](https://explorer.solana.com/address/K2VByFhCm6LFrGJaTYMiSvancyq4ZvwMERftKaFjYni?cluster=devnet)
 
 ## The problem
 
-A prediction-market position ties up capital until it closes or the event resolves. Leverage lets a trader take a larger position with the same margin, but the protocol has to price each side, reserve enough to pay winners, and manage positions that lose too much equity before the result.
+On a normal prediction market, a share costs its full price up front. If you think YES at 40¢ is too cheap, the only way to bet bigger is to put in more money, and that money sits there until the event resolves.
 
-## What Predly does
+Leverage fixes that, but it's tricky here. A share can go from 60¢ to zero the moment a result comes in, so a lending-style setup can easily end up with bad debt. Someone has to make sure winners always get paid and that losing positions are dealt with before the result, not after.
 
-1. **Fund a wallet.** Connect a Solana wallet on devnet or create a burner in the browser. Claim test USDC from the faucet. The app sponsors transaction fees and account rent.
-2. **Pick a market and a side.** Choose YES or NO, enter your margin, and select the leverage the market allows. Review the execution price, fees, and liquidation price before signing.
-3. **Manage the position.** See P&L and margin health in Portfolio. While trading is available, add margin or close part or all of the position at a fresh quote.
-4. **Hold through resolution.** The protocol reduces eligible leveraged positions to 1× during the reduce-only phase. Once the result is recorded, winning shares are worth one test USDC each and losing shares are worth zero, with fees accounted for in the payout.
-5. **Provide liquidity.** Deposit test USDC in Earn to receive LP shares. LPs receive a share of fees and take the other side of traders’ gains and losses.
+## Why use it
 
-[Browse markets](https://predly-sol.vercel.app/market) · [Get test USDC](https://predly-sol.vercel.app/faucet) · [Earn](https://predly-sol.vercel.app/earn)
+- **More exposure for less capital.** 100 USDC at 3× trades like 300.
+- **Real markets.** Prices come straight from Kalshi's order book: BTC, ETH and SOL price markets, CPI, gas prices and more.
+- **Winners always get paid.** When you open, the pool sets aside the most it could ever owe you, so your payout is reserved before the event even happens.
+- **You can earn the other side.** Deposit into the pool and collect fees from traders, taking on their gains and losses.
+- **No setup to try it.** Use a burner wallet in the browser, grab test USDC from the faucet, and the app pays your transaction fees.
 
 ## How it works
 
-### Order book prices and signed quotes
+You choose a market, a side, your margin and leverage. The price service quotes a price from the live Kalshi book, signs it, and the Solana program checks that signature before it fills your trade.
 
-The price service reads both sides of the Kalshi book. It starts each side’s mark with the average price of selling $500 into that side’s bids and smooths it for margin and liquidation checks. Execution quotes also account for trade size. The trader signs the transaction, and the fee sponsor submits it after the service rechecks price freshness and movement. The vault verifies the signed quote and enforces margin, position size, and pool limits. [Pricing and quote rules](https://predly-sol.vercel.app/docs/pricing)
+From there, the position is watched until it's closed:
 
-### The vault
+- If your margin runs low, the liquidator closes just enough of the position to make it safe again, or all of it if needed.
+- Margin requirements go up as the market gets close to ending, and leveraged positions are cut to 1× right before the close.
+- When the result comes in, winning shares pay 1 USDC and losing shares pay nothing. Anyone can trigger the payout.
 
-The Anchor program holds trader margin and LP assets. When a position opens, it reserves the pool’s maximum liability for that position. Each market’s risk tier can limit leverage, margin, and how much liquidity it can reserve.
+Here's a real one from devnet: a [2× YES on an hourly BTC market](https://explorer.solana.com/tx/21BSTDaHio5RXTnxtuerUodaVvVaNdTj5KnVxbaKvouqkT7CufPq3QF2wWAcztyv3Jw27DkdhTZDkXUKwew7XW4o?cluster=devnet) that got [partly liquidated](https://explorer.solana.com/tx/5o6ZdgJZ5RPEFPYzHhis6oSkEk9fMa9wqzDsrFECj4wK24hmuSDDS1BXAV7eMn3mskeHig5opP57uYLDyxfAUXxD?cluster=devnet) [twice](https://explorer.solana.com/tx/2MLBc55fcvGuzXoxvhPhoHhGyWrB6ae6JbEgLVZbbsgwofUZuNkjpavqERuhygBGwESChoAADhw1VekmwQ9jzgKw?cluster=devnet), was [cut to 1×](https://explorer.solana.com/tx/2exgWboN2dY7XmLQotdDsM9pzRMssFviuEYRFx1FV17itgJRCbrxwvt531wF2t5tRC3ov2Ca7cburGnmbQJYAUoK?cluster=devnet) near the close, and [settled at zero](https://explorer.solana.com/tx/62DZLjBWYsJSSe7i4AqkQGDRkhzGuDu6DfGsACQ3W8zdYYrL7KiGmrNQB1xqNfvLdNec3Z72jzGuegrPDLXvytrr?cluster=devnet) when YES lost.
 
-| Instructions | What they do |
-| --- | --- |
-| `open_position`, `add_margin`, `reduce_position`, `close_position` | Open a trade, top up margin, or close shares at a signed quote. |
-| `liquidate`, `deleverage_position` | Liquidate against an operator snapshot or cut eligible positions to 1× during reduce-only. |
-| `close_market`, `resolve_market`, `settle_position` | Close trading, record the result, and pay out positions. Anyone can submit settlement once the result is recorded. |
-| `lp_deposit`, `lp_withdraw`, `faucet` | Mint or redeem LP shares, or claim test USDC. |
+The full rules, including fees and the liquidation math, are in the [docs](https://predly-sol.vercel.app/docs).
 
-The liquidator checks margin against market snapshots, the relayer advances markets and settles positions, and the indexer serves trade and settlement history from confirmed vault events. [System architecture](https://predly-sol.vercel.app/docs/architecture) · [Program reference](https://predly-sol.vercel.app/docs/program)
+## Architecture
 
-## Devnet proof
+```mermaid
+flowchart LR
+    Kalshi["Kalshi order books"]
+    User["Trader or LP<br/>(wallet in browser)"]
+    App["Web app<br/>Next.js"]
 
-On December 3, 2026, a trader opened a 2× YES position on an hourly BTC market with 200 test USDC in margin. The position went through two partial liquidations, was cut to 1× in reduce-only, and settled at zero when YES lost.
+    subgraph Backend
+        Price["Price service<br/>quotes, signs, pays fees"]
+        Liq["Liquidator"]
+        Relay["Relayer<br/>market lifecycle, settlement"]
+        Index["Indexer"]
+        DB[("Postgres / SQLite")]
+    end
 
-| Step | Outcome | Solana Explorer |
-| --- | --- | --- |
-| Open | 473.18 shares at 84.53¢ | [Open transaction](https://explorer.solana.com/tx/21BSTDaHio5RXTnxtuerUodaVvVaNdTj5KnVxbaKvouqkT7CufPq3QF2wWAcztyv3Jw27DkdhTZDkXUKwew7XW4o?cluster=devnet) |
-| First partial liquidation | 202.21 shares left | [First liquidation](https://explorer.solana.com/tx/5o6ZdgJZ5RPEFPYzHhis6oSkEk9fMa9wqzDsrFECj4wK24hmuSDDS1BXAV7eMn3mskeHig5opP57uYLDyxfAUXxD?cluster=devnet) |
-| Second partial liquidation | 63.44 shares left | [Second liquidation](https://explorer.solana.com/tx/2MLBc55fcvGuzXoxvhPhoHhGyWrB6ae6JbEgLVZbbsgwofUZuNkjpavqERuhygBGwESChoAADhw1VekmwQ9jzgKw?cluster=devnet) |
-| Deleverage | 41.24 fully paid shares left | [Deleverage transaction](https://explorer.solana.com/tx/2exgWboN2dY7XmLQotdDsM9pzRMssFviuEYRFx1FV17itgJRCbrxwvt531wF2t5tRC3ov2Ca7cburGnmbQJYAUoK?cluster=devnet) |
-| Settle | 0 test USDC paid out | [Settlement transaction](https://explorer.solana.com/tx/62DZLjBWYsJSSe7i4AqkQGDRkhzGuDu6DfGsACQ3W8zdYYrL7KiGmrNQB1xqNfvLdNec3Z72jzGuegrPDLXvytrr?cluster=devnet) |
+    Vault["Vault program<br/>Solana devnet"]
 
-## Repository
+    Kalshi --> Price
+    Kalshi --> Relay
+    User --> App
+    App -- "build and submit trades" --> Price
+    App -- "history" --> Index
+    App -- "read positions" --> Vault
+    Price -- "signed quote + sponsored tx" --> Vault
+    Liq -- "liquidate, cut to 1x" --> Vault
+    Relay -- "close, resolve, settle" --> Vault
+    Vault -- "events" --> Index
+    Index --> DB
+```
 
-| Path | What’s in it |
-| --- | --- |
-| [`app`](app) | Next.js frontend for Markets, Portfolio, Earn, the faucet, and protocol docs. |
-| [`programs/vault`](programs/vault) | Anchor vault and LiteSVM tests for trading, risk management, settlement, and liquidity. |
-| [`sdk`](sdk) | TypeScript client built on `@solana/kit`, with Codama-generated bindings and shared pricing and risk math. |
-| [`services`](services) | Price service, liquidator, relayer, indexer, and shared source adapters. |
-| [`scripts`](scripts) | Local startup, devnet bootstrap, market listing, service supervision, and end-to-end checks. |
+The app never sends a trade straight to the chain. It asks the price service to build one, your wallet signs it, and the service co-signs as fee payer and submits it. The program then checks the quote signature, the margin, and how much the pool has free before anything moves.
 
-## Run locally
+The program trusts the operator for market snapshots and results. It doesn't read Kalshi itself, but it does check every liquidation against its own formula, so a healthy position can't be liquidated.
 
-Requires Node.js 22.12+, pnpm 10, Rust 1.89, Solana CLI 4.x (Agave; tested with 4.4.2, since the program is built for SBPF v3, which 3.x validators reject), and Anchor 1.2.2 installed via AVM. The local validator uses a Solana keypair at `~/.config/solana/id.json` by default. Create one with `solana-keygen new` if you need it.
+## Tech stack
 
-From a fresh clone, create and sync a local program key, then build the vault and regenerate the SDK for that address. Keep the generated address changes local.
+- **On-chain:** Rust, Anchor, tested with LiteSVM
+- **Client SDK:** TypeScript, `@solana/kit`, Codama-generated bindings
+- **Backend:** Node.js, Fastify, PostgreSQL or SQLite
+- **Frontend:** Next.js, React, Tailwind CSS
+- **Data:** Kalshi order books and results
+
+## Running locally
+
+You need Node 22.12+, pnpm 10, Rust 1.89, Anchor 1.2.2 (via AVM) and Solana CLI 4.x. The program targets SBPF v3, which 3.x validators reject. The local validator uses the keypair at `~/.config/solana/id.json`.
 
 ```sh
 pnpm install
@@ -73,21 +89,19 @@ pnpm codegen
 pnpm dev:local
 ```
 
-The script starts the validator, backend services, and web app. Kalshi pricing is paused by default in local runs. Use `DATA_RIGHTS_PAUSED=none pnpm dev:local` to enable live markets. [Local app on port 3000](http://127.0.0.1:3000)
+Open http://127.0.0.1:3000. `keys sync` rewrites the program address in the source, so don't commit that change. Kalshi data is off locally by default; turn it on with `DATA_RIGHTS_PAUSED=none pnpm dev:local`.
 
-## Tests
+Tests:
 
 ```sh
 pnpm test
 pnpm typecheck
-cargo test -p vault
+cargo test -p vault   # after pnpm build:program
 ```
 
-Build the vault first for the LiteSVM tests. Run `pnpm e2e` against a running stack with Kalshi data enabled, or start the local stack with `ENABLE_TEST_SOURCE=1 pnpm dev:local` and run `pnpm e2e:simulated` in another terminal.
+## Limitations
 
-## Known limits
-
-- The hosted deployment runs on devnet. Test USDC has no monetary value.
-- Fresh order book data is required to quote opens and closes. Thin books or stale data can make a side unavailable.
-- The vault relies on the operator for market snapshots and outcomes. A separate price signer authorizes execution quotes, and the vault enforces the configured risk rules on-chain.
-- Open positions reserve pool liquidity. LP withdrawals are limited to the pool’s free funds.
+- Devnet only. Test USDC has no value.
+- The operator is trusted for market data, results and running liquidations.
+- If a Kalshi book is thin or stale, that side can't be traded until it recovers.
+- LPs can only withdraw what isn't reserved for open positions.
