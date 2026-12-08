@@ -146,7 +146,7 @@ export function api(f: Facts): TopicBody {
           p("If submit returns 202, poll `/tx/status` with the original `txId`. Building again creates a separate request. Terminal statuses remain available for a limited time (15 minutes from creation under the default retention policy)."),
           p("Limits per network address:"),
           ul(
-            "Reads (every GET except `/health`): 600 a minute on the price service, and a separate 600 a minute on the indexer’s `/api/` paths",
+            "Reads (every GET except `/health`): 600 a minute on the price service",
             "Builds: 60 a minute, of which opens 60 an hour",
             "Submissions: 60 a minute",
             "Faucet: 3 an hour and 10 a day",
