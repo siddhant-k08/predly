@@ -244,15 +244,15 @@ function Hero({ markets, loading, now, pausedReason, maxLev }: { markets?: Marke
   const open = (markets ?? []).filter((m) => isTrading(m)).length;
   return (
     <section aria-labelledby="hero-title" className={cn(panel, "relative isolate overflow-hidden bg-card")}>
-      <div className="absolute inset-x-0 top-[12%] -z-10 h-[58%] opacity-70">
-        {series.length > 1 && <TrendLine key={featured?.address} values={series} tone="yes" className="h-full w-full" />}
+      <div className="absolute inset-x-0 top-[12%] -z-10 h-[58%]">
+        {series.length > 1 && <TrendLine key={featured?.address} values={series} tone="yes" flow className="h-full w-full" />}
       </div>
-      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-card via-card/80 to-card/10" />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-card via-card/45 to-transparent" />
       <DotTexture className="-z-10" />
       <div className="flex min-h-[36rem] flex-col justify-between gap-12 p-5 md:min-h-[40rem] md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-3 font-mono text-[0.6875rem] uppercase tracking-wide text-muted-foreground">
           <span className="inline-flex items-center gap-2">
-            <Dot tone={pausedReason ? "warning" : "yes"} />
+            <span className={cn("h-1.5 w-1.5 rounded-full", pausedReason ? "bg-warning" : "live-pulse bg-yes")} aria-hidden />
             {pausedReason ? "Trading paused · Solana devnet" : `Live on Solana devnet · ${markets ? `${open} markets listed` : "loading markets"}`}
           </span>
           <span className="inline-flex items-center gap-4">

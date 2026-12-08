@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 
 function useInViewOnce<T extends Element>(amount = 0.25) {
@@ -62,38 +62,75 @@ export function MonoChip({ children, className, code = false }: { children: Reac
   );
 }
 
+function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => {
+      const r = node.getBoundingClientRect();
+      setSize((s) => (s && Math.round(s.w) === Math.round(r.width) && Math.round(s.h) === Math.round(r.height) ? s : { w: r.width, h: r.height }));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
 export function TrendLine({
   values,
   className,
   tone = "neutral",
   fill = true,
   draw = true,
+  flow = false,
 }: {
   values: number[];
   className?: string;
   tone?: "neutral" | "yes" | "no";
   fill?: boolean;
   draw?: boolean;
+  flow?: boolean;
 }) {
-  const [ref, seen] = useInViewOnce<HTMLDivElement>(0.1);
-  const { line, area, end } = useMemo(() => {
-    if (values.length < 2) return { line: "", area: "", end: null as null | [number, number] };
+  const [seenRef, seen] = useInViewOnce<HTMLDivElement>(0.1);
+  const [sizeRef, size] = useSize<HTMLDivElement>();
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null) => {
+      (seenRef as { current: HTMLDivElement | null }).current = node;
+      (sizeRef as { current: HTMLDivElement | null }).current = node;
+    },
+    [seenRef, sizeRef],
+  );
+  const geo = useMemo(() => {
+    if (values.length < 2 || !size || size.w < 2 || size.h < 2) return null;
+    const pad = 4;
     const min = Math.min(...values);
     const max = Math.max(...values);
     const span = max - min || 1;
-    const pts = values.map((v, i) => [(i / (values.length - 1)) * 100, 37 - ((v - min) / span) * 34] as const);
-    const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
-    return { line: d, area: `${d} L100 40 L0 40 Z`, end: pts[pts.length - 1] as [number, number] };
-  }, [values]);
-  if (!line) return <div ref={ref} className={className} />;
+    const pts = values.map((v, i) => [(i / (values.length - 1)) * size.w, pad + (1 - (v - min) / span) * (size.h - pad * 2)] as const);
+    const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+    return { line: d, area: `${d} L${size.w} ${size.h} L0 ${size.h} Z`, end: pts[pts.length - 1]! };
+  }, [values, size]);
   const stroke = tone === "yes" ? "var(--yes)" : tone === "no" ? "var(--no)" : "var(--foreground)";
   return (
-    <div ref={ref} className={cn("trend relative", className)} data-shown={seen || !draw ? "" : undefined} aria-hidden>
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-full w-full overflow-visible">
-        {fill && <path d={area} fill={stroke} opacity={0.08} className="trend-area" />}
-        <path d={line} fill="none" stroke={stroke} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pathLength={1} className="trend-line" />
-      </svg>
-      {end && <span className="trend-dot absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${end[0]}%`, top: `${(end[1] / 40) * 100}%`, background: stroke }} />}
+    <div ref={setRefs} className={cn("trend relative", className)} data-shown={seen || !draw ? "" : undefined} aria-hidden>
+      {geo && size && (
+        <>
+          <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className="absolute inset-0 overflow-visible">
+            {fill && <path d={geo.area} fill={stroke} opacity={0.08} className="trend-area" />}
+            <path d={geo.line} fill="none" stroke={stroke} strokeWidth={1.5} strokeLinejoin="round" pathLength={1} className="trend-line" />
+            {flow && <path d={geo.line} fill="none" stroke={stroke} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="trend-flow" />}
+          </svg>
+          <span
+            className={cn("trend-dot absolute -translate-x-1/2 -translate-y-1/2 rounded-full", flow ? "live-pulse h-2 w-2" : "h-1.5 w-1.5")}
+            style={{ left: geo.end[0], top: geo.end[1], background: stroke }}
+          />
+        </>
+      )}
     </div>
   );
 }

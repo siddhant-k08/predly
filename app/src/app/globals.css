@@ -141,11 +141,30 @@
   .trend[data-shown] .trend-dot {
     opacity: 1;
   }
+  .trend .trend-flow {
+    stroke-dasharray: 0.12 0.88;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    filter: drop-shadow(0 0 4px oklch(0.76 0.15 157)) drop-shadow(0 0 12px oklch(0.76 0.15 157 / 0.7));
+  }
+  .trend[data-shown] .trend-flow {
+    opacity: 1;
+    animation: trend-flow 2.8s linear 1.2s infinite;
+  }
   .caret {
     animation: caret-blink 1s steps(1) infinite;
   }
   .live-pulse {
     animation: live-pulse 2.4s var(--ease-out-quart) infinite;
+  }
+}
+
+@keyframes trend-flow {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -176,5 +195,8 @@
   .reveal {
     opacity: 1;
     transform: none;
+  }
+  .trend .trend-flow {
+    display: none;
   }
 }
