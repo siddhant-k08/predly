@@ -147,7 +147,7 @@ export default function MarketPage() {
         <Card className="min-w-0 lg:col-start-1">
           <CardHeader
             title="Price"
-            subtitle={`Mark: the average price to sell $${cfg?.markNotionalUsd ?? 500} into ${source}'s bids, smoothed and saved every 15 s.${m.source === SOURCE_KALSHI ? " Points from up to 12 hours before tracking began are Kalshi's 1-minute best bids." : ""}`}
+            subtitle={`Average price to sell $${cfg?.markNotionalUsd ?? 500} into ${source}'s bids, saved every 15 s.${m.source === SOURCE_KALSHI ? " Earlier points: Kalshi's 1-minute best bids." : ""}`}
           />
           <div className="p-4">
             {m.paused ? (
@@ -224,7 +224,7 @@ export default function MarketPage() {
           {m.paused ? (
             <EmptyState title="Withheld while trading is paused" body="Signed quotes include the source book behind each price." />
           ) : signedRows.length === 0 ? (
-            <EmptyState title="No signed quotes yet" body={`Each open or close adds its quote and the ${source} book behind it.`} />
+            <EmptyState title="No signed quotes yet" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

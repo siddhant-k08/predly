@@ -98,7 +98,7 @@ export default function FaucetPage() {
           <CardHeader title="Test SOL" />
           <div className="space-y-3 p-4 text-sm">
             <p className="text-muted-foreground">
-              Not needed: the backend pays network fees and rent for everything you do here. For devnet SOL in your own wallet anyway:
+              Not needed: network fees and rent are paid for you.
             </p>
             <a
               href="https://faucet.solana.com"

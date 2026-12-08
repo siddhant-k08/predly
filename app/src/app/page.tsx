@@ -230,7 +230,6 @@ function HeroCard({ market, now, pausedReason, loading }: { market?: MarketDto; 
               </Link>
             ))}
           </div>
-          <p className="mt-3 font-mono text-[0.6875rem] text-subtle">Line behind: this market&apos;s YES mark as the price service recorded it</p>
         </>
       )}
     </div>
@@ -255,10 +254,7 @@ function Hero({ markets, loading, now, pausedReason, maxLev }: { markets?: Marke
             <span className={cn("h-1.5 w-1.5 rounded-full", pausedReason ? "bg-warning" : "live-pulse bg-yes")} aria-hidden />
             {pausedReason ? "Trading paused · Solana devnet" : `Live on Solana devnet · ${markets ? `${open} markets listed` : "loading markets"}`}
           </span>
-          <span className="inline-flex items-center gap-4">
-            <span className="hidden sm:inline">Test funds only</span>
-            <UtcClock />
-          </span>
+          <UtcClock />
         </div>
         <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="max-w-3xl">
@@ -508,7 +504,7 @@ function Numbers() {
           Running on devnet, in the open.
         </h2>
         <p className="mx-auto mt-5 max-w-xl text-sm text-muted-foreground md:text-base">
-          Read live from the program&apos;s own events by the indexer. Every figure here is devnet activity with {COLLATERAL}, which has no value.
+          Read live from the program&apos;s events on Solana devnet.
         </p>
       </Reveal>
       <Reveal delay={80} className="mt-12">
@@ -535,7 +531,7 @@ function Steps({ steps }: { steps: { title: string; body: string }[] }) {
         <h2 id="steps-title" className={cn(h2, "mx-auto max-w-3xl")}>
           How a position works.
         </h2>
-        <p className="mx-auto mt-5 max-w-xl text-sm text-muted-foreground md:text-base">A prediction-market price, with leverage on top. Four steps from the first click to the payout.</p>
+        <p className="mx-auto mt-5 max-w-xl text-sm text-muted-foreground md:text-base">A prediction-market price, with leverage on top.</p>
         <Link href="/docs" className={cn(buttonClass({ variant: "secondary", size: "lg" }), "mt-8 rounded-xl")}>
           Read the docs
         </Link>
@@ -627,7 +623,6 @@ function Closing() {
             Get {COLLATERAL}
           </Link>
         </div>
-        <p className="mt-6 font-mono text-xs text-subtle">No install needed: start with a burner wallet. Network fees and rent are paid for you.</p>
       </Reveal>
     </section>
   );
