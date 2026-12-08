@@ -16,7 +16,7 @@ export function DocsFrame({ initiallyDark, children }: { initiallyDark: boolean;
     <a href="#doc-content" className="sr-only focus:not-sr-only">Skip to content</a>
     <div className="doc-network">Solana devnet · Test funds only</div>
     <header className="doc-header">
-      <Link href="/" className="doc-brand">Leverage<span>Markets</span></Link>
+      <Link href="/" className="doc-brand">Pred<span>ly</span></Link>
       <Link href="/docs">Docs</Link>
       <button type="button" role="switch" aria-checked={dark} aria-label="Dark mode"
         title={dark ? "Switch to light mode" : "Switch to dark mode"} className="doc-theme" onClick={toggleTheme}>

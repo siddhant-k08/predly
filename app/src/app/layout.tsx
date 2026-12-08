@@ -8,7 +8,7 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
-  title: "Leverage Markets: leveraged trading on live prediction markets (Solana)",
+  title: "Predly: leveraged trading on live prediction markets (Solana)",
   description:
     "Open leveraged positions on live prediction-market outcomes. An LP pool takes the other side. Devnet test funds only.",
 };

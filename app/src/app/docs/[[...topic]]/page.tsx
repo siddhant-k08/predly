@@ -18,7 +18,7 @@ async function readTopic({ params }: Props) {
 
 export async function generateMetadata(props: Props) {
   const topic = await readTopic(props);
-  return { title: `${topic.label} · Leverage Markets Docs`, description: plain(topic.body(await loadFacts()).intro) };
+  return { title: `${topic.label} · Predly Docs`, description: plain(topic.body(await loadFacts()).intro) };
 }
 
 export default async function DocsPage(props: Props) {

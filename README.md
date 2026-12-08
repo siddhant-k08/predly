@@ -1,4 +1,4 @@
-# Leverage Markets
+# Predly
 
 Trade YES or NO on Kalshi prediction markets with up to **4× leverage on Solana devnet**. A shared liquidity pool takes the other side of each position, and an Anchor vault holds collateral and settles payouts on-chain. The app uses devnet test USDC.
 
@@ -8,7 +8,7 @@ Trade YES or NO on Kalshi prediction markets with up to **4× leverage on Solana
 
 A prediction-market position ties up capital until it closes or the event resolves. Leverage lets a trader take a larger position with the same margin, but the protocol has to price each side, reserve enough to pay winners, and manage positions that lose too much equity before the result.
 
-## What Leverage Markets does
+## What Predly does
 
 1. **Fund a wallet.** Connect a Solana wallet on devnet or create a burner in the browser. Claim test USDC from the faucet. The app sponsors transaction fees and account rent.
 2. **Pick a market and a side.** Choose YES or NO, enter your margin, and select the leverage the market allows. Review the execution price, fees, and liquidation price before signing.

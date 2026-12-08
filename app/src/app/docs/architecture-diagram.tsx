@@ -30,7 +30,7 @@ export function ArchitectureDiagram() {
   return <figure className="system-figure">
     <div className="map-scroll" tabIndex={0} role="region" aria-label="System diagram, scroll horizontally on small screens">
       <svg viewBox="0 0 732 566" className="system-svg" role="img" aria-labelledby="map-title map-desc">
-        <title id="map-title">Leverage Markets system architecture</title>
+        <title id="map-title">Predly system architecture</title>
         <desc id="map-desc">The web app signs with the wallet and reaches the price service or indexer through the supervisor. Kalshi supplies books, listings and results. Market sync, the price service, liquidator and relayer send transactions through Solana RPC to the vault. The indexer reads confirmed events through RPC and stores the history in SQLite or PostgreSQL. The app reads open positions, the pool and balances through the price service.</desc>
         <defs>
           <marker id="map-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">

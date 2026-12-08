@@ -242,8 +242,8 @@ export function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-6">
-        <Link href="/" className="flex shrink-0 items-baseline gap-1.5 rounded-sm text-sm font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          Leverage<span className="font-normal text-muted-foreground">Markets</span>
+        <Link href="/" className="flex shrink-0 items-baseline rounded-sm text-base font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          Pred<span className="font-normal text-muted-foreground">ly</span>
         </Link>
         <nav aria-label="Main" className="hidden flex-1 items-center md:flex">
           {links}
