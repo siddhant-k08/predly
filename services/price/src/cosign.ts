@@ -79,15 +79,28 @@ import { Cached, OncePerKey } from "./once";
 
 const LP_QUOTE_CACHE_MS = 3_000;
 
+const centsText = (v: bigint) => `${(Number(v) / 1e4).toFixed(4).replace(/\.?0+$/, "")}¢`;
+
 export function priceLimitError(kind: "open" | "close", price: bigint, limit: bigint): HttpError | null {
   const beyond = kind === "open" ? price > limit : price < limit;
   if (!beyond) return null;
-  const c = (v: bigint) => `${(Number(v) / 1e4).toFixed(4).replace(/\.?0+$/, "")}¢`;
   return new HttpError(
     409,
-    `The ${kind === "open" ? "entry" : "exit"} price is now ${c(price)}, ${kind === "open" ? "above" : "below"} the ${c(limit)} you accepted. Review the new price and try again.`,
+    `The ${kind === "open" ? "entry" : "exit"} price is now ${centsText(price)}, ${kind === "open" ? "above" : "below"} the ${centsText(limit)} you accepted. Review the new price and try again.`,
     { price: price.toString(), limit: limit.toString() },
   );
+}
+
+export function priceMovedError(quotedBase: bigint, current: bigint, quoted: bigint): HttpError {
+  return new HttpError(
+    409,
+    `Price moved from ${centsText(quotedBase)} to ${centsText(current)} while you were signing. Review the new price and try again.`,
+    { quoted: quoted.toString(), current: current.toString() },
+  );
+}
+
+export function quoteExpiredError(ageSecs: number): HttpError {
+  return new HttpError(409, `Quote expired: the price is ${ageSecs}s old. Try again for a new price.`);
 }
 
 export class HttpError extends Error {
@@ -748,7 +761,7 @@ export class CoSigner {
       const age = Math.floor(Date.now() / 1000) - (p.priceTs ?? 0);
       if (age > this.env.quoteTtlSecs) {
         this.pending.delete(p.id);
-        throw new HttpError(409, `Quote expired (${age}s old); request a new one`);
+        throw quoteExpiredError(age);
       }
       const { mark } = this.liveMark(p.market, p.outcome, p.kind === "open" ? "open" : "close");
       const current = (p.kind === "open" ? mark.openable : mark.tradable)
@@ -767,10 +780,7 @@ export class CoSigner {
       const diff = current > quotedBase ? current - quotedBase : quotedBase - current;
       if (diff > tolerance) {
         this.pending.delete(p.id);
-        throw new HttpError(409, `Price moved from ${Number(quotedBase) / 1e6} to ${Number(current) / 1e6}; request a new quote`, {
-          quoted: p.price.toString(),
-          current: current.toString(),
-        });
+        throw priceMovedError(quotedBase, current, p.price);
       }
     }
 
