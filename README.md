@@ -99,9 +99,3 @@ pnpm typecheck
 cargo test -p vault   # after pnpm build:program
 ```
 
-## Limitations
-
-- Devnet only. Test USDC has no value.
-- The operator is trusted for market data, results and running liquidations.
-- If a Kalshi book is thin or stale, that side can't be traded until it recovers.
-- LPs can only withdraw what isn't reserved for open positions.
